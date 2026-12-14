@@ -1,0 +1,3 @@
+# Research status — initial GitHub migration
+
+Source snapshot: Chain-R1, 47 tracked files; 53 local unit tests passed with Python 3.13.5. SPY July–December 2022 exploratory daily quote proxies: 31 full-chain decision dates, 12 trades, 19 passes, 21,063 contract evaluations, $378.40 simulated net P&L. Prior v0.5 $1,702.40; v0.4 $1,405.60 on same previously inspected dates. No independent holdout. No exact quote timestamps, verified executable fills, validated alpha or live trading authorization. Raw data, credentials and SQLite files excluded. Separate automation branches not yet integrated. Remote CI outcome and cloud database pending. See RELEASE_CHAIN_R1.md for assumptions and limitations.
