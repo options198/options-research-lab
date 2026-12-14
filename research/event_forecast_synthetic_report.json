@@ -1,0 +1,209 @@
+{
+  "data": "SYNTHETIC_ONLY",
+  "calibrated": false,
+  "live_authorized": false,
+  "results": {
+    "injected_signal": [
+      {
+        "horizon_minutes": 60,
+        "opportunities": 50,
+        "common": 50,
+        "missing_outcomes": 0,
+        "distribution_counts": {
+          "unconditional": 50,
+          "price_only": 50,
+          "catalyst": 50
+        },
+        "metrics": {
+          "unconditional": {
+            "brier": 0.255925,
+            "mae": 0.03120167390785776,
+            "coverage": 0.76,
+            "crps": 0.019722518753775214
+          },
+          "price_only": {
+            "brier": 0.2474875,
+            "mae": 0.030737506960968674,
+            "coverage": 0.76,
+            "crps": 0.01919734271708929
+          },
+          "catalyst": {
+            "brier": 1.2500000000000002e-05,
+            "mae": 0.008948661701407252,
+            "coverage": 0.8,
+            "crps": 0.0066455482347154
+          }
+        },
+        "calibrated": false,
+        "live_authorized": false
+      },
+      {
+        "horizon_minutes": 1440,
+        "opportunities": 50,
+        "common": 50,
+        "missing_outcomes": 0,
+        "distribution_counts": {
+          "unconditional": 50,
+          "price_only": 50,
+          "catalyst": 50
+        },
+        "metrics": {
+          "unconditional": {
+            "brier": 0.255925,
+            "mae": 0.02901752074451904,
+            "coverage": 0.7,
+            "crps": 0.018323507385074943
+          },
+          "price_only": {
+            "brier": 0.24701250000000002,
+            "mae": 0.02922242483657693,
+            "coverage": 0.7,
+            "crps": 0.018056132824685482
+          },
+          "catalyst": {
+            "brier": 0.000275,
+            "mae": 0.008636300563669692,
+            "coverage": 0.76,
+            "crps": 0.006372609741536037
+          }
+        },
+        "calibrated": false,
+        "live_authorized": false
+      },
+      {
+        "horizon_minutes": 2880,
+        "opportunities": 50,
+        "common": 50,
+        "missing_outcomes": 0,
+        "distribution_counts": {
+          "unconditional": 50,
+          "price_only": 50,
+          "catalyst": 50
+        },
+        "metrics": {
+          "unconditional": {
+            "brier": 0.258625,
+            "mae": 0.028861217086462193,
+            "coverage": 0.78,
+            "crps": 0.01817411089250709
+          },
+          "price_only": {
+            "brier": 0.2489375,
+            "mae": 0.029169167149209807,
+            "coverage": 0.76,
+            "crps": 0.01788730274032441
+          },
+          "catalyst": {
+            "brier": 1.2500000000000002e-05,
+            "mae": 0.008309384987097148,
+            "coverage": 0.8,
+            "crps": 0.005919083448854239
+          }
+        },
+        "calibrated": false,
+        "live_authorized": false
+      }
+    ],
+    "null_control": [
+      {
+        "horizon_minutes": 60,
+        "opportunities": 50,
+        "common": 50,
+        "missing_outcomes": 0,
+        "distribution_counts": {
+          "unconditional": 50,
+          "price_only": 50,
+          "catalyst": 50
+        },
+        "metrics": {
+          "unconditional": {
+            "brier": 0.25277499999999997,
+            "mae": 0.008331084485321428,
+            "coverage": 0.76,
+            "crps": 0.006094442586654262
+          },
+          "price_only": {
+            "brier": 0.2322625,
+            "mae": 0.008084942065416895,
+            "coverage": 0.68,
+            "crps": 0.005917310870342211
+          },
+          "catalyst": {
+            "brier": 0.232025,
+            "mae": 0.007999683365299331,
+            "coverage": 0.78,
+            "crps": 0.005824741678466363
+          }
+        },
+        "calibrated": false,
+        "live_authorized": false
+      },
+      {
+        "horizon_minutes": 1440,
+        "opportunities": 50,
+        "common": 50,
+        "missing_outcomes": 0,
+        "distribution_counts": {
+          "unconditional": 50,
+          "price_only": 50,
+          "catalyst": 50
+        },
+        "metrics": {
+          "unconditional": {
+            "brier": 0.26158750000000003,
+            "mae": 0.008092821805610004,
+            "coverage": 0.66,
+            "crps": 0.005883838297937491
+          },
+          "price_only": {
+            "brier": 0.26361249999999997,
+            "mae": 0.007983252049331093,
+            "coverage": 0.64,
+            "crps": 0.005739009685426836
+          },
+          "catalyst": {
+            "brier": 0.2623625,
+            "mae": 0.008010614161403773,
+            "coverage": 0.68,
+            "crps": 0.005720033496867161
+          }
+        },
+        "calibrated": false,
+        "live_authorized": false
+      },
+      {
+        "horizon_minutes": 2880,
+        "opportunities": 50,
+        "common": 50,
+        "missing_outcomes": 0,
+        "distribution_counts": {
+          "unconditional": 50,
+          "price_only": 50,
+          "catalyst": 50
+        },
+        "metrics": {
+          "unconditional": {
+            "brier": 0.263625,
+            "mae": 0.00785910537926445,
+            "coverage": 0.78,
+            "crps": 0.0056115189337962775
+          },
+          "price_only": {
+            "brier": 0.2462,
+            "mae": 0.007649284944084397,
+            "coverage": 0.82,
+            "crps": 0.005544245459384997
+          },
+          "catalyst": {
+            "brier": 0.2557625,
+            "mae": 0.007839565385505745,
+            "coverage": 0.84,
+            "crps": 0.00554518050327928
+          }
+        },
+        "calibrated": false,
+        "live_authorized": false
+      }
+    ]
+  }
+}
