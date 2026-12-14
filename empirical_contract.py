@@ -5,6 +5,8 @@ from math import exp, log, isfinite
 from catalyst_engine import known, num, option_value
 from catalyst_integration import ResearchPolicy, worst_weighted_pnl
 from event_forecast import event, forecast, stamp, HORIZONS
+from american_pricing import checked_american_value
+from iv_surface import scenario_ivs
 
 def weighted_quantile(values, weights, p):
     """Inverse empirical CDF, including unequal weights."""
@@ -25,28 +27,35 @@ def snapshot(record, at, max_age):
 
 def research_rank(rows, query, market, contracts, h, *, mode="catalyst",
                   policy=ResearchPolicy(), max_age=60, max_skew=30,
-                  fee=.65, slip=.02, stress_slip=.10, stress_spread_mult=2.):
+                  fee=.65, slip=.02, stress_slip=.10, stress_spread_mult=2., clock=None, pricing="european", surface=None, surface_pairs=None):
     """Compute forecast internally; retain pairing and weights; never authorize trades."""
     policy.validate()
+    rows=list(rows)
     max_age=num(max_age,1,300); max_skew=num(max_skew,0,max_age)
     fee=num(fee,0,100); slip=num(slip,0,10); stress_slip=num(stress_slip,slip,10)
     stress_spread_mult=num(stress_spread_mult,1,10)
     at,_=event(query)
-    if h not in HORIZONS: raise ValueError("unsupported horizon")
+    if pricing not in ("european","american"): raise ValueError("unknown pricing")
+    price = checked_american_value if pricing=="american" else option_value
+    if (surface is None)!=(surface_pairs is None): raise ValueError("incomplete surface inputs")
+    if surface is not None and (surface.symbol!=query["issuer"] or surface.observed_at!=at or surface.available_at>at): raise ValueError("surface snapshot mismatch")
+    if h not in (clock.horizons if clock else HORIZONS): raise ValueError("unsupported horizon")
     if stamp(market["decision_at"])!=at or market.get("symbol")!=query["issuer"]:
         raise ValueError("event/market identity mismatch")
     qt=snapshot(market,at,max_age)
     s=num(market["spot"],.01,1e6)
     rate=num(market["rate"],-.1,.3); div=num(market["dividend_yield"],0,.3)
-    f=forecast(rows,query,h,mode=mode)
+    f=forecast(rows,query,h,mode=mode,clock=clock)
     base=dict(symbol=query["issuer"],event_id=query["id"],horizon_minutes=h,
               decision_at=at.isoformat(),forecast=f,calibrated=False,
               live_authorized=False,decision="PASS",ranked=[],rejected=[],
-              research_candidates=[],policy_status="PROVISIONAL",session_validated=False)
+              research_candidates=[],policy_status="PROVISIONAL",session_validated=False, pricing=pricing, surface_mode=surface is not None,
+              horizon_basis=clock.basis if clock else "elapsed_utc")
     if f["status"]!="RESEARCH_DISTRIBUTION": return dict(base,status="NO_FORECAST")
     paths=f["paths"]; weights=[p["weight"] for p in paths]
     spots=[s*exp(p["log_return"]) for p in paths]
-    end=at+timedelta(minutes=h)
+    end=clock.end(at,h) if clock else at+timedelta(minutes=h)
+    base["target_at"]=end.isoformat()
     contracts=list(contracts)
     ids=Counter(q.get("id") for q in contracts if isinstance(q,dict) and isinstance(q.get("id"),str))
     for q in contracts:
@@ -56,6 +65,9 @@ def research_rank(rows, query, market, contracts, h, *, mode="catalyst",
             ct=snapshot(q,at,max_age)
             if abs((ct-qt).total_seconds())>max_skew: raise ValueError("underlying/option quote skew")
             side=q["side"]
+            if clock and (q.get("product_calendar")!=clock.basis or not clock.is_open(ct) or not clock.is_open(qt)): raise ValueError("unsupported product session or closed quote")
+            if pricing=="american" and q.get("exercise_style")!="american": raise ValueError("exercise style not verified")
+            if pricing=="american" and q.get("discrete_dividend_risk") is not False: raise ValueError("discrete dividend status unsupported")
             if q.get("symbol")!=market["symbol"] or side not in ("C","P") or q.get("multiplier")!=100 or q.get("standard_deliverable") is not True or q.get("iv_valid") is not True:
                 raise ValueError("unsupported contract or IV")
             expiry=stamp(q["expires_at"])
@@ -67,16 +79,28 @@ def research_rank(rows, query, market, contracts, h, *, mode="catalyst",
             mid=(bid+ask)/2; half=(ask-bid)/2
             if bid>ask or (ask-bid)/mid>.12 or abs(log(k/s))>.15:
                 raise ValueError("liquidity/moneyness filter")
-            anchor=mid-option_value(s,k,dte/365,iv,rate,div,side)
+            anchor=mid-price(s,k,dte/365,iv,rate,div,side)
             if abs(anchor)>max(.25,.25*mid): raise ValueError("large pricing discrepancy")
             # Absolute ATM-IV change is a proxy for the contract's IV change.
             # Reject out-of-bound paths rather than silently clipping or dropping tails.
-            future_iv=[num(iv+p["iv_change"],.03,3) for p in paths]
+            if surface is None:
+                future_iv=[num(iv+p["iv_change"],.03,3) for p in paths]
+            else:
+                # Check analog identity and availability using original training rows.
+                rowmap={r["id"]:r for r in rows}
+                for p in paths:
+                    hist=rowmap[p["event_id"]]
+                    before,after=surface_pairs[p["event_id"]]
+                    d=stamp(hist["decision_at"])
+                    target=clock.end(d,h) if clock else d+timedelta(minutes=h)
+                    if before.symbol!=hist["issuer"] or after.symbol!=hist["issuer"] or before.observed_at!=d or after.observed_at!=target or before.available_at>d or after.available_at>=at-timedelta(days=1):
+                        raise ValueError("surface analog provenance mismatch")
+                future_iv=scenario_ivs(current=surface,pairs=surface_pairs,paths=paths,side=side,strike=k,spot=s,future_spots=spots,entry_days=dte,exit_days=(expiry-end).total_seconds()/86400,quote_iv=iv)
             t=(expiry-end).total_seconds()/(365*86400)
             marks=[]
             for x,v in zip(spots,future_iv):
                 intrinsic=max(0,x-k if side=="C" else k-x)
-                marks.append(max(intrinsic,option_value(x,k,t,v,rate,div,side)+anchor))
+                marks.append(max(intrinsic,price(x,k,t,v,rate,div,side)+anchor))
             entry=100*(ask+slip)+fee
             stress_entry=100*(ask+stress_slip)+fee
             # Conservative fee convention charges exit fee even for zero proceeds.
@@ -110,8 +134,8 @@ def research_rank(rows, query, market, contracts, h, *, mode="catalyst",
     base["research_candidates"]=[r["id"] for r in base["ranked"] if not r["rejection_reasons"]]
     return dict(base,status="RESEARCH_ONLY",limitations=[
         "Empirical analog weights are not calibrated probabilities",
-        "Elapsed UTC horizons; exchange-session and executable exit validation absent",
-        "European carry approximation with midpoint anchor; discrete dividends and exercise omitted",
-        "ATM-IV shifts applied uniformly, not a full surface",
+        "Calendar-based research horizon; product-specific executable exit validation absent" if clock else "Elapsed UTC horizon",
+        "American lattice with continuous carry; discrete dividends omitted" if pricing=="american" else "European carry approximation with midpoint anchor",
+        "Historical surface shape changes; interpolation not arbitrage-certified" if surface is not None else "Uniform ATM-IV proxy",
         "Exit quotes modeled, not observed; stress assumptions provisional",
         "Full premium can be lost; no live authorization"])
