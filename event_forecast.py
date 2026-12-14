@@ -38,9 +38,11 @@ def event(r):
     return at, vals
 
 
-def outcome(row, h, decision):
+def outcome(row, h, decision, clock=None):
     x = row['outcomes'][str(h)]
-    target = decision + timedelta(minutes=h)
+    basis = clock.basis if clock else 'elapsed_utc'
+    if row.get('horizon_basis','elapsed_utc') != basis or x.get('horizon_basis','elapsed_utc') != basis: raise ValueError('horizon basis mismatch')
+    target = clock.end(decision,h) if clock else decision + timedelta(minutes=h)
     observed, available = stamp(x['observed_at']), stamp(x['available_at'])
     if observed != target or available < observed: raise ValueError('label timing')
     if not x.get('source_id') or not x.get('fingerprint') or x.get('verified') is not True: raise ValueError('label provenance')
@@ -54,11 +56,15 @@ def quantile(xs,p):
     return a[j]+(a[min(j+1,len(a)-1)]-a[j])*(i-j)
 
 
-def forecast(rows, query, h, *, mode='catalyst', min_days=30, neighbors=40, embargo_minutes=1440, max_distance=4.):
+def forecast(rows, query, h, *, mode='catalyst', min_days=30, neighbors=40, embargo_minutes=1440, max_distance=4., clock=None):
     """One analog per UTC event day; only labels available strictly before embargo cutoff."""
-    if h not in HORIZONS or mode not in ('catalyst','price_only','unconditional'): raise ValueError('unsupported configuration')
+    if h not in (clock.horizons if clock else HORIZONS) or mode not in ('catalyst','price_only','unconditional'): raise ValueError('unsupported configuration')
     if not (isinstance(min_days,int) and isinstance(neighbors,int) and 3<=min_days<=neighbors<=100 and embargo_minutes>=0 and max_distance>0): raise ValueError('invalid configuration')
-    at,q=event(query); cutoff=at-timedelta(minutes=embargo_minutes)
+    at,q=event(query)
+    basis=clock.basis if clock else 'elapsed_utc'
+    if query.get('horizon_basis','elapsed_utc')!=basis: raise ValueError('query horizon basis mismatch')
+    if clock: clock.end(at,h)
+    cutoff=at-timedelta(minutes=embargo_minutes)
     keys=FEATURES if mode=='catalyst' else PRICE_ONLY if mode=='price_only' else ()
     pool=[]; audit={'future_or_embargo':0,'different_kind':0,'invalid':0,'same_event':0}; ids=set(); fingerprints=set()
     for row in rows:
@@ -67,7 +73,8 @@ def forecast(rows, query, h, *, mode='catalyst', min_days=30, neighbors=40, emba
             if d>=cutoff: audit['future_or_embargo']+=1;continue
             if row['id']==query['id']: audit['same_event']+=1;continue
             if row['kind']!=query['kind']: audit['different_kind']+=1;continue
-            if d+timedelta(minutes=h)>=cutoff: audit['future_or_embargo']+=1;continue
+            if row.get('horizon_basis','elapsed_utc')!=basis: raise ValueError('training horizon basis mismatch')
+            if (clock.end(d,h) if clock else d+timedelta(minutes=h))>=cutoff: audit['future_or_embargo']+=1;continue
             # Do not inspect an unavailable outcome's numerical contents.
             if stamp(row['outcomes'][str(h)]['available_at'])>=cutoff: audit['future_or_embargo']+=1;continue
             d,f=event(row)
@@ -77,12 +84,13 @@ def forecast(rows, query, h, *, mode='catalyst', min_days=30, neighbors=40, emba
             if key==(query['issuer'],query['fingerprint']): audit['same_event']+=1;continue
             if key in fingerprints: raise ValueError('duplicate event fingerprint')
             fingerprints.add(key)
-            obs,avail,ret,iv=outcome(row,h,d)
+            obs,avail,ret,iv=outcome(row,h,d,clock)
             if avail>=cutoff: audit['future_or_embargo']+=1;continue
             pool.append((d,row['id'],f,ret,iv,avail))
         except (KeyError,TypeError,ValueError,AttributeError,OverflowError): audit['invalid']+=1
     # Ambiguous duplicate or corrupt eligible data is a visible failure, not silent deletion.
     base=dict(event_id=query['id'],symbol=query['issuer'],decision_at=at.isoformat(),horizon_minutes=h,mode=mode,audit=audit,calibrated=False,live_authorized=False)
+    if clock: base['horizon_basis']=basis; base['target_at']=clock.end(at,h).isoformat()
     if audit['invalid']: return dict(base,status='PASS',reason='invalid_training_records')
     if len({a[0].date() for a in pool})<min_days: return dict(base,status='PASS',reason='insufficient_mature_days')
     centers={k:median([a[2][k] for a in pool]) for k in keys}
@@ -115,7 +123,7 @@ def walk_forward(rows, h, *, test_start, **kwargs):
         at=stamp(q['decision_at'])
         if at<start:continue
         reports={m:forecast(rows,q,h,mode=m,**kwargs) for m in ('unconditional','price_only','catalyst')}
-        try: y=outcome(q,h,at)[2]
+        try: y=outcome(q,h,at,kwargs.get('clock'))[2]
         except (ValueError,KeyError,TypeError,AttributeError): y=None
         record=dict(id=q['id'],decision_at=q['decision_at'],actual_log_return=y,status={m:r['status'] for m,r in reports.items()})
         if y is not None and all(r['status']=='RESEARCH_DISTRIBUTION' for r in reports.values()):
@@ -131,7 +139,7 @@ def forecast_curve(rows, query, *, move_threshold=.02, **kwargs):
     threshold=number(move_threshold)
     if not 0<threshold<1: raise ValueError('threshold must be between zero and one')
     rows=list(rows); results=[]
-    for h in HORIZONS:
+    for h in (kwargs['clock'].horizons if kwargs.get('clock') else HORIZONS):
         r=forecast(rows,query,h,**kwargs)
         if r['status']=='RESEARCH_DISTRIBUTION':
             r['up_at_least_weight']=sum(p['weight'] for p in r['paths'] if p['log_return']>=log1p(threshold))
