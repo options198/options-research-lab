@@ -1,0 +1,20 @@
+test_curve (test_event_forecast.EventTests.test_curve) ... ok
+test_distribution (test_event_forecast.EventTests.test_distribution) ... ok
+test_duplicate (test_event_forecast.EventTests.test_duplicate) ... ok
+test_duplicate_release (test_event_forecast.EventTests.test_duplicate_release) ... ok
+test_future_label_ignored (test_event_forecast.EventTests.test_future_label_ignored) ... ok
+test_future_records_ignored (test_event_forecast.EventTests.test_future_records_ignored) ... ok
+test_horizons (test_event_forecast.EventTests.test_horizons) ... ok
+test_invalid_horizon (test_event_forecast.EventTests.test_invalid_horizon) ... ok
+test_missing_history (test_event_forecast.EventTests.test_missing_history) ... ok
+test_out_of_support (test_event_forecast.EventTests.test_out_of_support) ... ok
+test_query_label_ignored (test_event_forecast.EventTests.test_query_label_ignored) ... ok
+test_query_leakage (test_event_forecast.EventTests.test_query_leakage) ... ok
+test_rights (test_event_forecast.EventTests.test_rights) ... ok
+test_walk_forward (test_event_forecast.EventTests.test_walk_forward) ... ok
+test_wrong_label_time (test_event_forecast.EventTests.test_wrong_label_time) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.267s
+
+OK
