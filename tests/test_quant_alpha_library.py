@@ -15,13 +15,13 @@ class QuantAlphaTests(unittest.TestCase):
             self.assertAlmostEqual(r["trend_log"],np.log(100)+.89,places=7)
             self.assertAlmostEqual(r["trend_spread"],.075,places=7)
     def test_trend_dense_reference(self):
-        b=bars(30)
+        b=bars(40)
         for i,r in enumerate(b):r["close"]*=np.exp(.03*np.sin(i))
         for n in (3,4,12):
             p=np.log([r["close"] for r in b][-n:])
             D=np.diff(np.eye(n),n=2,axis=0)
             expected=np.linalg.solve(np.eye(n)+1600*D.T@D,p)[-1]
-            self.assertAlmostEqual(causal_trend(b,T+timedelta(days=30),window=n)["trend_log"],expected,places=8)
+            self.assertAlmostEqual(causal_trend(b,T+timedelta(days=40),window=n)["trend_log"],expected,places=8)
     def test_future_bar(self):
         with self.assertRaises(ValueError):causal_trend(bars(90),T)
     def test_warmup(self):
