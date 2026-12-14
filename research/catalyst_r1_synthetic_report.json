@@ -1,0 +1,153 @@
+{
+  "symbol": "XYZ",
+  "thesis": "Hypothetical earnings revision",
+  "stock_reaction": 0.05263157894736836,
+  "paths": [
+    {
+      "name": "bear",
+      "weight": 0.25,
+      "fair_value": 90.0,
+      "future_spot": 96.0,
+      "eps_revision": -0.09999999999999998,
+      "iv_shift": -0.05
+    },
+    {
+      "name": "base",
+      "weight": 0.5,
+      "fair_value": 110.00000000000001,
+      "future_spot": 104.0,
+      "eps_revision": 0.10000000000000009,
+      "iv_shift": -0.02
+    },
+    {
+      "name": "bull",
+      "weight": 0.25,
+      "fair_value": 125.0,
+      "future_spot": 110.0,
+      "eps_revision": 0.25,
+      "iv_shift": 0.03
+    }
+  ],
+  "expected_spot_assumption": 103.5,
+  "ranked": [
+    {
+      "id": "XYZ-C-105",
+      "side": "C",
+      "strike": 105.0,
+      "days_to_expiry": 14.0,
+      "entry_cost": 140.18216547941054,
+      "scenario_ev": 146.0682988880314,
+      "scenario_return": 1.041989174503695,
+      "scenario_positive_weight": 0.75,
+      "worst_scenario_return": -0.8706106826423569,
+      "stress_ev": 130.0682988880314,
+      "scenario_pnl": [
+        {
+          "name": "bear",
+          "pnl": -122.04409078231345
+        },
+        {
+          "name": "base",
+          "pnl": 100.12331047194243
+        },
+        {
+          "name": "bull",
+          "pnl": 506.07066539055415
+        }
+      ],
+      "research_filter": false
+    },
+    {
+      "id": "XYZ-C-100",
+      "side": "C",
+      "strike": 100.0,
+      "days_to_expiry": 14.0,
+      "entry_cost": 325.5828667813908,
+      "scenario_ev": 224.76958770931776,
+      "scenario_return": 0.690360613662871,
+      "scenario_positive_weight": 0.75,
+      "worst_scenario_return": -0.7071528449026467,
+      "stress_ev": 208.76958770931776,
+      "scenario_pnl": [
+        {
+          "name": "bear",
+          "pnl": -230.23685049601994
+        },
+        {
+          "name": "base",
+          "pnl": 202.5783871106335
+        },
+        {
+          "name": "bull",
+          "pnl": 724.1584271120239
+        }
+      ],
+      "research_filter": false
+    },
+    {
+      "id": "XYZ-P-100",
+      "side": "P",
+      "strike": 100.0,
+      "days_to_expiry": 14.0,
+      "entry_cost": 310.25216457390667,
+      "scenario_ev": -123.04175177822846,
+      "scenario_return": -0.39658627989658424,
+      "scenario_positive_weight": 0.25,
+      "worst_scenario_return": -0.8820338538212998,
+      "stress_ev": -139.04175177822844,
+      "scenario_pnl": [
+        {
+          "name": "bear",
+          "pnl": 171.9518100164359
+        },
+        {
+          "name": "base",
+          "pnl": -195.23295237691335
+        },
+        {
+          "name": "bull",
+          "pnl": -273.65291237552304
+        }
+      ],
+      "research_filter": false
+    },
+    {
+      "id": "XYZ-P-95",
+      "side": "P",
+      "strike": 95.0,
+      "days_to_expiry": 14.0,
+      "entry_cost": 119.42846298319022,
+      "scenario_ev": -60.968854210178584,
+      "scenario_return": -0.5105052236899345,
+      "scenario_positive_weight": 0.25,
+      "worst_scenario_return": -0.9730874594942402,
+      "stress_ev": -75.77238504707253,
+      "scenario_pnl": [
+        {
+          "name": "bear",
+          "pnl": 64.41657185066377
+        },
+        {
+          "name": "base",
+          "pnl": -96.03882452788181
+        },
+        {
+          "name": "bull",
+          "pnl": -116.21433963561448
+        }
+      ],
+      "research_filter": false
+    }
+  ],
+  "rejected": [],
+  "research_candidates": [],
+  "decision": "PASS",
+  "live_authorized": false,
+  "calibrated": false,
+  "limitations": [
+    "Subjective scenarios, not forecast probabilities",
+    "European pricing approximation with market anchor; early exercise and discrete dividends omitted",
+    "Exit spread held fixed; fills not verified",
+    "Independent validation required"
+  ]
+}
