@@ -88,6 +88,7 @@ def predict_slot(plan, training, query, market, contracts, *, surface=None,surfa
         result[model]=record
     body=dict(plan_digest=fingerprint(plan),event_id=q["id"],symbol=q["issuer"],
               decision_at=q["decision_at"],target_at=clock.end(at,h).isoformat(),
+              market_digest=fingerprint(market),chain_digest=fingerprint(contracts),
               horizon=h,models=result,live_authorized=False)
     return dict(body,decision_digest=fingerprint(body))
 
@@ -103,6 +104,7 @@ def score_slot(plan, decision, label, streams, *, observed_by):
     if label is not None:
         if label.get("id")!=decision["event_id"] or label.get("issuer")!=decision["symbol"] or stamp(label["decision_at"])!=at:
             raise ValueError("label identity")
+        if fingerprint({k:v for k,v in label.items() if k!="outcomes"})!=plan["slots"][decision["event_id"]]:raise ValueError("label/query mismatch")
         _,a,r,_=outcome(label,plan["horizon"],at,clock)
         if a<=cutoff and (plan["data_kind"]=="SYNTHETIC" or label.get("rights_cleared") is True):y=r
     scores={}
@@ -149,4 +151,6 @@ def summarize_study(plan, scores):
             expected_ids=ids)
     return dict(data_kind=plan["data_kind"],opportunities=len(ids),common_all=len(common),common_abc=len(abc),
                 forecast_metrics=metrics(common,MODELS),abc_metrics=metrics(abc,("A","B","C")),
+                forecast_counts={m:sum(r["scores"][m]["metrics"] is not None for r in scores) for m in MODELS},
+                evidence_status="UNVALIDATED_RESEARCH",
                 pnl=pnl,paired=comparisons,promotion_authorized=False,live_authorized=False)
