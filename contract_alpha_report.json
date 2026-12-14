@@ -1,0 +1,1345 @@
+{
+  "study": "Exploratory ablation on previously examined 2022 sample; no independent holdout",
+  "archive_sha256": "8517b069f4d41e44f950dc79a3cdab694359b0fae91664190011e39dd8e48b76",
+  "features": [
+    "iv",
+    "iv_minus_rv20",
+    "log_strike_spot",
+    "dte_years",
+    "relative_spread"
+  ],
+  "ridge_penalty": 10.0,
+  "slots": 31,
+  "first": "2022-09-30",
+  "last": "2022-12-27",
+  "causality": true,
+  "policies": {
+    "calls": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": 587.7,
+      "mean_return": -0.004493797762784885,
+      "win_rate": 0.3870967741935484,
+      "profit_factor": 1.16560994166878,
+      "closed_drawdown": 1002.2,
+      "return_bootstrap_95pct": [
+        -0.11804271003404383,
+        0.11206945128347032
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": 18.958064516129003
+    },
+    "puts": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": -467.3,
+      "mean_return": -0.04295610328467032,
+      "win_rate": 0.45161290322580644,
+      "profit_factor": 0.8529161814233109,
+      "closed_drawdown": 974.3,
+      "return_bootstrap_95pct": [
+        -0.13440332506503377,
+        0.049594535885952445
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": -15.074193548387056
+    },
+    "momentum": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": -1285.3,
+      "mean_return": -0.10321498151703007,
+      "win_rate": 0.2903225806451613,
+      "profit_factor": 0.618220162775501,
+      "closed_drawdown": 1859.6,
+      "return_bootstrap_95pct": [
+        -0.2518589186108655,
+        0.04581746440245277
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": -41.46129032258059
+    },
+    "reversal": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": 1405.7,
+      "mean_return": 0.05576508046957487,
+      "win_rate": 0.5483870967741935,
+      "profit_factor": 1.4184627292212428,
+      "closed_drawdown": 1055.5,
+      "return_bootstrap_95pct": [
+        -0.09427374177645556,
+        0.24908840608162433
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": 45.34516129032253
+    },
+    "ridge_frozen": {
+      "signals": 18,
+      "status": {
+        "QUOTE_PROXY": 18
+      },
+      "resolved": 18,
+      "pnl": 1405.6,
+      "mean_return": 0.1351266339799923,
+      "win_rate": 0.5,
+      "profit_factor": 2.5283244536261833,
+      "closed_drawdown": 332.8,
+      "return_bootstrap_95pct": [
+        -0.010965374057829042,
+        0.25284179229358134
+      ],
+      "slots": 31,
+      "passes": 13,
+      "mean_pnl_per_slot": 45.34193548387096
+    },
+    "ridge_matched": {
+      "signals": 18,
+      "status": {
+        "QUOTE_PROXY": 18
+      },
+      "resolved": 18,
+      "pnl": 1405.6,
+      "mean_return": 0.1351266339799923,
+      "win_rate": 0.5,
+      "profit_factor": 2.5283244536261833,
+      "closed_drawdown": 332.8,
+      "return_bootstrap_95pct": [
+        -0.010965374057829042,
+        0.25284179229358134
+      ],
+      "slots": 31,
+      "passes": 13,
+      "mean_pnl_per_slot": 45.34193548387096
+    },
+    "ridge_contract": {
+      "signals": 22,
+      "status": {
+        "QUOTE_PROXY": 22
+      },
+      "resolved": 22,
+      "pnl": 1702.4,
+      "mean_return": 0.10984307842471329,
+      "win_rate": 0.45454545454545453,
+      "profit_factor": 2.2502937720329035,
+      "closed_drawdown": 548.2,
+      "return_bootstrap_95pct": [
+        -0.03275880423621135,
+        0.2505038326592237
+      ],
+      "slots": 31,
+      "passes": 9,
+      "mean_pnl_per_slot": 54.91612903225807
+    }
+  },
+  "stress_fixed_decisions": {
+    "0.05": {
+      "calls": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": 339.7,
+        "mean_return": -0.017643314322554053,
+        "win_rate": 0.3870967741935484,
+        "profit_factor": 1.091793444483476,
+        "closed_drawdown": 1034.2,
+        "return_bootstrap_95pct": [
+          -0.13213093283720195,
+          0.09889542634765217
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": 10.958064516129006
+      },
+      "puts": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": -715.3,
+        "mean_return": -0.05770366666199206,
+        "win_rate": 0.41935483870967744,
+        "profit_factor": 0.7844443105110899,
+        "closed_drawdown": 1142.3,
+        "return_bootstrap_95pct": [
+          -0.14919078175235423,
+          0.03343313128580629
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": -23.07419354838708
+      },
+      "momentum": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": -1533.3,
+        "mean_return": -0.120305677222374,
+        "win_rate": 0.25806451612903225,
+        "profit_factor": 0.5678288565066661,
+        "closed_drawdown": 2013.4,
+        "return_bootstrap_95pct": [
+          -0.26795858945332646,
+          0.02831857613180189
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": -49.46129032258061
+      },
+      "reversal": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": 1157.7,
+        "mean_return": 0.04495869623782789,
+        "win_rate": 0.5483870967741935,
+        "profit_factor": 1.3335157870477066,
+        "closed_drawdown": 1175.5,
+        "return_bootstrap_95pct": [
+          -0.10373319418983137,
+          0.2363992215731752
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": 37.34516129032253
+      },
+      "ridge_frozen": {
+        "signals": 18,
+        "status": {
+          "QUOTE_PROXY": 18
+        },
+        "resolved": 18,
+        "pnl": 1261.6,
+        "mean_return": 0.11812229251420064,
+        "win_rate": 0.5,
+        "profit_factor": 2.272158919027932,
+        "closed_drawdown": 380.8,
+        "return_bootstrap_95pct": [
+          -0.02623405193142026,
+          0.23468864068652
+        ],
+        "slots": 31,
+        "passes": 13,
+        "mean_pnl_per_slot": 40.69677419354838
+      },
+      "ridge_matched": {
+        "signals": 18,
+        "status": {
+          "QUOTE_PROXY": 18
+        },
+        "resolved": 18,
+        "pnl": 1261.6,
+        "mean_return": 0.11812229251420064,
+        "win_rate": 0.5,
+        "profit_factor": 2.272158919027932,
+        "closed_drawdown": 380.8,
+        "return_bootstrap_95pct": [
+          -0.02623405193142026,
+          0.23468864068652
+        ],
+        "slots": 31,
+        "passes": 13,
+        "mean_pnl_per_slot": 40.69677419354838
+      },
+      "ridge_contract": {
+        "signals": 22,
+        "status": {
+          "QUOTE_PROXY": 22
+        },
+        "resolved": 22,
+        "pnl": 1526.4,
+        "mean_return": 0.09201186131972439,
+        "win_rate": 0.4090909090909091,
+        "profit_factor": 2.043406931437556,
+        "closed_drawdown": 580.2,
+        "return_bootstrap_95pct": [
+          -0.048946872066875424,
+          0.23200564579741184
+        ],
+        "slots": 31,
+        "passes": 9,
+        "mean_pnl_per_slot": 49.23870967741935
+      }
+    },
+    "0.1": {
+      "calls": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": 29.7,
+        "mean_return": -0.03375805168582164,
+        "win_rate": 0.3870967741935484,
+        "profit_factor": 1.0076335877862594,
+        "closed_drawdown": 1074.2,
+        "return_bootstrap_95pct": [
+          -0.1480278340979942,
+          0.08339747024783617
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": 0.9580645161290112
+      },
+      "puts": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": -1025.3,
+        "mean_return": -0.07566892255205333,
+        "win_rate": 0.41935483870967744,
+        "profit_factor": 0.7069231648753719,
+        "closed_drawdown": 1352.3,
+        "return_bootstrap_95pct": [
+          -0.16614328533623077,
+          0.013165236744271839
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": -33.07419354838705
+      },
+      "momentum": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": -1843.3,
+        "mean_return": -0.14106372039254847,
+        "win_rate": 0.25806451612903225,
+        "profit_factor": 0.5120834325948281,
+        "closed_drawdown": 2293.4,
+        "return_bootstrap_95pct": [
+          -0.28747280554152216,
+          0.007413193228810727
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": -59.461290322580595
+      },
+      "reversal": {
+        "signals": 31,
+        "status": {
+          "QUOTE_PROXY": 31
+        },
+        "resolved": 31,
+        "pnl": 847.7,
+        "mean_return": 0.03163674615467349,
+        "win_rate": 0.5483870967741935,
+        "profit_factor": 1.2347419140451923,
+        "closed_drawdown": 1325.5,
+        "return_bootstrap_95pct": [
+          -0.11510832383580073,
+          0.22075417016952661
+        ],
+        "slots": 31,
+        "passes": 0,
+        "mean_pnl_per_slot": 27.345161290322547
+      },
+      "ridge_frozen": {
+        "signals": 18,
+        "status": {
+          "QUOTE_PROXY": 18
+        },
+        "resolved": 18,
+        "pnl": 1081.6,
+        "mean_return": 0.09732779520125388,
+        "win_rate": 0.5,
+        "profit_factor": 1.99990755292595,
+        "closed_drawdown": 440.8,
+        "return_bootstrap_95pct": [
+          -0.043969255770177046,
+          0.2154661621320147
+        ],
+        "slots": 31,
+        "passes": 13,
+        "mean_pnl_per_slot": 34.89032258064516
+      },
+      "ridge_matched": {
+        "signals": 18,
+        "status": {
+          "QUOTE_PROXY": 18
+        },
+        "resolved": 18,
+        "pnl": 1081.6,
+        "mean_return": 0.09732779520125388,
+        "win_rate": 0.5,
+        "profit_factor": 1.99990755292595,
+        "closed_drawdown": 440.8,
+        "return_bootstrap_95pct": [
+          -0.043969255770177046,
+          0.2154661621320147
+        ],
+        "slots": 31,
+        "passes": 13,
+        "mean_pnl_per_slot": 34.89032258064516
+      },
+      "ridge_contract": {
+        "signals": 22,
+        "status": {
+          "QUOTE_PROXY": 22
+        },
+        "resolved": 22,
+        "pnl": 1306.4,
+        "mean_return": 0.07026325529380575,
+        "win_rate": 0.4090909090909091,
+        "profit_factor": 1.820139368447486,
+        "closed_drawdown": 620.2,
+        "return_bootstrap_95pct": [
+          -0.07052790027941318,
+          0.21052508955010127
+        ],
+        "slots": 31,
+        "passes": 9,
+        "mean_pnl_per_slot": 42.14193548387097
+      }
+    }
+  },
+  "paired_contract_vs_matched": {
+    "mean_difference_per_slot": 9.574193548387097,
+    "descriptive_95pct_block_interval": [
+      -53.02064516129032,
+      80.7576612903225
+    ]
+  },
+  "paired_contract_vs_reversal": {
+    "mean_difference_per_slot": 9.57096774193554,
+    "descriptive_95pct_block_interval": [
+      -99.39999999999995,
+      130.7035483870967
+    ]
+  },
+  "traces": [
+    {
+      "signal": "2022-09-30",
+      "last_training_exit": "2022-09-28",
+      "training_slots": 20,
+      "matched_slots": 20,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.16694841730885226,
+          -0.036231421964619995
+        ],
+        "matched": [
+          -0.16694841730885226,
+          -0.036231421964619995
+        ],
+        "contract": [
+          -0.17906235536679896,
+          -0.08643363674641943
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-04",
+      "last_training_exit": "2022-09-30",
+      "training_slots": 21,
+      "matched_slots": 21,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.020684104220618386,
+          -0.3295322063143939
+        ],
+        "matched": [
+          -0.020684104220618386,
+          -0.3295322063143939
+        ],
+        "contract": [
+          0.1805504986642371,
+          -0.4821466204189417
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-06",
+      "last_training_exit": "2022-10-04",
+      "training_slots": 22,
+      "matched_slots": 22,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.006450908049552138,
+          -0.40314887150862283
+        ],
+        "matched": [
+          0.006450908049552138,
+          -0.40314887150862283
+        ],
+        "contract": [
+          0.06141997476302944,
+          -0.5148752361270893
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-10",
+      "last_training_exit": "2022-10-06",
+      "training_slots": 23,
+      "matched_slots": 23,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.10483966355533675,
+          -0.10906935763801427
+        ],
+        "matched": [
+          -0.10483966355533675,
+          -0.10906935763801427
+        ],
+        "contract": [
+          -0.09614852141879683,
+          -0.09557688031085937
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-12",
+      "last_training_exit": "2022-10-10",
+      "training_slots": 24,
+      "matched_slots": 24,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "P",
+        "ridge_matched": "P",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.12429678503444953,
+          0.08059329807744808
+        ],
+        "matched": [
+          -0.12429678503444953,
+          0.08059329807744808
+        ],
+        "contract": [
+          -0.2800784529907956,
+          0.33422199807039393
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-14",
+      "last_training_exit": "2022-10-12",
+      "training_slots": 25,
+      "matched_slots": 25,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.125478700677658,
+          -0.06666322923722917
+        ],
+        "matched": [
+          -0.125478700677658,
+          -0.06666322923722917
+        ],
+        "contract": [
+          -0.2278015304321654,
+          0.14462784717614252
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-18",
+      "last_training_exit": "2022-10-14",
+      "training_slots": 26,
+      "matched_slots": 26,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.14142816332871036,
+          -0.025472963722708086
+        ],
+        "matched": [
+          -0.14142816332871036,
+          -0.025472963722708086
+        ],
+        "contract": [
+          -0.03817205350934271,
+          -0.19002080142336208
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-20",
+      "last_training_exit": "2022-10-18",
+      "training_slots": 27,
+      "matched_slots": 27,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.09236815115782425,
+          -0.06425629512720897
+        ],
+        "matched": [
+          -0.09236815115782425,
+          -0.06425629512720897
+        ],
+        "contract": [
+          -0.014740797499387243,
+          -0.29204764846181025
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-24",
+      "last_training_exit": "2022-10-20",
+      "training_slots": 28,
+      "matched_slots": 28,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.1159866909045095,
+          -0.013860245810186541
+        ],
+        "matched": [
+          -0.1159866909045095,
+          -0.013860245810186541
+        ],
+        "contract": [
+          -0.14133189025967138,
+          -0.022518720878525193
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-26",
+      "last_training_exit": "2022-10-24",
+      "training_slots": 29,
+      "matched_slots": 29,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.022724739823802922,
+          -0.18138382009242615
+        ],
+        "matched": [
+          -0.022724739823802922,
+          -0.18138382009242615
+        ],
+        "contract": [
+          0.12615287971610742,
+          -0.22344045409955499
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-28",
+      "last_training_exit": "2022-10-26",
+      "training_slots": 30,
+      "matched_slots": 30,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.05871665444868257,
+          -0.025700758628668108
+        ],
+        "matched": [
+          -0.05871665444868257,
+          -0.025700758628668108
+        ],
+        "contract": [
+          -0.04261476868874056,
+          -0.12206211596303919
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-01",
+      "last_training_exit": "2022-10-28",
+      "training_slots": 31,
+      "matched_slots": 31,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.06793896934149203,
+          -0.07614742888166051
+        ],
+        "matched": [
+          0.06793896934149203,
+          -0.07614742888166051
+        ],
+        "contract": [
+          -0.12695126356301062,
+          0.1755268804362583
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-03",
+      "last_training_exit": "2022-11-01",
+      "training_slots": 32,
+      "matched_slots": 32,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.03842695985061516,
+          -0.06698515593855217
+        ],
+        "matched": [
+          0.03842695985061516,
+          -0.06698515593855217
+        ],
+        "contract": [
+          -0.18084759009165752,
+          0.08375183738716575
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-07",
+      "last_training_exit": "2022-11-03",
+      "training_slots": 33,
+      "matched_slots": 33,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "P",
+        "ridge_matched": "P",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.04424781814447902,
+          0.06877093837127381
+        ],
+        "matched": [
+          -0.04424781814447902,
+          0.06877093837127381
+        ],
+        "contract": [
+          -0.05391403686651112,
+          0.06543732169908391
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-09",
+      "last_training_exit": "2022-11-07",
+      "training_slots": 34,
+      "matched_slots": 34,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.13290661444351426,
+          -0.21149326494840853
+        ],
+        "matched": [
+          0.13290661444351426,
+          -0.21149326494840853
+        ],
+        "contract": [
+          0.12927222851620587,
+          -0.24427623728918835
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-11",
+      "last_training_exit": "2022-11-09",
+      "training_slots": 35,
+      "matched_slots": 35,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.10901218438977638,
+          -0.17748319576096566
+        ],
+        "matched": [
+          0.10901218438977638,
+          -0.17748319576096566
+        ],
+        "contract": [
+          0.08398309481502708,
+          0.13803866296660602
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-15",
+      "last_training_exit": "2022-11-11",
+      "training_slots": 36,
+      "matched_slots": 36,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.06116022085133763,
+          -0.14923653323137487
+        ],
+        "matched": [
+          0.06116022085133763,
+          -0.14923653323137487
+        ],
+        "contract": [
+          0.40228052257477953,
+          -0.37748989741290356
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-17",
+      "last_training_exit": "2022-11-15",
+      "training_slots": 37,
+      "matched_slots": 37,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.07179792917608871,
+          -0.12222380824488804
+        ],
+        "matched": [
+          0.07179792917608871,
+          -0.12222380824488804
+        ],
+        "contract": [
+          0.4032706540652347,
+          -0.3045530611894871
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-21",
+      "last_training_exit": "2022-11-17",
+      "training_slots": 38,
+      "matched_slots": 38,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.01666357639633529,
+          -0.07832459439869278
+        ],
+        "matched": [
+          0.01666357639633529,
+          -0.07832459439869278
+        ],
+        "contract": [
+          -0.1988478599200221,
+          0.27251229510672287
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-23",
+      "last_training_exit": "2022-11-21",
+      "training_slots": 39,
+      "matched_slots": 39,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.020983628375604003,
+          -0.04383933890401942
+        ],
+        "matched": [
+          -0.020983628375604003,
+          -0.04383933890401942
+        ],
+        "contract": [
+          -0.0005255774881034063,
+          -0.018818623169682136
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-28",
+      "last_training_exit": "2022-11-23",
+      "training_slots": 40,
+      "matched_slots": 40,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.05671388986294991,
+          -0.1900703260453205
+        ],
+        "matched": [
+          0.05671388986294991,
+          -0.1900703260453205
+        ],
+        "contract": [
+          0.03272931605204112,
+          -0.11959807969500817
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-30",
+      "last_training_exit": "2022-11-28",
+      "training_slots": 41,
+      "matched_slots": 41,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "P",
+        "ridge_matched": "P",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.1764709751335395,
+          0.19116752169807272
+        ],
+        "matched": [
+          -0.1764709751335395,
+          0.19116752169807272
+        ],
+        "contract": [
+          -0.22809979585937784,
+          0.2591020915251506
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-02",
+      "last_training_exit": "2022-11-30",
+      "training_slots": 42,
+      "matched_slots": 42,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.07282066825106465,
+          -0.09039853284523792
+        ],
+        "matched": [
+          0.07282066825106465,
+          -0.09039853284523792
+        ],
+        "contract": [
+          -0.03466010667946725,
+          -0.15355445882753677
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-06",
+      "last_training_exit": "2022-12-02",
+      "training_slots": 43,
+      "matched_slots": 43,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.1332160192706325,
+          -0.19854546742550813
+        ],
+        "matched": [
+          0.1332160192706325,
+          -0.19854546742550813
+        ],
+        "contract": [
+          1.6887631843828685,
+          -0.20414565532970774
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-08",
+      "last_training_exit": "2022-12-06",
+      "training_slots": 44,
+      "matched_slots": 44,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "P",
+        "ridge_matched": "P",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.12606342045975077,
+          0.12062911475779364
+        ],
+        "matched": [
+          -0.12606342045975077,
+          0.12062911475779364
+        ],
+        "contract": [
+          0.5069150644920666,
+          0.08652536878844229
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-12",
+      "last_training_exit": "2022-12-08",
+      "training_slots": 45,
+      "matched_slots": 45,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "P",
+        "ridge_matched": "P",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.19239241735367696,
+          0.2157901257119409
+        ],
+        "matched": [
+          -0.19239241735367696,
+          0.2157901257119409
+        ],
+        "contract": [
+          -0.2093905165132952,
+          0.054062351393703474
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-14",
+      "last_training_exit": "2022-12-12",
+      "training_slots": 46,
+      "matched_slots": 46,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.0073401696970553645,
+          -0.01531143639882496
+        ],
+        "matched": [
+          -0.0073401696970553645,
+          -0.01531143639882496
+        ],
+        "contract": [
+          0.21375664305665998,
+          0.002090458326453169
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-16",
+      "last_training_exit": "2022-12-14",
+      "training_slots": 47,
+      "matched_slots": 47,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "C",
+        "ridge_matched": "C",
+        "ridge_contract": "C"
+      },
+      "predicted_returns": {
+        "frozen": [
+          0.0071656332755608895,
+          -0.05225626195044118
+        ],
+        "matched": [
+          0.0071656332755608895,
+          -0.05225626195044118
+        ],
+        "contract": [
+          0.11111931608999444,
+          -0.031107991852616278
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-20",
+      "last_training_exit": "2022-12-16",
+      "training_slots": 48,
+      "matched_slots": 48,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": "P",
+        "ridge_matched": "P",
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.17836257317586848,
+          0.1739904667493634
+        ],
+        "matched": [
+          -0.17836257317586848,
+          0.1739904667493634
+        ],
+        "contract": [
+          -0.1666763015997717,
+          0.3843157629406052
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-22",
+      "last_training_exit": "2022-12-20",
+      "training_slots": 49,
+      "matched_slots": 49,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": "P"
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.048754580306087286,
+          -0.03398156791735643
+        ],
+        "matched": [
+          -0.048754580306087286,
+          -0.03398156791735643
+        ],
+        "contract": [
+          -0.034794217885341025,
+          0.08652252513748437
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-27",
+      "last_training_exit": "2022-12-22",
+      "training_slots": 50,
+      "matched_slots": 50,
+      "choices": {
+        "calls": "C",
+        "puts": "P",
+        "momentum": "momentum",
+        "reversal": "reversal",
+        "ridge_frozen": null,
+        "ridge_matched": null,
+        "ridge_contract": null
+      },
+      "predicted_returns": {
+        "frozen": [
+          -0.09377881418941962,
+          -0.0002171059319220774
+        ],
+        "matched": [
+          -0.09377881418941962,
+          -0.0002171059319220774
+        ],
+        "contract": [
+          -0.03348969334739151,
+          -0.0672883449964928
+        ]
+      }
+    }
+  ],
+  "live_authorized": false,
+  "limitations": [
+    "Vendor IV flag not retained by v0.3 loader; finite IV range check only",
+    "Same near-money candidates as v0.4; not full chain optimization",
+    "Daily quotes not executable fills; exact availability unverified",
+    "Small previously inspected sample; descriptive intervals only"
+  ]
+}

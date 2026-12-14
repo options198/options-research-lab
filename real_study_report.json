@@ -1,0 +1,848 @@
+{
+  "audit": {
+    "archive_sha256": "8517b069f4d41e44f950dc79a3cdab694359b0fae91664190011e39dd8e48b76",
+    "verified_files": 127,
+    "row_total": 4294301,
+    "rows_by_underlying": {
+      "SPXW": 1635844,
+      "SPY": 1086492,
+      "SPX": 845643,
+      "TSLA": 625260,
+      "KO": 101062
+    },
+    "calendar": "exchange_calendars XNYS 4.13.1",
+    "sessions": 127,
+    "first": "2022-07-01",
+    "last": "2022-12-30",
+    "quality": {
+      "blank_quote_time": 4294301,
+      "spy_rows_0_21dte": 346172
+    },
+    "accepted_spy_0_21dte": 290300,
+    "rejected_spy_0_21dte": {
+      "could not convert string to float: ''": 55872
+    },
+    "source": "HistoricalData.net uploaded sample; checksum against bundled manifest, not independent attestation"
+  },
+  "study": "Frozen v0.2 SPY EOD baselines; exploratory; one contract; $0.65/side, varied slippage",
+  "results": {
+    "0": {
+      "always_call": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": 1502.0,
+          "mean_return": 0.009884907248217103,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 1.2464517187628192,
+          "closed_drawdown": 1522.3,
+          "return_bootstrap_95pct": [
+            -0.10360960443229476,
+            0.12828584130073556
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 852.3,
+          "mean_return": 0.021701652186077766,
+          "win_rate": 0.4482758620689655,
+          "profit_factor": 1.3298629924916792,
+          "closed_drawdown": 1489.2,
+          "return_bootstrap_95pct": [
+            -0.16485095862178645,
+            0.22876108873394602
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -179.0,
+          "mean_return": -0.020598006952576072,
+          "win_rate": 0.36666666666666664,
+          "profit_factor": 0.949013017346968,
+          "closed_drawdown": 994.2,
+          "return_bootstrap_95pct": [
+            -0.12568002525170505,
+            0.09614819078272359
+          ]
+        }
+      },
+      "always_put": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -1296.0,
+          "mean_return": -0.04160219256424025,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 0.8118876551273677,
+          "closed_drawdown": 2467.9,
+          "return_bootstrap_95pct": [
+            -0.15208502601629761,
+            0.0848131022784424
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -890.7,
+          "mean_return": -0.04415450209563595,
+          "win_rate": 0.3793103448275862,
+          "profit_factor": 0.7622517616912236,
+          "closed_drawdown": 2467.9,
+          "return_bootstrap_95pct": [
+            -0.23288770811681123,
+            0.179932024974055
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -178.0,
+          "mean_return": -0.019969233563841084,
+          "win_rate": 0.4666666666666667,
+          "profit_factor": 0.9389532889772961,
+          "closed_drawdown": 932.3,
+          "return_bootstrap_95pct": [
+            -0.11579550733339106,
+            0.07654534325364307
+          ]
+        }
+      },
+      "five_day_momentum": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": 557.0,
+          "mean_return": -0.0035596921579670233,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 1.1013372145911036,
+          "closed_drawdown": 1839.0,
+          "return_bootstrap_95pct": [
+            -0.1220876144665803,
+            0.11258595293884095
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 1780.3,
+          "mean_return": 0.09832558957844878,
+          "win_rate": 0.5517241379310345,
+          "profit_factor": 1.8189429136574824,
+          "closed_drawdown": 919.9,
+          "return_bootstrap_95pct": [
+            -0.040542190302388675,
+            0.23411231986760614
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -996.0,
+          "mean_return": -0.0816149880362432,
+          "win_rate": 0.3,
+          "profit_factor": 0.6782218201789812,
+          "closed_drawdown": 1835.6,
+          "return_bootstrap_95pct": [
+            -0.24556240002665858,
+            0.07150367211388825
+          ]
+        }
+      },
+      "five_day_reversal": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -351.0,
+          "mean_return": -0.028157593158056122,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 0.9531218697829715,
+          "closed_drawdown": 2962.2,
+          "return_bootstrap_95pct": [
+            -0.14045343641036317,
+            0.1028592691166158
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -1818.7,
+          "mean_return": -0.12077843948800697,
+          "win_rate": 0.27586206896551724,
+          "profit_factor": 0.562423309193273,
+          "closed_drawdown": 2962.2,
+          "return_bootstrap_95pct": [
+            -0.2372043654384093,
+            0.027181032728823343
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": 639.0,
+          "mean_return": 0.04104774751982605,
+          "win_rate": 0.5333333333333333,
+          "profit_factor": 1.191822766570605,
+          "closed_drawdown": 1025.5,
+          "return_bootstrap_95pct": [
+            -0.1117852090841878,
+            0.24933300108208925
+          ]
+        }
+      }
+    },
+    "0.01": {
+      "always_call": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": 1382.0,
+          "mean_return": 0.006336446814799385,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 1.2241868764701112,
+          "closed_drawdown": 1564.3,
+          "return_bootstrap_95pct": [
+            -0.10680401883458945,
+            0.12458972191182949
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 794.3,
+          "mean_return": 0.017913604811527397,
+          "win_rate": 0.4482758620689655,
+          "profit_factor": 1.303654713663125,
+          "closed_drawdown": 1517.2,
+          "return_bootstrap_95pct": [
+            -0.1686942161571257,
+            0.22482378184611473
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -239.0,
+          "mean_return": -0.02397278589172054,
+          "win_rate": 0.36666666666666664,
+          "profit_factor": 0.9326513934680305,
+          "closed_drawdown": 1002.2,
+          "return_bootstrap_95pct": [
+            -0.12886845877765327,
+            0.09270053172717657
+          ]
+        }
+      },
+      "always_put": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -1416.0,
+          "mean_return": -0.044997669453154754,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 0.79653710755083,
+          "closed_drawdown": 2493.9,
+          "return_bootstrap_95pct": [
+            -0.15522067599281758,
+            0.08087839651808748
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -948.7,
+          "mean_return": -0.04718003328843122,
+          "win_rate": 0.3793103448275862,
+          "profit_factor": 0.7491804145516076,
+          "closed_drawdown": 2493.9,
+          "return_bootstrap_95pct": [
+            -0.23548807643083305,
+            0.17613159005659643
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -238.0,
+          "mean_return": -0.02371075620672978,
+          "win_rate": 0.4666666666666667,
+          "profit_factor": 0.9192618223760096,
+          "closed_drawdown": 974.3,
+          "return_bootstrap_95pct": [
+            -0.11951483567422573,
+            0.07213565912312368
+          ]
+        }
+      },
+      "five_day_momentum": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": 437.0,
+          "mean_return": -0.007595405385719847,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 1.078505344471392,
+          "closed_drawdown": 1899.0,
+          "return_bootstrap_95pct": [
+            -0.12586937379650168,
+            0.10852296793007375
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 1722.3,
+          "mean_return": 0.09461862427188764,
+          "win_rate": 0.5517241379310345,
+          "profit_factor": 1.7828992226919411,
+          "closed_drawdown": 925.9,
+          "return_bootstrap_95pct": [
+            -0.04408452620176591,
+            0.2302151171754021
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -1056.0,
+          "mean_return": -0.08597826371350152,
+          "win_rate": 0.3,
+          "profit_factor": 0.6634048385554462,
+          "closed_drawdown": 1859.6,
+          "return_bootstrap_95pct": [
+            -0.24926981230811054,
+            0.06705535577930331
+          ]
+        }
+      },
+      "five_day_reversal": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -471.0,
+          "mean_return": -0.031065817252635523,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 0.9376778035064504,
+          "closed_drawdown": 3010.2,
+          "return_bootstrap_95pct": [
+            -0.14359347737913133,
+            0.09987191807055082
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -1876.7,
+          "mean_return": -0.12388505274879145,
+          "win_rate": 0.27586206896551724,
+          "profit_factor": 0.5529857323202251,
+          "closed_drawdown": 3010.2,
+          "return_bootstrap_95pct": [
+            -0.24021796680980553,
+            0.02387176361758871
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": 579.0,
+          "mean_return": 0.0382947216150512,
+          "win_rate": 0.5333333333333333,
+          "profit_factor": 1.172362467254108,
+          "closed_drawdown": 1055.5,
+          "return_bootstrap_95pct": [
+            -0.11411891473401997,
+            0.24570484899059367
+          ]
+        }
+      }
+    },
+    "0.05": {
+      "always_call": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": 902.0,
+          "mean_return": -0.007693521038262388,
+          "win_rate": 0.4,
+          "profit_factor": 1.1399360824102514,
+          "closed_drawdown": 1732.3,
+          "return_bootstrap_95pct": [
+            -0.12045197732105227,
+            0.10996624749102996
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 562.3,
+          "mean_return": 0.0029424648863252685,
+          "win_rate": 0.41379310344827586,
+          "profit_factor": 1.2048377108302066,
+          "closed_drawdown": 1629.2,
+          "return_bootstrap_95pct": [
+            -0.18333690984241693,
+            0.2080599445784826
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -479.0,
+          "mean_return": -0.03732001291594497,
+          "win_rate": 0.36666666666666664,
+          "profit_factor": 0.8705650282379007,
+          "closed_drawdown": 1034.2,
+          "return_bootstrap_95pct": [
+            -0.14168799607459331,
+            0.07890126208528
+          ]
+        }
+      },
+      "always_put": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -1896.0,
+          "mean_return": -0.05841426022154166,
+          "win_rate": 0.4,
+          "profit_factor": 0.7382950530035334,
+          "closed_drawdown": 2597.9,
+          "return_bootstrap_95pct": [
+            -0.16757548049873186,
+            0.0651938805624251
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -1180.7,
+          "mean_return": -0.059173860233473985,
+          "win_rate": 0.3793103448275862,
+          "profit_factor": 0.6992919722901383,
+          "closed_drawdown": 2597.9,
+          "return_bootstrap_95pct": [
+            -0.2462965734562335,
+            0.16246676095341414
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -478.0,
+          "mean_return": -0.03845757852677224,
+          "win_rate": 0.43333333333333335,
+          "profit_factor": 0.8448606017331473,
+          "closed_drawdown": 1142.3,
+          "return_bootstrap_95pct": [
+            -0.13381307202914797,
+            0.056195731003249504
+          ]
+        }
+      },
+      "five_day_momentum": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -43.0,
+          "mean_return": -0.023506797506265404,
+          "win_rate": 0.38333333333333336,
+          "profit_factor": 0.9926534656848508,
+          "closed_drawdown": 2139.0,
+          "return_bootstrap_95pct": [
+            -0.14013742535338847,
+            0.09310950806995852
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 1490.3,
+          "mean_return": 0.07996786701785069,
+          "win_rate": 0.5172413793103449,
+          "profit_factor": 1.6464948811382958,
+          "closed_drawdown": 949.9,
+          "return_bootstrap_95pct": [
+            -0.058710294041096026,
+            0.2135626702906586
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -1296.0,
+          "mean_return": -0.10314632277250026,
+          "win_rate": 0.26666666666666666,
+          "profit_factor": 0.608530175798949,
+          "closed_drawdown": 1955.6,
+          "return_bootstrap_95pct": [
+            -0.26532035266818316,
+            0.04859168815494958
+          ]
+        }
+      },
+      "five_day_reversal": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -951.0,
+          "mean_return": -0.04260098375353865,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 0.8786602870813394,
+          "closed_drawdown": 3202.2,
+          "return_bootstrap_95pct": [
+            -0.15500836812922741,
+            0.08801850212993163
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -2108.7,
+          "mean_return": -0.1361992623649994,
+          "win_rate": 0.27586206896551724,
+          "profit_factor": 0.5170510500881752,
+          "closed_drawdown": 3202.2,
+          "return_bootstrap_95pct": [
+            -0.25214730190893475,
+            0.010810075193806914
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": 339.0,
+          "mean_return": 0.027368731329783035,
+          "win_rate": 0.5333333333333333,
+          "profit_factor": 1.0976607513251897,
+          "closed_drawdown": 1175.5,
+          "return_bootstrap_95pct": [
+            -0.1237829454708282,
+            0.2317468226131125
+          ]
+        }
+      }
+    },
+    "0.1": {
+      "always_call": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": 302.0,
+          "mean_return": -0.02487425805551897,
+          "win_rate": 0.38333333333333336,
+          "profit_factor": 1.0443133629733976,
+          "closed_drawdown": 1951.6,
+          "return_bootstrap_95pct": [
+            -0.13764103351302664,
+            0.09203836027527595
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 272.3,
+          "mean_return": -0.015377789002436826,
+          "win_rate": 0.3793103448275862,
+          "profit_factor": 1.0931131172206272,
+          "closed_drawdown": 1778.5,
+          "return_bootstrap_95pct": [
+            -0.2014982880827919,
+            0.1889303899870293
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -779.0,
+          "mean_return": -0.05367303649863459,
+          "win_rate": 0.36666666666666664,
+          "profit_factor": 0.7997789600843036,
+          "closed_drawdown": 1074.2,
+          "return_bootstrap_95pct": [
+            -0.15864659629254435,
+            0.062276607165389505
+          ]
+        }
+      },
+      "always_put": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -2496.0,
+          "mean_return": -0.0748271668333003,
+          "win_rate": 0.4,
+          "profit_factor": 0.6717862402693039,
+          "closed_drawdown": 2727.9,
+          "return_bootstrap_95pct": [
+            -0.18271192396294844,
+            0.047535687743023136
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -1470.7,
+          "mean_return": -0.0739273589960126,
+          "win_rate": 0.3793103448275862,
+          "profit_factor": 0.6418517436197158,
+          "closed_drawdown": 2727.9,
+          "return_bootstrap_95pct": [
+            -0.2601745883690242,
+            0.14553803281344757
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -778.0,
+          "mean_return": -0.05642089557237418,
+          "win_rate": 0.43333333333333335,
+          "profit_factor": 0.7606963796868756,
+          "closed_drawdown": 1352.3,
+          "return_bootstrap_95pct": [
+            -0.1508642827989654,
+            0.03716304585863409
+          ]
+        }
+      },
+      "five_day_momentum": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -643.0,
+          "mean_return": -0.04289731168752845,
+          "win_rate": 0.36666666666666664,
+          "profit_factor": 0.8968294717925682,
+          "closed_drawdown": 2439.0,
+          "return_bootstrap_95pct": [
+            -0.1604041940759017,
+            0.07299667511704598
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": 1200.3,
+          "mean_return": 0.0620391941695619,
+          "win_rate": 0.4827586206896552,
+          "profit_factor": 1.489020167040131,
+          "closed_drawdown": 979.9,
+          "return_bootstrap_95pct": [
+            -0.07511228088082592,
+            0.19377493615685745
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": -1596.0,
+          "mean_return": -0.1239955200075525,
+          "win_rate": 0.26666666666666666,
+          "profit_factor": 0.547952189429559,
+          "closed_drawdown": 2075.6,
+          "return_bootstrap_95pct": [
+            -0.2856363642763365,
+            0.024565997320238304
+          ]
+        }
+      },
+      "five_day_reversal": {
+        "all": {
+          "signals": 60,
+          "status": {
+            "QUOTE_PROXY": 60
+          },
+          "resolved": 60,
+          "pnl": -1551.0,
+          "mean_return": -0.05680411320129082,
+          "win_rate": 0.4166666666666667,
+          "profit_factor": 0.8105648854961833,
+          "closed_drawdown": 3560.2,
+          "return_bootstrap_95pct": [
+            -0.16873484103684827,
+            0.07343828929439686
+          ]
+        },
+        "jul_sep": {
+          "signals": 29,
+          "status": {
+            "QUOTE_PROXY": 29
+          },
+          "resolved": 29,
+          "pnl": -2398.7,
+          "mean_return": -0.15134434216801132,
+          "win_rate": 0.27586206896551724,
+          "profit_factor": 0.47584292987784915,
+          "closed_drawdown": 3442.2,
+          "return_bootstrap_95pct": [
+            -0.2668231728606137,
+            -0.005179947423645363
+          ]
+        },
+        "oct_dec": {
+          "signals": 30,
+          "status": {
+            "QUOTE_PROXY": 30
+          },
+          "resolved": 30,
+          "pnl": 39.0,
+          "mean_return": 0.013901587936543728,
+          "win_rate": 0.5333333333333333,
+          "profit_factor": 1.0107997341603898,
+          "closed_drawdown": 1325.5,
+          "return_bootstrap_95pct": [
+            -0.13546622556818824,
+            0.21583423337121319
+          ]
+        }
+      }
+    }
+  },
+  "production_authorized": false,
+  "limitations": [
+    "Exact quote times and age absent; EOD quotes are not fills.",
+    "Standard 100-share multiplier assumed, not verified with OCC references.",
+    "Revised archival data, not as-of feed.",
+    "Bootstrap intervals descriptive, conditional on resolved quotes; no multiple testing correction.",
+    "Dollar P&L sums one contract per trade; not a funded account return.",
+    "Six months, one market; chronological splits exploratory, not independent holdout.",
+    "No intraday tests; no portfolio or intratrade drawdown model."
+  ]
+}

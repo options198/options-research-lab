@@ -1,2 +1,38 @@
-# Options Research Lab
-Private research-only repository. Initial import in progress. Live trading is not authorized.
+# Options Research Lab | v0.1.0
+Private research prototype, not a validated trading strategy or investment service. No orders, broker trading permissions, live deployment, or customer data. Python 3.10+; standard library only (Windows may require the `tzdata` package).
+
+## Quick start
+```
+python -m unittest discover -s tests -v
+python demo.py
+python engine.py synthetic.csv --out synthetic_report.json
+```
+Synthetic fixtures intentionally contain a positive call-return signal and negative put-return signal; their output only tests software mechanics. They are NOT actual market history, a forecast, or proof of an edge.
+
+## Files
+- `engine.py`: validated quote schema, historical label construction, one comparable observation per session, matching features, liquidity filters, fixed-horizon replay, cost-adjusted P&L and probability diagnostics.
+- `features.py`: deterministic 5-minute momentum, benchmark-relative strength and realized-volatility proxy, using only completed aligned bars. Not integrated into a vendor ETL yet.
+- `rank.py`: research-only rankings for a separate candidate CSV, using earlier completed outcomes only. No automated trading.
+- `collect.py`: read-only raw Alpaca OPRA chain snapshot and SEC EDGAR submissions fetchers; pagination, arrival timestamps, exclusive file creation. Credentials and live HTTP behavior not tested.
+- `research/`: research hypotheses, validation requirements, sourcing and commercial roadmap.
+
+## Data contract
+CSV columns exactly match `Quote` in engine.py. `asof` is the decision/replay timestamp; `quote_at` and `feature_at` represent information actually available then, not a revised value or bar start time. All timestamps timezone-aware ISO 8601. `expiry` is actual contract expiration timestamp. `source` is `opra` or `synthetic`; independently audit real feed provenance. `iv` and `realized_vol` are decimals (0.35 = 35% annualized); momentum and relative strength are decimal log returns, `right` is C or P; `regime` is up/down/range. Prices per share; contract multiplier assumed 100; exclude adjusted contracts and nonstandard deliverables upstream. Bid/ask sizes in contracts. Input should contain every eligible contract at the designated decision time and exact exit time, including zero-bid and missing records tracked upstream. No midpoint fills.
+
+Default experiment: 11:30 ET decision, 60-minute horizon, 2–21 calendar DTE, standard long calls/puts, no overlapping positions, one contract per decision globally. Fees $0.65 per side, $0.01/share extra slippage per side; configurable research assumptions, not broker quotes. Eligibility requires spread <=12%, positive bid, adequate size and fresh timestamps. At least 30 distinct earlier sessions; all labels from the past; one closest analog per day. Model's uncertainty penalty is a heuristic, not a confidence interval. No calibrated production probability. Thresholds are provisional, not tuned to real data.
+
+Replay net P&L and drawdown reflect resolved one-contract trades only, not capital-constrained returns or intratrade drawdowns. Missing selected exits are flagged, never silently treated as winning trades; incomplete dataset blocks promotion. No exchange calendar, actual fill latency simulation, feature provenance enforcement, portfolio risk, corporate action processing or executable live pipeline yet. A zero bid is marked at zero conservatively, not a confirmed exit. No assertion that a positive backtest is attainable. Replay records selected candidates; comprehensive immutable logs for every PASS are a next-stage requirement.
+
+## Data adapters (optional; no orders)
+Set `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` locally via secret manager; do not paste keys into chat or commit them. An OPRA-entitled subscription is required for actual OPRA snapshots. `python collect.py chain QQQ raw/qqq.json`.
+Set `SEC_USER_AGENT` to organization name and contact email, then `python collect.py filings 1318605 raw/tesla.json`.
+Raw snapshots need normalization, entitlement verification and independent source reconciliation before joining the research panel. Neither adapter was network-tested in this environment. Historical data procurement and quote/bar ETL are blockers.
+
+## Safety and validation
+Do not deploy this into live execution. All outputs explicitly research-only; no production promotion code exists. Use point-in-time quote data, exchange calendars, contract reference history, fixed definitions, untouched test periods, walk-forward selection, baselines and robust uncertainty before paper trading. Keep research and trading funds separate. See research charter.
+
+## v0.2 historical extension
+See PHASE_II.md for the new EOD and intraday research pipelines and limitations. The original v0.1 engine remains separate.
+
+## v0.4 adaptive research
+See PHASE_IV_ALPHA.md, alpha.py and alpha_report.json. This is exploratory, not independent validation.

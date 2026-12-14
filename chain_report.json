@@ -1,0 +1,1615 @@
+{
+  "version": "chain-v0.6",
+  "study": "Exploratory full eligible short-dated chain scan; NOT independent validation",
+  "audit": {
+    "archive_sha256": "8517b069f4d41e44f950dc79a3cdab694359b0fae91664190011e39dd8e48b76",
+    "verified_files": 127,
+    "row_total": 4294301,
+    "rows_by_underlying": {
+      "SPXW": 1635844,
+      "SPY": 1086492,
+      "SPX": 845643,
+      "TSLA": 625260,
+      "KO": 101062
+    },
+    "calendar": "exchange_calendars XNYS 4.13.1",
+    "sessions": 127,
+    "first": "2022-07-01",
+    "last": "2022-12-30",
+    "quality": {
+      "blank_quote_time": 4294301,
+      "spy_rows_0_21dte": 346172
+    },
+    "accepted_spy_0_21dte": 290300,
+    "rejected_spy_0_21dte": {
+      "could not convert string to float: ''": 55872
+    },
+    "source": "HistoricalData.net uploaded sample; checksum against bundled manifest, not independent attestation"
+  },
+  "summary": {
+    "signals": 12,
+    "status": {
+      "QUOTE_PROXY": 12
+    },
+    "resolved": 12,
+    "pnl": 378.4,
+    "mean_return": 0.12597783386326536,
+    "win_rate": 0.4166666666666667,
+    "profit_factor": 1.3713080168776375,
+    "closed_drawdown": 431.5,
+    "return_bootstrap_95pct": [
+      -0.17921364224435685,
+      0.471659790727874
+    ],
+    "slots": 31,
+    "passes": 19,
+    "unresolved": 0,
+    "complete": true
+  },
+  "stress_frozen": {
+    "0.05": {
+      "signals": 12,
+      "status": {
+        "QUOTE_PROXY": 12
+      },
+      "resolved": 12,
+      "pnl": 282.4,
+      "mean_return": 0.09562843806286761,
+      "win_rate": 0.4166666666666667,
+      "profit_factor": 1.2626732396986329,
+      "closed_drawdown": 471.5,
+      "return_bootstrap_95pct": [
+        -0.21220222747705406,
+        0.44118562716530363
+      ],
+      "slots": 31,
+      "passes": 19,
+      "unresolved": 0,
+      "complete": true
+    },
+    "0.1": {
+      "signals": 12,
+      "status": {
+        "QUOTE_PROXY": 12
+      },
+      "resolved": 12,
+      "pnl": 162.4,
+      "mean_return": 0.05997093850394635,
+      "win_rate": 0.3333333333333333,
+      "profit_factor": 1.1417845294220363,
+      "closed_drawdown": 521.5,
+      "return_bootstrap_95pct": [
+        -0.2537236112087707,
+        0.40542016800965747
+      ],
+      "slots": 31,
+      "passes": 19,
+      "unresolved": 0,
+      "complete": true
+    }
+  },
+  "calibration": {
+    "n": 12,
+    "brier": 0.26314814814814813,
+    "mean_predicted_pop": 0.5277777777777778,
+    "observed_win_rate": 0.4166666666666667,
+    "interval_90_coverage": 0.8333333333333334
+  },
+  "frozen_baselines": {
+    "calls": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": 587.7,
+      "mean_return": -0.004493797762784885,
+      "win_rate": 0.3870967741935484,
+      "profit_factor": 1.16560994166878,
+      "closed_drawdown": 1002.2,
+      "return_bootstrap_95pct": [
+        -0.11804271003404383,
+        0.11206945128347032
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": 18.958064516129003
+    },
+    "puts": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": -467.3,
+      "mean_return": -0.04295610328467032,
+      "win_rate": 0.45161290322580644,
+      "profit_factor": 0.8529161814233109,
+      "closed_drawdown": 974.3,
+      "return_bootstrap_95pct": [
+        -0.13440332506503377,
+        0.049594535885952445
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": -15.074193548387056
+    },
+    "momentum": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": -1285.3,
+      "mean_return": -0.10321498151703007,
+      "win_rate": 0.2903225806451613,
+      "profit_factor": 0.618220162775501,
+      "closed_drawdown": 1859.6,
+      "return_bootstrap_95pct": [
+        -0.2518589186108655,
+        0.04581746440245277
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": -41.46129032258059
+    },
+    "reversal": {
+      "signals": 31,
+      "status": {
+        "QUOTE_PROXY": 31
+      },
+      "resolved": 31,
+      "pnl": 1405.7,
+      "mean_return": 0.05576508046957487,
+      "win_rate": 0.5483870967741935,
+      "profit_factor": 1.4184627292212428,
+      "closed_drawdown": 1055.5,
+      "return_bootstrap_95pct": [
+        -0.09427374177645556,
+        0.24908840608162433
+      ],
+      "slots": 31,
+      "passes": 0,
+      "mean_pnl_per_slot": 45.34516129032253
+    },
+    "ridge_frozen": {
+      "signals": 18,
+      "status": {
+        "QUOTE_PROXY": 18
+      },
+      "resolved": 18,
+      "pnl": 1405.6,
+      "mean_return": 0.1351266339799923,
+      "win_rate": 0.5,
+      "profit_factor": 2.5283244536261833,
+      "closed_drawdown": 332.8,
+      "return_bootstrap_95pct": [
+        -0.010965374057829042,
+        0.25284179229358134
+      ],
+      "slots": 31,
+      "passes": 13,
+      "mean_pnl_per_slot": 45.34193548387096
+    },
+    "ridge_contract": {
+      "signals": 22,
+      "status": {
+        "QUOTE_PROXY": 22
+      },
+      "resolved": 22,
+      "pnl": 1702.4,
+      "mean_return": 0.10984307842471329,
+      "win_rate": 0.45454545454545453,
+      "profit_factor": 2.2502937720329035,
+      "closed_drawdown": 548.2,
+      "return_bootstrap_95pct": [
+        -0.03275880423621135,
+        0.2505038326592237
+      ],
+      "slots": 31,
+      "passes": 9,
+      "mean_pnl_per_slot": 54.91612903225807
+    }
+  },
+  "ranked_total": 21063,
+  "eligible_total": 21063,
+  "causality": true,
+  "traces": [
+    {
+      "signal": "2022-09-30",
+      "eligible": 687,
+      "ranked": 687,
+      "scenario_count": 30,
+      "last_training_exit": "2022-09-29",
+      "selected": {
+        "contract": "SPY221010P00353000",
+        "right": "P",
+        "dte": 10,
+        "mean_return": 0.24255216259546716,
+        "pop": 0.5333333333333333,
+        "p05": -0.7809071328817087,
+        "median": 0.02596069995905371,
+        "p95": 2.79655336599948,
+        "tail10": -0.78969507818636,
+        "mean_pnl": 45.43561044036094,
+        "mean_entry": 397.60643931142477,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.031685454592266585,
+        -0.0063039933944762615,
+        0.023245160098971297
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11764755607752359,
+          0.02288316223213621,
+          0.1642414370546471
+        ],
+        "put": [
+          -0.11645880195767991,
+          0.015017828545013212,
+          0.1684236470228261
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-04",
+      "eligible": 676,
+      "ranked": 676,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-03",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03537664714346758,
+        -0.003926222619066567,
+        0.023245160098971297
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.10399295666347647,
+          0.025399743809691636,
+          0.13499877219443465
+        ],
+        "put": [
+          -0.10330506867948203,
+          0.02183582128660521,
+          0.13781394671209646
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-06",
+      "eligible": 695,
+      "ranked": 695,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-05",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03537664714346758,
+        -0.004822887939858732,
+        0.02724965550955745
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.1135050368426941,
+          0.011647606491164666,
+          0.13499877219443465
+        ],
+        "put": [
+          -0.11696384084820573,
+          0.008167356454232328,
+          0.13781394671209646
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-10",
+      "eligible": 775,
+      "ranked": 775,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-07",
+      "selected": {
+        "contract": "SPY221017P00358000",
+        "right": "P",
+        "dte": 7,
+        "mean_return": 0.09451522162841074,
+        "pop": 0.5333333333333333,
+        "p05": -0.6912365698352837,
+        "median": 0.09108457430051385,
+        "p95": 1.1312262054842495,
+        "tail10": -0.7932740424769412,
+        "mean_pnl": 54.66594201049934,
+        "mean_entry": 540.5838054616693,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.037775402731459476,
+        -0.007538554143346985,
+        0.02724965550955745
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11653019766821762,
+          0.023793548025248103,
+          0.13623089949164446
+        ],
+        "put": [
+          -0.11645880195767991,
+          0.020211467077401055,
+          0.14260123622836463
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-12",
+      "eligible": 797,
+      "ranked": 797,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-11",
+      "selected": {
+        "contract": "SPY221031P00326000",
+        "right": "P",
+        "dte": 19,
+        "mean_return": 0.19297148997748204,
+        "pop": 0.5333333333333333,
+        "p05": -0.7002152595358616,
+        "median": 0.0671670475692937,
+        "p95": 1.8238374025948332,
+        "tail10": -0.7984846253763823,
+        "mean_pnl": 27.579397983739295,
+        "mean_entry": 169.36231294468928,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.03636170377835698,
+        -0.009982700330503554,
+        0.02724965550955745
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11653019766821762,
+          0.02724677204890577,
+          0.1642414370546471
+        ],
+        "put": [
+          -0.11645880195767991,
+          0.030287195070421075,
+          0.1684236470228261
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-14",
+      "eligible": 813,
+      "ranked": 813,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-13",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03636170377835698,
+        -0.007538554143346985,
+        0.025302608554783498
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11653019766821762,
+          0.023793548025248103,
+          0.09671566819627452
+        ],
+        "put": [
+          -0.11645880195767991,
+          0.020211467077401055,
+          0.10161888404995607
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-18",
+      "eligible": 667,
+      "ranked": 667,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-17",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.037775402731459476,
+        -0.004268885751010792,
+        0.025302608554783498
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11462239525200006,
+          0.025399743809691636,
+          0.13623089949164446
+        ],
+        "put": [
+          -0.11696384084820573,
+          0.02183582128660521,
+          0.14260123622836463
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-20",
+      "eligible": 640,
+      "ranked": 640,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-19",
+      "selected": {
+        "contract": "SPY221028P00381000",
+        "right": "P",
+        "dte": 8,
+        "mean_return": 0.04630652274458746,
+        "pop": 0.6,
+        "p05": -0.4836718827431484,
+        "median": 0.09661569121029379,
+        "p95": 0.6835033239031705,
+        "tail10": -0.5025160166087715,
+        "mean_pnl": 63.66864222775495,
+        "mean_entry": 1765.9308307884105,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.037775402731459476,
+        -0.0063039933944762615,
+        0.025302608554783498
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.10163930155791556,
+          0.02724677204890577,
+          0.13623089949164446
+        ],
+        "put": [
+          -0.10215999240812733,
+          0.030287195070421075,
+          0.14260123622836463
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-24",
+      "eligible": 833,
+      "ranked": 833,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-21",
+      "selected": {
+        "contract": "SPY221031P00388000",
+        "right": "P",
+        "dte": 7,
+        "mean_return": 0.03244544019112983,
+        "pop": 0.5,
+        "p05": -0.5047972240672022,
+        "median": -0.007026732370991344,
+        "p95": 0.5441973773062063,
+        "tail10": -0.514120115243868,
+        "mean_pnl": 39.95373826895803,
+        "mean_entry": 1214.0189508005317,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.037775402731459476,
+        -0.003537137772351557,
+        0.02422723329492642
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11462239525200006,
+          0.01742458246013282,
+          0.14753754495465932
+        ],
+        "put": [
+          -0.11459074050868683,
+          0.012414929229253944,
+          0.14260123622836463
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-26",
+      "eligible": 694,
+      "ranked": 694,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-25",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03744254978513762,
+        -0.0026102587817655766,
+        0.03249730023091763
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11462239525200006,
+          0.02288316223213621,
+          0.14753754495465932
+        ],
+        "put": [
+          -0.11459074050868683,
+          0.015017828545013212,
+          0.14260123622836463
+        ]
+      }
+    },
+    {
+      "signal": "2022-10-28",
+      "eligible": 730,
+      "ranked": 730,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-27",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03975307312569894,
+        0.003444674400317636,
+        0.02810398027754141
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11462239525200006,
+          0.0030216823726986267,
+          0.1939178472159657
+        ],
+        "put": [
+          -0.11459074050868683,
+          0.0035766711416885403,
+          0.18440433414784418
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-01",
+      "eligible": 733,
+      "ranked": 733,
+      "scenario_count": 30,
+      "last_training_exit": "2022-10-31",
+      "selected": {
+        "contract": "SPY221121P00385000",
+        "right": "P",
+        "dte": 20,
+        "mean_return": 0.052342768885308213,
+        "pop": 0.5,
+        "p05": -0.4209315250638204,
+        "median": -0.01258491541548841,
+        "p95": 0.9938803252430195,
+        "tail10": -0.4467040259425057,
+        "mean_pnl": 40.281894806914835,
+        "mean_entry": 945.4865384622165,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.03682000988249413,
+        -0.0026102587817655766,
+        0.02422723329492642
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12543016713324712,
+          0.009189585474887256,
+          0.17554808251766196
+        ],
+        "put": [
+          -0.1257843587071249,
+          0.006199889707506002,
+          0.1684236470228261
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-03",
+      "eligible": 699,
+      "ranked": 699,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-02",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03318606963083278,
+        -0.004268885751010792,
+        0.03164297546293367
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.10421872699963206,
+          0.02288316223213621,
+          0.09671566819627452
+        ],
+        "put": [
+          -0.10682704981238879,
+          0.013987469647105122,
+          0.10161888404995607
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-07",
+      "eligible": 782,
+      "ranked": 782,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-03",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03522889040368712,
+        0.004194507313829559,
+        0.027150297704262527
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11764755607752359,
+          -0.006277953020604303,
+          0.1939178472159657
+        ],
+        "put": [
+          -0.114085701618161,
+          -0.0030250498222828383,
+          0.18440433414784418
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-09",
+      "eligible": 701,
+      "ranked": 701,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-08",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03587023997983964,
+        0.006110043605188492,
+        0.030610012030580072
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12543016713324712,
+          -0.01208600024018313,
+          0.08376045131645278
+        ],
+        "put": [
+          -0.1257843587071249,
+          -0.012158569685617612,
+          0.08742937008709314
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-11",
+      "eligible": 768,
+      "ranked": 768,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-10",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.034866373671441214,
+        0.005319280020016686,
+        0.030576101036311348
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11462239525200006,
+          -0.003949733894491365,
+          0.07871544017086579
+        ],
+        "put": [
+          -0.11937949440301424,
+          -0.0031590376270866074,
+          0.07758538489244188
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-15",
+      "eligible": 745,
+      "ranked": 745,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-11",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.034866373671441214,
+        0.007174468932164538,
+        0.03460123723787981
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12576970478113267,
+          -0.01208600024018313,
+          0.07871544017086579
+        ],
+        "put": [
+          -0.12947906585206584,
+          -0.007813950907614983,
+          0.07758538489244188
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-17",
+      "eligible": 695,
+      "ranked": 695,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-16",
+      "selected": {
+        "contract": "SPY221129C00398000",
+        "right": "C",
+        "dte": 12,
+        "mean_return": 0.26724777991143694,
+        "pop": 0.5,
+        "p05": -0.7773404337667006,
+        "median": -0.016520955503628934,
+        "p95": 1.548584597715408,
+        "tail10": -0.7921892047140121,
+        "mean_pnl": 49.92638265003995,
+        "mean_entry": 449.63902506029024,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.03308261642653313,
+        0.011890594015915981,
+        0.03460123723787981
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12824483636565193,
+          -0.021814040728496714,
+          0.05634512378449609
+        ],
+        "put": [
+          -0.12947906585206584,
+          -0.016910522880166395,
+          0.05833108369854854
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-21",
+      "eligible": 725,
+      "ranked": 725,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-18",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03308261642653313,
+        0.006110043605188492,
+        0.03460123723787981
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12576970478113267,
+          -0.01208600024018313,
+          0.06574960060323151
+        ],
+        "put": [
+          -0.12947906585206584,
+          -0.007813950907614983,
+          0.06348365580160119
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-23",
+      "eligible": 728,
+      "ranked": 728,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-22",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.023380657694864047,
+        0.008599358909104696,
+        0.03460123723787981
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12875461842710498,
+          -0.021814040728496714,
+          0.043095668794937356
+        ],
+        "put": [
+          -0.13157287749931115,
+          -0.016910522880166395,
+          0.0489025110479124
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-28",
+      "eligible": 691,
+      "ranked": 691,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-25",
+      "selected": {
+        "contract": "SPY221205C00395000",
+        "right": "C",
+        "dte": 7,
+        "mean_return": 0.349485888184349,
+        "pop": 0.5,
+        "p05": -0.7553052967069593,
+        "median": -0.007715532874928061,
+        "p95": 1.794736103720461,
+        "tail10": -0.7730157809851798,
+        "mean_pnl": 93.55019010002749,
+        "mean_entry": 593.6980155889128,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.03308261642653313,
+        0.004999196908881166,
+        0.036657317599261954
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.13584495813297928,
+          -0.029697029590368032,
+          0.06574960060323151
+        ],
+        "put": [
+          -0.13541816193281683,
+          -0.0304569235323428,
+          0.06348365580160119
+        ]
+      }
+    },
+    {
+      "signal": "2022-11-30",
+      "eligible": 577,
+      "ranked": 577,
+      "scenario_count": 30,
+      "last_training_exit": "2022-11-29",
+      "selected": {
+        "contract": "SPY221212P00412000",
+        "right": "P",
+        "dte": 12,
+        "mean_return": 0.1174872240336902,
+        "pop": 0.6,
+        "p05": -0.6892926019500468,
+        "median": 0.06770196290547464,
+        "p95": 1.0072337035624448,
+        "tail10": -0.7766940845144504,
+        "mean_pnl": 21.487224213937512,
+        "mean_entry": 712.8373676272385,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.03198211152152352,
+        0.0009881299131086479,
+        0.024244623045642334
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.13584495813297928,
+          -0.01208600024018313,
+          0.12015069253998531
+        ],
+        "put": [
+          -0.13482711525595834,
+          -0.007813950907614983,
+          0.11849407104422358
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-02",
+      "eligible": 688,
+      "ranked": 688,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-01",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.024403228137983023,
+        0.003761870266768765,
+        0.03159936251178884
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.13584495813297928,
+          -0.021814040728496714,
+          0.15805094900970101
+        ],
+        "put": [
+          -0.13541816193281683,
+          -0.016910522880166395,
+          0.15813763864648459
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-06",
+      "eligible": 641,
+      "ranked": 641,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-05",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03308261642653313,
+        0.004999196908881166,
+        0.036657317599261954
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.13584495813297928,
+          -0.0068960766002800124,
+          0.15805094900970101
+        ],
+        "put": [
+          -0.13482711525595834,
+          -0.007813950907614983,
+          0.15813763864648459
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-08",
+      "eligible": 652,
+      "ranked": 652,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-07",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.03138086136448192,
+        0.00716897823449314,
+        0.03460123723787981
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.13584495813297928,
+          -0.020501224328624806,
+          0.1719027824048642
+        ],
+        "put": [
+          -0.13541816193281683,
+          -0.019808063241764713,
+          0.17178431760304427
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-12",
+      "eligible": 704,
+      "ranked": 704,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-01",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.038451248097584115,
+        -0.0026102587817655766,
+        0.028400950618735
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12543016713324712,
+          0.0030216823726986267,
+          0.19695361565908176
+        ],
+        "put": [
+          -0.1257843587071249,
+          0.0035766711416885403,
+          0.2020713733834817
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-14",
+      "eligible": 579,
+      "ranked": 579,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-13",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.038451248097584115,
+        -0.0026102587817655766,
+        0.02983623338531128
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.12824483636565193,
+          0.0030216823726986267,
+          0.19695361565908176
+        ],
+        "put": [
+          -0.12947906585206584,
+          0.0035766711416885403,
+          0.2020713733834817
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-16",
+      "eligible": 708,
+      "ranked": 708,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-13",
+      "selected": {
+        "contract": "SPY221223C00382000",
+        "right": "C",
+        "dte": 7,
+        "mean_return": 0.1552723653934055,
+        "pop": 0.5,
+        "p05": -0.7368029870789948,
+        "median": -0.007901781462683605,
+        "p95": 2.27587365330525,
+        "tail10": -0.7759895012732198,
+        "mean_pnl": 63.071635297864724,
+        "mean_entry": 500.6881321541804,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.026476156585461468,
+        0.000539517751158104,
+        0.033562448340759665
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.1436308331944509,
+          -0.036970694575478025,
+          0.1642414370546471
+        ],
+        "put": [
+          -0.14103387497888456,
+          -0.03838417864721315,
+          0.17040143414271897
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-20",
+      "eligible": 463,
+      "ranked": 463,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-19",
+      "selected": {
+        "contract": "SPY221228P00384000",
+        "right": "P",
+        "dte": 8,
+        "mean_return": 0.2915797626479851,
+        "pop": 0.5333333333333333,
+        "p05": -0.7650167192880007,
+        "median": 0.12020595342860099,
+        "p95": 3.5254035136363706,
+        "tail10": -0.7971909198213977,
+        "mean_pnl": 70.50461458736883,
+        "mean_entry": 611.2853049913505,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.03329623296930255,
+        -0.0027224434992853546,
+        0.024091086359528977
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.11864063666598565,
+          0.00977480842885097,
+          0.1642414370546471
+        ],
+        "put": [
+          -0.11739879533408815,
+          0.008167356454232328,
+          0.17040143414271897
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-22",
+      "eligible": 403,
+      "ranked": 403,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-21",
+      "selected": null,
+      "spot_log_return_forecast": [
+        -0.026476156585461468,
+        -0.0004255506929628795,
+        0.03212716557418338
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.15508828092948893,
+          -0.04196902313623825,
+          0.08844913708000968
+        ],
+        "put": [
+          -0.14967577968938375,
+          -0.04203573967454563,
+          0.07976147040916039
+        ]
+      }
+    },
+    {
+      "signal": "2022-12-27",
+      "eligible": 374,
+      "ranked": 374,
+      "scenario_count": 30,
+      "last_training_exit": "2022-12-23",
+      "selected": {
+        "contract": "SPY230106P00380000",
+        "right": "P",
+        "dte": 10,
+        "mean_return": 0.2814597806708628,
+        "pop": 0.5,
+        "p05": -0.7767307503526923,
+        "median": 0.0194923342528823,
+        "p95": 2.9372004999517007,
+        "tail10": -0.7876699876377856,
+        "mean_pnl": 110.2112006322599,
+        "mean_entry": 474.21333174377185,
+        "candidate": true
+      },
+      "spot_log_return_forecast": [
+        -0.03975307312569894,
+        -0.007307932499211964,
+        0.028400950618735
+      ],
+      "iv_log_change_forecast": {
+        "call": [
+          -0.17326150546497937,
+          0.023793548025248103,
+          0.17554808251766196
+        ],
+        "put": [
+          -0.17464660618766953,
+          0.022737202859727704,
+          0.1684236470228261
+        ]
+      }
+    }
+  ],
+  "records": [
+    {
+      "contract": "SPY221010P00353000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": -94.30000000000001,
+      "net_return": -0.788132051817802,
+      "entry_cost": 119.65,
+      "signal": "2022-09-30"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-10-04"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-10-06"
+    },
+    {
+      "contract": "SPY221017P00358000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": 32.70000000000016,
+      "net_return": 0.05363733289592416,
+      "entry_cost": 609.65,
+      "signal": "2022-10-10"
+    },
+    {
+      "contract": "SPY221031P00326000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": 17.69999999999999,
+      "net_return": 0.25053078556263253,
+      "entry_cost": 70.65,
+      "signal": "2022-10-12"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-10-14"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-10-18"
+    },
+    {
+      "contract": "SPY221028P00381000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": -331.29999999999995,
+      "net_return": -0.3537073613409491,
+      "entry_cost": 936.65,
+      "signal": "2022-10-20"
+    },
+    {
+      "contract": "SPY221031P00388000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": -56.299999999999955,
+      "net_return": -0.07570765817252734,
+      "entry_cost": 743.65,
+      "signal": "2022-10-24"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-10-26"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-10-28"
+    },
+    {
+      "contract": "SPY221121P00385000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": 195.69999999999982,
+      "net_return": 0.13546533762503016,
+      "entry_cost": 1444.65,
+      "signal": "2022-11-01"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-11-03"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-11-07"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-11-09"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-11-11"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-11-15"
+    },
+    {
+      "contract": "SPY221129C00398000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": -137.29999999999995,
+      "net_return": -0.38823695744380027,
+      "entry_cost": 353.65,
+      "signal": "2022-11-17"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-11-21"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-11-23"
+    },
+    {
+      "contract": "SPY221205C00395000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": 880.6999999999999,
+      "net_return": 2.0262279995398598,
+      "entry_cost": 434.65,
+      "signal": "2022-11-28"
+    },
+    {
+      "contract": "SPY221212P00412000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": -43.299999999999955,
+      "net_return": -0.06206550562603018,
+      "entry_cost": 697.65,
+      "signal": "2022-11-30"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-12-02"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-12-06"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-12-08"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-12-12"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-12-14"
+    },
+    {
+      "contract": "SPY221223C00382000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": -5.299999999999983,
+      "net_return": -0.02131510154836108,
+      "entry_cost": 248.65,
+      "signal": "2022-12-16"
+    },
+    {
+      "contract": "SPY221228P00384000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": 270.70000000000005,
+      "net_return": 1.2911996184116385,
+      "entry_cost": 209.65,
+      "signal": "2022-12-20"
+    },
+    {
+      "status": "PASS",
+      "trade": false,
+      "pnl": 0.0,
+      "net_return": 0.0,
+      "signal": "2022-12-22"
+    },
+    {
+      "contract": "SPY230106P00380000",
+      "trade": true,
+      "status": "QUOTE_PROXY",
+      "pnl": -351.29999999999995,
+      "net_return": -0.5561624317264308,
+      "entry_cost": 631.65,
+      "signal": "2022-12-27"
+    }
+  ],
+  "last_rank_preview": [
+    {
+      "contract": "SPY230103P00372000",
+      "right": "P",
+      "dte": 7,
+      "mean_return": 3.0211298709970102,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.30969101099291585,
+      "p95": 18.486714002965876,
+      "tail10": -1.0,
+      "mean_pnl": 75.86725820244168,
+      "mean_entry": 117.9163263026759,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230103P00373000",
+      "right": "P",
+      "dte": 7,
+      "mean_return": 2.5537221800421337,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.3021643210924609,
+      "p95": 16.39460917629039,
+      "tail10": -1.0,
+      "mean_pnl": 82.78826614435653,
+      "mean_entry": 137.28483001227647,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230103P00374000",
+      "right": "P",
+      "dte": 7,
+      "mean_return": 2.1793377414644026,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.2754266427627686,
+      "p95": 14.63674308354809,
+      "tail10": -1.0,
+      "mean_pnl": 94.67557530264887,
+      "mean_entry": 157.9223843684399,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230104P00370000",
+      "right": "P",
+      "dte": 8,
+      "mean_return": 2.0236633848875867,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.30202399813286185,
+      "p95": 13.369172756382646,
+      "tail10": -1.0,
+      "mean_pnl": 60.83519652604866,
+      "mean_entry": 106.89005604798835,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230103P00375000",
+      "right": "P",
+      "dte": 7,
+      "mean_return": 1.88640870006661,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.2602436056292662,
+      "p95": 13.115129594417448,
+      "tail10": -1.0,
+      "mean_pnl": 104.3302525677214,
+      "mean_entry": 181.31856946787772,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230104P00371000",
+      "right": "P",
+      "dte": 8,
+      "mean_return": 1.8066454684179718,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.28691432968827774,
+      "p95": 12.348851426526569,
+      "tail10": -1.0,
+      "mean_pnl": 68.34077002046214,
+      "mean_entry": 122.5940786359238,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230103P00376000",
+      "right": "P",
+      "dte": 7,
+      "mean_return": 1.5827768320086706,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.12380588711797011,
+      "p95": 11.498738914810065,
+      "tail10": -1.0,
+      "mean_pnl": 111.56039858473481,
+      "mean_entry": 208.97250653732453,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230104P00372000",
+      "right": "P",
+      "dte": 8,
+      "mean_return": 1.5510215173245172,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.2806628373414202,
+      "p95": 11.070350192749313,
+      "tail10": -1.0,
+      "mean_pnl": 73.886187607827,
+      "mean_entry": 141.7902681018535,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230104P00373000",
+      "right": "P",
+      "dte": 8,
+      "mean_return": 1.392019980481743,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.25786461966039387,
+      "p95": 10.173268943247399,
+      "tail10": -1.0,
+      "mean_pnl": 83.91111490659003,
+      "mean_entry": 161.46922294533502,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230105P00370000",
+      "right": "P",
+      "dte": 9,
+      "mean_return": 1.3543440688006219,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.2692456186542586,
+      "p95": 9.658818270428586,
+      "tail10": -1.0,
+      "mean_pnl": 62.55332777384195,
+      "mean_entry": 126.4077003431725,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230103P00377000",
+      "right": "P",
+      "dte": 7,
+      "mean_return": 1.3378659230502215,
+      "pop": 0.5,
+      "p05": -1.0,
+      "median": -0.013563682110756023,
+      "p95": 10.137451307197715,
+      "tail10": -1.0,
+      "mean_pnl": 120.54431990325573,
+      "mean_entry": 239.13035650544666,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230104P00374000",
+      "right": "P",
+      "dte": 8,
+      "mean_return": 1.2127424922988768,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.2512283309314269,
+      "p95": 9.16962828944437,
+      "tail10": -1.0,
+      "mean_pnl": 89.8922689518252,
+      "mean_entry": 184.91045729084306,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230103P00378000",
+      "right": "P",
+      "dte": 7,
+      "mean_return": 1.1469384457141294,
+      "pop": 0.5,
+      "p05": -1.0,
+      "median": 0.014666504070592584,
+      "p95": 9.003160893070355,
+      "tail10": -1.0,
+      "mean_pnl": 130.85382604448588,
+      "mean_entry": 271.8363339492731,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230106P00364000",
+      "right": "P",
+      "dte": 10,
+      "mean_return": 1.105334313883237,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.2940306949802406,
+      "p95": 8.31850450663694,
+      "tail10": -1.0,
+      "mean_pnl": 33.94272175741372,
+      "mean_entry": 82.80766666932978,
+      "candidate": false
+    },
+    {
+      "contract": "SPY230104P00375000",
+      "right": "P",
+      "dte": 8,
+      "mean_return": 1.0710747775570815,
+      "pop": 0.4666666666666667,
+      "p05": -1.0,
+      "median": -0.16168484788430804,
+      "p95": 8.34391909142328,
+      "tail10": -1.0,
+      "mean_pnl": 97.8528727901525,
+      "mean_entry": 210.11058807155706,
+      "candidate": false
+    }
+  ],
+  "live_authorized": false,
+  "limitations": [
+    "Daily quotes lack precise timestamps; fills unknown.",
+    "European zero-carry pricing with additive midpoint anchor approximates American options; dividends/rates/early exercise omitted.",
+    "ATM IV proxy shifts across strikes and maturities, not full surface dynamics.",
+    "Overlapping nearest-regime empirical scenarios; probabilities uncalibrated; small sample.",
+    "7\u201321 DTE, +/-10% log moneyness, valid IV, spread <=12%, ask >=$0.50; not all expirations.",
+    "Unresolved exits are not zero; no intraday or capital-normalized results.",
+    "Standard multiplier assumed. Previously inspected sample."
+  ]
+}

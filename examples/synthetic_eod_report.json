@@ -1,0 +1,158 @@
+{
+  "mode": "SYNTHETIC_SOFTWARE_TEST",
+  "symbol": "SPY",
+  "sessions": 10,
+  "missing_symbol_sessions": [],
+  "fee_per_side": 0.65,
+  "slippage_per_share": 0.01,
+  "strategies": {
+    "always_call": {
+      "counts": {
+        "QUOTE_PROXY": 2
+      },
+      "resolved": 2,
+      "net_pnl_one_contract": 3.4,
+      "mean_net_return": 0.006152987910776822,
+      "win_rate": 1.0,
+      "max_closed_trade_drawdown": 0.0,
+      "records": [
+        {
+          "signal": "2022-09-06",
+          "entry_session": "2022-09-07",
+          "exit_session": "2022-09-08",
+          "contract": "SPY220922C00390000",
+          "momentum": 0.001284521692356619,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001592,
+          "net_return": 0.006375398462404499
+        },
+        {
+          "signal": "2022-09-08",
+          "entry_session": "2022-09-09",
+          "exit_session": "2022-09-10",
+          "contract": "SPY220922C00390000",
+          "momentum": 0.0012838620328135086,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001023,
+          "net_return": 0.005930577359149146
+        }
+      ],
+      "promotion_blocked": true
+    },
+    "always_put": {
+      "counts": {
+        "QUOTE_PROXY": 2
+      },
+      "resolved": 2,
+      "net_pnl_one_contract": 3.4,
+      "mean_net_return": 0.006152987910776822,
+      "win_rate": 1.0,
+      "max_closed_trade_drawdown": 0.0,
+      "records": [
+        {
+          "signal": "2022-09-06",
+          "entry_session": "2022-09-07",
+          "exit_session": "2022-09-08",
+          "contract": "SPY220922P00390000",
+          "momentum": 0.001284521692356619,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001592,
+          "net_return": 0.006375398462404499
+        },
+        {
+          "signal": "2022-09-08",
+          "entry_session": "2022-09-09",
+          "exit_session": "2022-09-10",
+          "contract": "SPY220922P00390000",
+          "momentum": 0.0012838620328135086,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001023,
+          "net_return": 0.005930577359149146
+        }
+      ],
+      "promotion_blocked": true
+    },
+    "five_day_momentum": {
+      "counts": {
+        "QUOTE_PROXY": 2
+      },
+      "resolved": 2,
+      "net_pnl_one_contract": 3.4,
+      "mean_net_return": 0.006152987910776822,
+      "win_rate": 1.0,
+      "max_closed_trade_drawdown": 0.0,
+      "records": [
+        {
+          "signal": "2022-09-06",
+          "entry_session": "2022-09-07",
+          "exit_session": "2022-09-08",
+          "contract": "SPY220922C00390000",
+          "momentum": 0.001284521692356619,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001592,
+          "net_return": 0.006375398462404499
+        },
+        {
+          "signal": "2022-09-08",
+          "entry_session": "2022-09-09",
+          "exit_session": "2022-09-10",
+          "contract": "SPY220922C00390000",
+          "momentum": 0.0012838620328135086,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001023,
+          "net_return": 0.005930577359149146
+        }
+      ],
+      "promotion_blocked": true
+    },
+    "five_day_reversal": {
+      "counts": {
+        "QUOTE_PROXY": 2
+      },
+      "resolved": 2,
+      "net_pnl_one_contract": 3.4,
+      "mean_net_return": 0.006152987910776822,
+      "win_rate": 1.0,
+      "max_closed_trade_drawdown": 0.0,
+      "records": [
+        {
+          "signal": "2022-09-06",
+          "entry_session": "2022-09-07",
+          "exit_session": "2022-09-08",
+          "contract": "SPY220922P00390000",
+          "momentum": 0.001284521692356619,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001592,
+          "net_return": 0.006375398462404499
+        },
+        {
+          "signal": "2022-09-08",
+          "entry_session": "2022-09-09",
+          "exit_session": "2022-09-10",
+          "contract": "SPY220922P00390000",
+          "momentum": 0.0012838620328135086,
+          "status": "QUOTE_PROXY",
+          "pnl": 1.7000000000001023,
+          "net_return": 0.005930577359149146
+        }
+      ],
+      "promotion_blocked": true
+    }
+  },
+  "production_authorized": false,
+  "warning": "EOD snapshot proxy, not executable fill evidence; close orders precommitted using prior session, exact quote age and point-in-time vendor publication unverified. Calendar supplied externally. Standard deliverables must be independently verified. No capital or intratrade drawdown model, no untouched test or proof of edge.",
+  "audit": {
+    "source": "synthetic_eod",
+    "input_sha256": "699f8a43969eab30facf71ed5ab793c2c6c8198ac8be3b60e73e59d71635e725",
+    "input_target_rows": 20,
+    "accepted": 20,
+    "rejected": {},
+    "sessions": 10,
+    "symbols": [
+      "SPY"
+    ],
+    "quote_resolution": "EOD; precise quote age and availability unknown",
+    "production_authorized": false
+  },
+  "calendar_sha256": "10227506f7974d4ce1c842d342d2489cf3f97637a16b404c37b2a4df5a4e240c"
+}

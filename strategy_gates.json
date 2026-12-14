@@ -1,0 +1,96 @@
+{
+  "strategy_gates": {
+    "always_call": {
+      "checks": {
+        "all_signal_slots_resolved": true,
+        "positive_mean_return": true,
+        "positive_lower_uncertainty_bound": false,
+        "positive_return_both_periods": false,
+        "positive_dollars_at_stress_cost": true,
+        "independent_holdout": false,
+        "realistic_execution_verified": false,
+        "forward_paper_validated": false
+      },
+      "research_status": "RESEARCH_ONLY",
+      "live_authorized": false,
+      "failed": [
+        "positive_lower_uncertainty_bound",
+        "positive_return_both_periods",
+        "independent_holdout",
+        "realistic_execution_verified",
+        "forward_paper_validated"
+      ]
+    },
+    "always_put": {
+      "checks": {
+        "all_signal_slots_resolved": true,
+        "positive_mean_return": false,
+        "positive_lower_uncertainty_bound": false,
+        "positive_return_both_periods": false,
+        "positive_dollars_at_stress_cost": false,
+        "independent_holdout": false,
+        "realistic_execution_verified": false,
+        "forward_paper_validated": false
+      },
+      "research_status": "RESEARCH_ONLY",
+      "live_authorized": false,
+      "failed": [
+        "positive_mean_return",
+        "positive_lower_uncertainty_bound",
+        "positive_return_both_periods",
+        "positive_dollars_at_stress_cost",
+        "independent_holdout",
+        "realistic_execution_verified",
+        "forward_paper_validated"
+      ]
+    },
+    "five_day_momentum": {
+      "checks": {
+        "all_signal_slots_resolved": true,
+        "positive_mean_return": false,
+        "positive_lower_uncertainty_bound": false,
+        "positive_return_both_periods": false,
+        "positive_dollars_at_stress_cost": false,
+        "independent_holdout": false,
+        "realistic_execution_verified": false,
+        "forward_paper_validated": false
+      },
+      "research_status": "RESEARCH_ONLY",
+      "live_authorized": false,
+      "failed": [
+        "positive_mean_return",
+        "positive_lower_uncertainty_bound",
+        "positive_return_both_periods",
+        "positive_dollars_at_stress_cost",
+        "independent_holdout",
+        "realistic_execution_verified",
+        "forward_paper_validated"
+      ]
+    },
+    "five_day_reversal": {
+      "checks": {
+        "all_signal_slots_resolved": true,
+        "positive_mean_return": false,
+        "positive_lower_uncertainty_bound": false,
+        "positive_return_both_periods": false,
+        "positive_dollars_at_stress_cost": false,
+        "independent_holdout": false,
+        "realistic_execution_verified": false,
+        "forward_paper_validated": false
+      },
+      "research_status": "RESEARCH_ONLY",
+      "live_authorized": false,
+      "failed": [
+        "positive_mean_return",
+        "positive_lower_uncertainty_bound",
+        "positive_return_both_periods",
+        "positive_dollars_at_stress_cost",
+        "independent_holdout",
+        "realistic_execution_verified",
+        "forward_paper_validated"
+      ]
+    }
+  },
+  "live_authorized": false,
+  "note": "Necessary research checks, not sufficient evidence of profitability. All candidates remain blocked."
+}

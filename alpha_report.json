@@ -1,0 +1,355 @@
+{
+  "study": "Exploratory v0.4 walk-forward; previously inspected sample, not independent holdout",
+  "features": [
+    "r1",
+    "r5",
+    "r20",
+    "rv20",
+    "drawdown20"
+  ],
+  "ridge_penalty": 10.0,
+  "min_training_slots": 20,
+  "archive_sha256": "8517b069f4d41e44f950dc79a3cdab694359b0fae91664190011e39dd8e48b76",
+  "results": {
+    "0.01": {
+      "feature_slots": 52,
+      "evaluation_slots": 31,
+      "first_evaluation": "2022-09-30",
+      "last_evaluation": "2022-12-27",
+      "causality_audit": true,
+      "policies": {
+        "calls": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": 587.7,
+          "mean_return": -0.004493797762784885,
+          "win_rate": 0.3870967741935484,
+          "profit_factor": 1.16560994166878,
+          "closed_drawdown": 1002.2,
+          "return_bootstrap_95pct": [
+            -0.11804271003404383,
+            0.11206945128347032
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": 18.958064516129003,
+          "mean_return_per_slot": -0.004493797762784885
+        },
+        "puts": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": -467.3,
+          "mean_return": -0.04295610328467032,
+          "win_rate": 0.45161290322580644,
+          "profit_factor": 0.8529161814233109,
+          "closed_drawdown": 974.3,
+          "return_bootstrap_95pct": [
+            -0.13440332506503377,
+            0.049594535885952445
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": -15.074193548387056,
+          "mean_return_per_slot": -0.04295610328467032
+        },
+        "momentum": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": -1285.3,
+          "mean_return": -0.10321498151703007,
+          "win_rate": 0.2903225806451613,
+          "profit_factor": 0.618220162775501,
+          "closed_drawdown": 1859.6,
+          "return_bootstrap_95pct": [
+            -0.2518589186108655,
+            0.04581746440245277
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": -41.46129032258059,
+          "mean_return_per_slot": -0.10321498151703007
+        },
+        "reversal": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": 1405.7,
+          "mean_return": 0.05576508046957487,
+          "win_rate": 0.5483870967741935,
+          "profit_factor": 1.4184627292212428,
+          "closed_drawdown": 1055.5,
+          "return_bootstrap_95pct": [
+            -0.09427374177645556,
+            0.24908840608162433
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": 45.34516129032253,
+          "mean_return_per_slot": 0.05576508046957487
+        },
+        "regime_filter": {
+          "signals": 18,
+          "status": {
+            "QUOTE_PROXY": 18
+          },
+          "resolved": 18,
+          "pnl": -528.4,
+          "mean_return": -0.06917130821512217,
+          "win_rate": 0.3333333333333333,
+          "profit_factor": 0.7047384890478324,
+          "closed_drawdown": 1012.7,
+          "return_bootstrap_95pct": [
+            -0.25812430277795007,
+            0.10281394822748341
+          ],
+          "slots": 31,
+          "passes": 13,
+          "mean_pnl_per_slot": -17.045161290322547,
+          "mean_return_per_slot": -0.04016398541523223
+        },
+        "ridge_select": {
+          "signals": 18,
+          "status": {
+            "QUOTE_PROXY": 18
+          },
+          "resolved": 18,
+          "pnl": 1405.6,
+          "mean_return": 0.1351266339799923,
+          "win_rate": 0.5,
+          "profit_factor": 2.5283244536261833,
+          "closed_drawdown": 332.8,
+          "return_bootstrap_95pct": [
+            -0.010965374057829042,
+            0.25284179229358134
+          ],
+          "slots": 31,
+          "passes": 13,
+          "mean_pnl_per_slot": 45.34193548387096,
+          "mean_return_per_slot": 0.07846062618193102
+        }
+      },
+      "paired_vs_momentum": {
+        "regime_filter": {
+          "mean_dollar_difference_per_slot": 24.41612903225804,
+          "descriptive_95pct_block_interval": [
+            -30.223064516129057,
+            79.67153225806445
+          ],
+          "slots": 31
+        },
+        "ridge_select": {
+          "mean_dollar_difference_per_slot": 86.80322580645155,
+          "descriptive_95pct_block_interval": [
+            -3.6355645161290786,
+            197.4871774193547
+          ],
+          "slots": 31
+        }
+      },
+      "paired_vs_calls": {
+        "regime_filter": {
+          "mean_dollar_difference_per_slot": -36.00322580645155,
+          "descriptive_95pct_block_interval": [
+            -123.85193548387093,
+            51.90451612903238
+          ],
+          "slots": 31
+        },
+        "ridge_select": {
+          "mean_dollar_difference_per_slot": 26.38387096774197,
+          "descriptive_95pct_block_interval": [
+            -64.41967741935478,
+            111.9705645161289
+          ],
+          "slots": 31
+        }
+      }
+    },
+    "0.05": {
+      "feature_slots": 52,
+      "evaluation_slots": 31,
+      "first_evaluation": "2022-09-30",
+      "last_evaluation": "2022-12-27",
+      "causality_audit": true,
+      "policies": {
+        "calls": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": 339.7,
+          "mean_return": -0.017643314322554067,
+          "win_rate": 0.3870967741935484,
+          "profit_factor": 1.0917934444834758,
+          "closed_drawdown": 1034.2,
+          "return_bootstrap_95pct": [
+            -0.13213093283720195,
+            0.09889542634765215
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": 10.958064516128996,
+          "mean_return_per_slot": -0.017643314322554067
+        },
+        "puts": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": -715.3,
+          "mean_return": -0.05770366666199207,
+          "win_rate": 0.41935483870967744,
+          "profit_factor": 0.7844443105110895,
+          "closed_drawdown": 1142.3,
+          "return_bootstrap_95pct": [
+            -0.14919078175235426,
+            0.03343313128580628
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": -23.0741935483871,
+          "mean_return_per_slot": -0.05770366666199207
+        },
+        "momentum": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": -1533.3,
+          "mean_return": -0.12030567722237401,
+          "win_rate": 0.25806451612903225,
+          "profit_factor": 0.567828856506666,
+          "closed_drawdown": 2013.4,
+          "return_bootstrap_95pct": [
+            -0.26795858945332646,
+            0.028318576131801883
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": -49.46129032258062,
+          "mean_return_per_slot": -0.12030567722237401
+        },
+        "reversal": {
+          "signals": 31,
+          "status": {
+            "QUOTE_PROXY": 31
+          },
+          "resolved": 31,
+          "pnl": 1157.7,
+          "mean_return": 0.044958696237827875,
+          "win_rate": 0.5483870967741935,
+          "profit_factor": 1.3335157870477063,
+          "closed_drawdown": 1175.5,
+          "return_bootstrap_95pct": [
+            -0.1037331941898314,
+            0.2363992215731752
+          ],
+          "slots": 31,
+          "passes": 0,
+          "mean_pnl_per_slot": 37.345161290322515,
+          "mean_return_per_slot": 0.044958696237827875
+        },
+        "regime_filter": {
+          "signals": 18,
+          "status": {
+            "QUOTE_PROXY": 18
+          },
+          "resolved": 18,
+          "pnl": -672.4,
+          "mean_return": -0.08722353572748044,
+          "win_rate": 0.2777777777777778,
+          "profit_factor": 0.6444021365487336,
+          "closed_drawdown": 1084.7,
+          "return_bootstrap_95pct": [
+            -0.27548029854383094,
+            0.08366565624843951
+          ],
+          "slots": 31,
+          "passes": 13,
+          "mean_pnl_per_slot": -21.690322580645148,
+          "mean_return_per_slot": -0.05064592397079509
+        },
+        "ridge_select": {
+          "signals": 16,
+          "status": {
+            "QUOTE_PROXY": 16
+          },
+          "resolved": 16,
+          "pnl": 1381.2,
+          "mean_return": 0.1527675708859768,
+          "win_rate": 0.5625,
+          "profit_factor": 2.5837633298933613,
+          "closed_drawdown": 366.5,
+          "return_bootstrap_95pct": [
+            0.01536233475635753,
+            0.2826910583502637
+          ],
+          "slots": 31,
+          "passes": 15,
+          "mean_pnl_per_slot": 44.55483870967741,
+          "mean_return_per_slot": 0.07884777852179449
+        }
+      },
+      "paired_vs_momentum": {
+        "regime_filter": {
+          "mean_dollar_difference_per_slot": 27.770967741935472,
+          "descriptive_95pct_block_interval": [
+            -27.035967741935487,
+            83.04467741935471
+          ],
+          "slots": 31
+        },
+        "ridge_select": {
+          "mean_dollar_difference_per_slot": 94.01612903225806,
+          "descriptive_95pct_block_interval": [
+            4.779758064516139,
+            202.83362903225796
+          ],
+          "slots": 31
+        }
+      },
+      "paired_vs_calls": {
+        "regime_filter": {
+          "mean_dollar_difference_per_slot": -32.648387096774144,
+          "descriptive_95pct_block_interval": [
+            -120.2610483870967,
+            55.177983870967786
+          ],
+          "slots": 31
+        },
+        "ridge_select": {
+          "mean_dollar_difference_per_slot": 33.596774193548434,
+          "descriptive_95pct_block_interval": [
+            -55.43145161290316,
+            118.56903225806454
+          ],
+          "slots": 31
+        }
+      }
+    }
+  },
+  "live_authorized": false,
+  "limitations": [
+    "Daily quote proxies, availability and age unknown",
+    "Already examined six-month sample; no independent holdout",
+    "Descriptive intervals, no multiplicity adjustment",
+    "One contract, not capital-normalized; PASS zero per slot",
+    "Cost scenarios refit models separately",
+    "Missing paired labels excluded from training; missing evaluation outcomes flagged",
+    "Deliverables and execution unverified"
+  ]
+}

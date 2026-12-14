@@ -1,0 +1,36 @@
+test_constant (test_alpha.AlphaTests.test_constant) ... ok
+test_future (test_alpha.AlphaTests.test_future) ... ok
+test_maturity (test_alpha.AlphaTests.test_maturity) ... ok
+test_pass (test_alpha.AlphaTests.test_pass) ... ok
+test_regime (test_alpha.AlphaTests.test_regime) ... ok
+test_cost (test_engine.Tests.test_cost) ... ok
+test_crossed (test_engine.Tests.test_crossed) ... ok
+test_future_feature (test_engine.Tests.test_future_feature) ... ok
+test_missing_exit (test_engine.Tests.test_missing_exit) ... ok
+test_no_future (test_engine.Tests.test_no_future) ... ok
+test_replay (test_engine.Tests.test_replay) ... ok
+test_stale (test_engine.Tests.test_stale) ... ok
+test_zero_bid (test_engine.Tests.test_zero_bid) ... ok
+test_future_bar_excluded (test_features.Features.test_future_bar_excluded) ... ok
+test_gap_rejected (test_features.Features.test_gap_rejected) ... ok
+test_baselines (test_historical.HistoricalTests.test_baselines) ... ok
+test_cost (test_historical.HistoricalTests.test_cost) ... ok
+test_ingest_duplicate (test_historical.HistoricalTests.test_ingest_duplicate) ... ok
+test_ingest_success (test_historical.HistoricalTests.test_ingest_success) ... ok
+test_missing_exit (test_historical.HistoricalTests.test_missing_exit) ... ok
+test_mixed_source (test_historical.HistoricalTests.test_mixed_source) ... ok
+test_published_spy_example (test_historical.HistoricalTests.test_published_spy_example) ... ok
+test_reject_adjusted (test_historical.HistoricalTests.test_reject_adjusted) ... ok
+test_reject_crossed (test_historical.HistoricalTests.test_reject_crossed) ... ok
+test_reject_mismatched_strike (test_historical.HistoricalTests.test_reject_mismatched_strike) ... ok
+test_entry_lag (test_historical.IntradayTests.test_entry_lag) ... ok
+test_missing_exact_exit (test_historical.IntradayTests.test_missing_exact_exit) ... ok
+test_drawdown (test_promotion.TestGate.test_drawdown) ... ok
+test_empty_summary (test_promotion.TestGate.test_empty_summary) ... ok
+test_gate_fail_closed (test_promotion.TestGate.test_gate_fail_closed) ... ok
+test_reject_live (test_promotion.TestGate.test_reject_live) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 1.261s
+
+OK
