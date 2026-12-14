@@ -1,0 +1,49 @@
+test_curve (test_event_forecast.EventTests.test_curve) ... ok
+test_distribution (test_event_forecast.EventTests.test_distribution) ... ok
+test_duplicate (test_event_forecast.EventTests.test_duplicate) ... ok
+test_duplicate_release (test_event_forecast.EventTests.test_duplicate_release) ... ok
+test_future_label_ignored (test_event_forecast.EventTests.test_future_label_ignored) ... ok
+test_future_records_ignored (test_event_forecast.EventTests.test_future_records_ignored) ... ok
+test_horizons (test_event_forecast.EventTests.test_horizons) ... ok
+test_invalid_horizon (test_event_forecast.EventTests.test_invalid_horizon) ... ok
+test_missing_history (test_event_forecast.EventTests.test_missing_history) ... ok
+test_out_of_support (test_event_forecast.EventTests.test_out_of_support) ... ok
+test_query_label_ignored (test_event_forecast.EventTests.test_query_label_ignored) ... ok
+test_query_leakage (test_event_forecast.EventTests.test_query_leakage) ... ok
+test_rights (test_event_forecast.EventTests.test_rights) ... ok
+test_walk_forward (test_event_forecast.EventTests.test_walk_forward) ... ok
+test_wrong_label_time (test_event_forecast.EventTests.test_wrong_label_time) ... ok
+test_basis (test_quote_replay.ReplayTests.test_basis) ... ok
+test_hindsight (test_quote_replay.ReplayTests.test_hindsight) ... ok
+test_missing (test_quote_replay.ReplayTests.test_missing) ... ok
+test_net (test_quote_replay.ReplayTests.test_net) ... ok
+test_pass (test_quote_replay.ReplayTests.test_pass) ... ok
+test_wrong_contract (test_quote_replay.ReplayTests.test_wrong_contract) ... ok
+test_bearish_target (test_session_intelligence.PassageTests.test_bearish_target) ... ok
+test_both (test_session_intelligence.PassageTests.test_both) ... ok
+test_bounds (test_session_intelligence.PassageTests.test_bounds) ... ok
+test_duplicate (test_session_intelligence.PassageTests.test_duplicate) ... ok
+test_gap (test_session_intelligence.PassageTests.test_gap) ... ok
+test_no_touch (test_session_intelligence.PassageTests.test_no_touch) ... ok
+test_stop (test_session_intelligence.PassageTests.test_stop) ... ok
+test_target (test_session_intelligence.PassageTests.test_target) ... ok
+test_unavailable (test_session_intelligence.PassageTests.test_unavailable) ... ok
+test_wrong_symbol (test_session_intelligence.PassageTests.test_wrong_symbol) ... ok
+test_call_benchmark (test_session_intelligence.PricingTests.test_call_benchmark) ... ok
+test_dividend_call (test_session_intelligence.PricingTests.test_dividend_call) ... ok
+test_early_exercise (test_session_intelligence.PricingTests.test_early_exercise) ... ok
+test_expiry (test_session_intelligence.PricingTests.test_expiry) ... ok
+test_invalid_side (test_session_intelligence.PricingTests.test_invalid_side) ... ok
+test_closed (test_session_intelligence.SessionTests.test_closed) ... ok
+test_dst (test_session_intelligence.SessionTests.test_dst) ... ok
+test_early_close_weekend (test_session_intelligence.SessionTests.test_early_close_weekend) ... ok
+test_exact_close (test_session_intelligence.SessionTests.test_exact_close) ... ok
+test_holiday (test_session_intelligence.SessionTests.test_holiday) ... ok
+test_mixed_query (test_session_intelligence.SessionTests.test_mixed_query) ... ok
+test_naive_time (test_session_intelligence.SessionTests.test_naive_time) ... ok
+test_session_forecast (test_session_intelligence.SessionTests.test_session_forecast) ... ok
+
+----------------------------------------------------------------------
+Ran 44 tests in 0.713s
+
+OK
