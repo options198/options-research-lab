@@ -1,0 +1,14 @@
+{
+  "version": "ADAPTIVE_EOD_R1",
+  "data": "Previously examined 2022H2 SPY archive, development only",
+  "features": "5-session log momentum sign, 10-session RMS close return divided by 20 earlier sessions RMS; ratio thresholds .8 and 1.25; no intraday or news inference",
+  "label": "Next session entry close to subsequent session exit close, unadjusted log return",
+  "arms": [
+    "unconditional expanding",
+    "momentum conditional expanding",
+    "adaptive soft match recency weighted (same momentum x2, same volatility bucket x2; half-life 20 sessions)"
+  ],
+  "warmup": "At least 30 matured labels; embargo label index strictly before signal index",
+  "evaluation": "Every eligible signal from September 1 to December 28 2022, all arms on same dates; Brier, weighted CRPS, interval coverage, RMS forecast MAE and probability direction. No tuning, no promotion. Return-only, no option P&L or realized intraday variance.",
+  "limitations": "One previously examined bear-market sample, no independent holdout; overlapping information, no statistical significance claims. Preliminary research thresholds."
+}
