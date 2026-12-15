@@ -1,0 +1,40 @@
+{
+  "version": "PAPER_USER_REPORTED_R1",
+  "session": "2026-12-15",
+  "source": "user-reported paper-trading entries",
+  "entry_timestamp": null,
+  "positions": [
+    {
+      "symbol": "TSLA",
+      "side": "C",
+      "strike": 370,
+      "expiration": "2026-12-16",
+      "quantity": 2,
+      "premium": 3.3,
+      "multiplier": 100
+    },
+    {
+      "symbol": "NVDA",
+      "side": null,
+      "strike": null,
+      "expiration": "2026-12-18",
+      "quantity": 3,
+      "premium": 2.86,
+      "multiplier": 100,
+      "provisional_identity": {
+        "side": "P",
+        "strike": 120
+      },
+      "identity_confirmed": false
+    }
+  ],
+  "gross_debit": 1518,
+  "fees": null,
+  "exit": null,
+  "broker_fill_verified": false,
+  "options_model_decision": "PASS",
+  "note": "Discretionary paper entries separate from frozen relative-strength shadow hypotheses. No calibrated model authorization. No future quote substitution.",
+  "live_authorized": false,
+  "training_authorized": false,
+  "promotion_authorized": false
+}
