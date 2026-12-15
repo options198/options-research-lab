@@ -1,0 +1,53 @@
+{
+  "version": "SHADOW_MANUAL_R1",
+  "recorded_at": "2026-12-15T12:52:25-06:00",
+  "mode": "manual public-source research, not execution of calibrated canonical model",
+  "target": {
+    "start": "2026-12-15T14:15:00-05:00",
+    "end": "2026-12-15T16:00:00-05:00",
+    "basis": "matched underlying prices, same source, completed minute at start and regular session close; if unavailable unresolved; no substitution"
+  },
+  "hypotheses": [
+    {
+      "symbol": "TSLA",
+      "benchmark": "QQQ",
+      "test": "TSLA log return minus QQQ log return > 0",
+      "rationale": "relative leadership and reported company catalyst"
+    },
+    {
+      "symbol": "NVDA",
+      "benchmark": "QQQ",
+      "test": "NVDA log return minus QQQ log return < 0",
+      "rationale": "relative weakness and reported shipment restrictions"
+    },
+    {
+      "symbol": "SPY",
+      "benchmark": "QQQ",
+      "test": "SPY log return minus QQQ log return < 0",
+      "rationale": "broad market lagging technology"
+    }
+  ],
+  "context_only": [
+    {
+      "symbol": "MU",
+      "reason": "earnings Dec 17 and nonaligned quote; no scored forecast"
+    },
+    {
+      "symbol": "ORCL",
+      "reason": "earnings reaction; no aligned quote"
+    }
+  ],
+  "source_links": [
+    "https://massive.com/quote",
+    "https://www.reuters.com/business/wall-st-futures-rebound-oracle-results-ease-ai-nervousness-2026-12-15/",
+    "https://investor.oracle.com/investor-news/news-details/2026/Oracle-announces-Strong-Q2-Results-beating-revenue-guidance-by-nearly-1-billion/",
+    "https://www.bls.gov/news.release/ppi.htm"
+  ],
+  "options_decision": "PASS",
+  "reason": "no fresh synchronized entitled NBBO sizes, complete bar history, fitted distributions or calibrated net expectancy",
+  "probabilities": null,
+  "orders": false,
+  "training_authorized": false,
+  "promotion_authorized": false,
+  "live_authorized": false
+}
