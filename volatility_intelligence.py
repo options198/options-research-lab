@@ -6,12 +6,18 @@ close_return is adjusted close-to-close log return. Upstream must independently
 verify bar completeness, corporate actions, provenance and license. A boolean
 assertion here is not independent verification.
 """
-from datetime import timedelta
+from datetime import datetime, timedelta
 import math
 import numpy as np
 from scipy.optimize import minimize
 from session_clock import EquitySessionClock
-from event_forecast import stamp
+from event_forecast import stamp as parse_iso
+
+def stamp(value):
+    t = parse_iso(value) if isinstance(value, str) else value
+    if not isinstance(t, datetime) or t.utcoffset() is None:
+        raise ValueError("timezone-aware timestamp required")
+    return t
 
 BASIS="OVERNIGHT_PLUS_REGULAR_SESSION_RV_V1"
 ARMS=("LAST_RV","MEAN22","EWMA_RV","LOG_HAR","GARCH11")
