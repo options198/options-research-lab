@@ -1,0 +1,10 @@
+{
+  "version": "EOD-PILOT-R1",
+  "data": "HistoricalData.net user-provided July–December 2022 options sample; previously examined development data; no untouched holdout",
+  "symbol": "SPY",
+  "entry_rule": "First available exchange session on or after calendar day 15 of each month August–December 2022; use immediately preceding session final data, assumed available before entry close; exit following session close proxy.",
+  "forecast": "At signal, sign of trailing five-session log return sets call/put direction (zero PASS). Conditional empirical one-session log-return distribution from historical signals of same sign, entry one session later, exit two sessions later, all labels ending on or before signal date. Minimum 10 matched observations; no tuning. Quantiles 10/50/90, P(up), RMS log return as close-to-close volatility proxy, not intraday RV.",
+  "contract_rule": "At signal, standard SPY American call or put with positive bid/ask, sizes >=1, spread/mid <= 0.15, expiration 7–21 calendar days after signal; choose expiration nearest 14 days (earlier tie). Distinct strikes nearest directional log moneyness -0.02, 0, +0.02 (ITM/ATM/OTM), lower strike tie; require correct side of spot for ITM/OTM, ATM nearest remaining. Fixed one contract, no substitutions after signal. Require same contract and valid two-sided quote at entry and exit; cap $1000 all-in entry per arm; ask + .01 entry, bid - .01 exit floored at zero, $0.65 each side, multiplier 100. Missing/unaffordable recorded PASS, not omitted; compare complete cases and report all slots.",
+  "limits": "EOD quote timestamps absent, quotes not executable fills; no intraday or 0DTE, no true RV, no independent validation, no live ranking, no new market data. Previously studied archive. Raw data stays local.",
+  "promotion_authorized": false
+}
