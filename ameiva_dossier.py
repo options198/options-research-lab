@@ -60,7 +60,7 @@ def build(state):
     canonical_available = bool(packet and packet.get("horizons"))
     history_available = history.get("status") == "DESCRIPTIVE_UNVERIFIED" and bool(history.get("symbols"))
     catalyst_available = bool(headlines or news.get("records"))
-    catalyst_questions = forecast_result.get("questions", {})
+    catalyst_questions = forecast_result.get("questions") or (packet or {}).get("questions", {})
     catalyst_package_ready = all(catalyst_questions.get(k, {}).get("status") == "METADATA_ACCEPTED"
                                  for k in ("event", "expectations", "outlook", "priced_in"))
     analogs_ready = (catalyst_questions.get("analogs", {}).get("status") == "RESEARCH_ONLY")
@@ -224,7 +224,7 @@ def build(state):
     audit_input = {
         "asof": at, "source_inventory": source_inventory, "blockers": blockers,
         "hypotheses": hypotheses,
-        "canonical_reasoning_sha256": forecast_result.get("input_sha256"),
+        "canonical_reasoning_sha256": forecast_result.get("input_sha256") or (packet or {}).get("input_sha256"),
         "canonical_packet_sha256": packet.get("reasoning_sha256") if packet else None,
     }
     return {
@@ -237,7 +237,7 @@ def build(state):
         "blockers": blockers,
         "next_research_actions": next_actions,
         "canonical_packet": packet,
-        "audit": {"sha256": _digest(audit_input), "input_sha256": forecast_result.get("input_sha256"),
+        "audit": {"sha256": _digest(audit_input), "input_sha256": forecast_result.get("input_sha256") or (packet or {}).get("input_sha256"),
                   "packet_sha256": packet.get("reasoning_sha256") if packet else None},
         "limitations": [
             "This dossier organizes supplied local evidence; it does not authenticate a vendor or public source.",
