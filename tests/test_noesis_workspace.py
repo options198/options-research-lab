@@ -48,7 +48,7 @@ class WorkspaceTests(unittest.TestCase):
         b={"query":{"decision_at":self.at.isoformat()},"history":[],"variance_panel":[],"market":{},"contracts":[]}
         with patch("noesis_workspace.invoke",return_value={"status":"TEST"}) as call:
             r=evidence(b,self.at)
-            self.assertEqual([c.args[0] for c in call.call_args_list],["historical","volatility","contract_ev"])
+            self.assertEqual([c.args[0] for c in call.call_args_list],["historical","volatility","contract_ev","contract_ev","contract_ev"])
             self.assertEqual(call.call_args_list[-1].kwargs["max_age"],5)
     def test_canonical_packet_uses_empirical_contract_result(self):
         from noesis_decision_packet import digest
