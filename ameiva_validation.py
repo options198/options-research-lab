@@ -3,7 +3,7 @@ import hashlib,json,math,os,sqlite3
 from pathlib import Path
 from datetime import datetime,timezone
 from statistics import mean
-from ameiva_integrity import option_quote_integrity
+from ameiva_integrity import option_quote_integrity, session_class
 
 def stamp(x):
     t=datetime.fromisoformat(str(x).replace("Z","+00:00"))
@@ -64,14 +64,21 @@ def evaluate(root,observations,asof=None):
                     try:
                         if q["contract_id"]!=c["contract_id"]:continue
                         qt=stamp(q["quote_at"]);received=stamp(q["captured_at"])
-                        if not 0<=(qt-target).total_seconds()<=5 or not qt<=received<=at or (received-qt).total_seconds()>5:continue
+                        offset=(qt-target).total_seconds()
+                        if abs(offset)>5 or session_class(qt,0)!="REGULAR" or not qt<=received<=at or (received-qt).total_seconds()>5:continue
                         bid,ask,size=map(number,(q["bid"],q["ask"],q["bid_size"]))
                         if not 0<=bid<=ask or size<1 or not q.get("source_id"):continue
-                        eligible.append((bid,ask,q["source_id"]))
+                        eligible.append((abs(offset),qt.isoformat(),bid,ask,q["source_id"],offset))
                     except (KeyError,TypeError,ValueError):continue
-                if len(set(eligible))==1:
-                    bid=eligible[0][0]
-                    row.update(status="RESOLVED_HYPOTHETICAL",net_hypothetical_pnl=max(0,100*(bid-c["slippage_per_share"]))-c["fee_per_side"]-c["entry_assumption_dollars"])
+                if eligible:
+                    nearest=min(x[0] for x in eligible)
+                    nearest_quotes={x[1:] for x in eligible if x[0]==nearest}
+                else:nearest_quotes=set()
+                if len(nearest_quotes)==1:
+                    quote_at,bid,ask,source_id,offset=next(iter(nearest_quotes))
+                    row.update(status="RESOLVED_HYPOTHETICAL",exit_quote_at=quote_at,
+                               target_time_offset_seconds=offset,source_id=source_id,
+                               net_hypothetical_pnl=max(0,100*(bid-c["slippage_per_share"]))-c["fee_per_side"]-c["entry_assumption_dollars"])
                 elif eligible:row["status"]="AMBIGUOUS_EXIT"
             rows.append(row)
         except (KeyError,TypeError,ValueError):continue
@@ -190,8 +197,8 @@ def _ledger_quotes(root,symbol,target,feeds):
     path=Path(os.environ.get("NOESIS_LEDGER",str(Path(root)/"noesis_stream.sqlite3")))
     if not path.is_file():
         return []
-    start=stamp(target)
-    end=start+timedelta(seconds=5)
+    start=stamp(target)-timedelta(seconds=5)
+    end=stamp(target)+timedelta(seconds=5)
     result=[]
     try:
         uri=path.resolve().as_uri()+"?mode=ro"
@@ -269,14 +276,16 @@ def evaluate_forecasts(root,observations,asof=None):
                             continue
                         qt=stamp(q["quote_at"]);captured=stamp(q["captured_at"])
                         bid,ask,bsize,asize=map(number,(q["bid"],q["ask"],q["bid_size"],q["ask_size"]))
-                        if not 0<= (qt-target).total_seconds()<=5 or not qt<=captured<=at:
+                        offset=(qt-target).total_seconds()
+                        if abs(offset)>5 or session_class(qt,0)!="REGULAR" or not qt<=captured<=at:
                             continue
                         if (captured-qt).total_seconds()>5 or not 0<bid<=ask or min(bsize,asize)<1 or not q.get("source_id"):
                             continue
-                        eligible.append((qt.isoformat(),bid,ask,q["source_id"]))
+                        eligible.append((abs(offset),qt.isoformat(),bid,ask,q["source_id"],offset))
                     except (KeyError,ValueError,TypeError,OverflowError):
                         continue
-                unique=set(eligible)
+                nearest=min((x[0] for x in eligible),default=None)
+                unique={x[1:] for x in eligible if x[0]==nearest} if nearest is not None else set()
                 base={"case_id":case_id,"symbol":case["symbol"],"horizon":horizon,"target_at":target.isoformat()}
                 if not unique:
                     rows.append(dict(base,status="MISSING_OUTCOME_QUOTE",scores={}))
@@ -284,7 +293,7 @@ def evaluate_forecasts(root,observations,asof=None):
                 if len(unique)!=1:
                     rows.append(dict(base,status="AMBIGUOUS_OUTCOME_QUOTE",scores={}))
                     continue
-                quote_at,bid,ask,source_id=next(iter(unique))
+                quote_at,bid,ask,source_id,target_offset=next(iter(unique))
                 if case.get("entry_spot") is None:
                     rows.append(dict(base,status="MISSING_ENTRY_PRICE",exit_quote_at=quote_at,scores={}))
                     continue
@@ -308,6 +317,7 @@ def evaluate_forecasts(root,observations,asof=None):
                             }
                 rows.append(dict(base,status="RESOLVED_HYPOTHETICAL_QUOTE_PROXY",
                                  realized_log_return=realized,exit_quote_at=quote_at,
+                                 target_time_offset_seconds=target_offset,
                                  source_id=source_id,scores=scores,vs_unconditional=comparisons,
                                  independent_verification=False,actual_fills=False))
         except (KeyError,ValueError,TypeError,OverflowError):
@@ -356,7 +366,7 @@ def evaluate_forecasts(root,observations,asof=None):
         "limitations":[
             "Outcome uses a timestamped bid/ask midpoint proxy, not an executable fill.",
             "Local IEX/SIP stream observations are vendor-reported and not independently authenticated.",
-            "Only exact target or up to five seconds after target is eligible; missing and ambiguous outcomes remain unresolved.",
+            "Nearest regular-session quote within five seconds before or after target is used as a midpoint proxy; missing and ambiguous outcomes remain unresolved.",
             "Comparisons are descriptive until there is a sufficiently large untouched prospective sample.",
         ],
     }
