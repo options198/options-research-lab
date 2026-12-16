@@ -1,6 +1,7 @@
 """NOESIS private research gateway. Localhost only; no trades or broker access."""
 import csv
 from noesis_tape_context import summarize
+from ameiva_flow import read as read_flow
 from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
 from noesis_market_context import read_context, worker
 import importlib
@@ -11,7 +12,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODES = ("Assistant", "Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
+MODES = ("Assistant", "Flow", "Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
 BRAND = "Ameiva Intelligence"
 PRODUCT = "Ameiva Terminal"
 RELEASE = "0.3.0-founder-rc3"
@@ -209,7 +210,7 @@ def report(root, at=None):
                       "market":market,"contracts":contracts,
                       "research":evidence(bundle,at),
                       "news":filing_context(root,at),
-                      "historical_context":context,"journal":journal_summary(root),
+                      "historical_context":context,"journal":journal_summary(root),"flow":read_flow(root,at),
                       "readiness":{"verified_live_quotes":False,"independent_profitability":False,"client_access":False,"paid_billing":False},
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. No independent data authentication or calibrated edge."})
