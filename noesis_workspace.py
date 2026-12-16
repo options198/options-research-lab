@@ -160,34 +160,29 @@ def invoke(name, *args, **kwargs):
         return {"status":"RAN_RESEARCH_ONLY","result":value}
     except Exception as exc:
         return {"status":"BLOCKED","reason":type(exc).__name__+": "+str(exc)[:180]}
-def evidence(bundle,at):
-    """A supplied research bundle is not independent authentication."""
+def evidence(bundle,at,root=None):
+    """Run the bounded local research engines, then assemble one canonical packet."""
     result={name:{"status":"MISSING_EVIDENCE"} for name in ENGINE_CALLS}
     if not bundle:return result
     try:
         q=bundle["query"]
-        if not 0<=age(at,q["decision_at"])<=MAX_AGE:
+        decision_age=age(at,q["decision_at"])
+        if not 0<=decision_age<=MAX_AGE:
             raise ValueError("research decision stale or future")
         from session_clock import EquitySessionClock
         clock=EquitySessionClock()
-        if bundle.get("data_kind") and age(at,q["decision_at"])<=5:
-            result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
-            if result["catalyst_reasoning"].get("status")=="RAN_RESEARCH_ONLY":
-                try:
-                    from noesis_decision_packet import build
-                    result["decision_packet"]={"status":"RESEARCH_ONLY","result":build(result["catalyst_reasoning"]["result"],bundle)}
-                except (ValueError,KeyError,TypeError,OverflowError) as exc:
-                    result["decision_packet"]={"status":"BLOCKED","reason":str(exc)[:180]}
-        elif bundle.get("data_kind"):
-            result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
+        if bundle.get("data_kind"):
+            if decision_age<=5:
+                result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
+            else:
+                result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
         rows=bundle.get("history")
         if rows is not None:
             result["historical"]=invoke("historical",rows,q,clock=clock)
         if "variance_panel" in bundle:
             result["volatility"]=invoke("volatility",bundle["variance_panel"],q["decision_at"],clock=clock)
         if rows is not None and "market" in bundle and "contracts" in bundle:
-            # Recheck decision freshness at display time, not just historical decision time.
-            if age(at,q["decision_at"])>5:
+            if decision_age>5:
                 result["contract_ev"]={"status":"BLOCKED","reason":"decision older than 5 seconds at report time"}
             else:
                 result["contract_ev"]=invoke("contract_ev",rows,q,bundle["market"],bundle["contracts"],60,
@@ -197,9 +192,25 @@ def evidence(bundle,at):
                 raise ValueError("valuation decision mismatch")
             result["valuation"]=invoke("valuation",bundle["valuation_event"],bundle["valuation_market"],
                                          bundle["scenarios"],bundle["valuation_contracts"])
+        reasoner=result.get("catalyst_reasoning",{})
+        contract=result.get("contract_ev",{})
+        if reasoner.get("status")=="RAN_RESEARCH_ONLY" and contract.get("status")=="RAN_RESEARCH_ONLY":
+            try:
+                from noesis_decision_packet import build,save_packet
+                packet_report=dict(reasoner["result"])
+                engines=dict(packet_report.get("engines",{}))
+                engines["empirical_contract"]={"60":{"result":contract["result"]}}
+                packet_report["engines"]=engines
+                packet=build(packet_report,bundle)
+                if root is not None:
+                    save_packet(root,packet)
+                result["decision_packet"]={"status":"RESEARCH_ONLY","result":packet}
+            except (ValueError,KeyError,TypeError,OverflowError) as exc:
+                result["decision_packet"]={"status":"BLOCKED","reason":str(exc)[:180]}
     except Exception as exc:
         result["bundle"]={"status":"BLOCKED","reason":type(exc).__name__+": "+str(exc)[:180]}
     return result
+
 def filing_context(root,at):
     """SEC capture envelopes are local evidence, not certified dissemination times."""
     from hashlib import sha256
@@ -269,7 +280,7 @@ def report(root, at=None):
     latest_charts=read_chart_feed(root,at)
     if latest_charts is not None:context=dict(context,charts=latest_charts)
     tape=summarize(market,context,contracts,at)
-    research_state=evidence(bundle,at)
+    research_state=evidence(bundle,at,root)
     forecast_freeze=None
     reasoning_result=(research_state.get("catalyst_reasoning") or {}).get("result")
     if bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
@@ -332,7 +343,7 @@ def forecast_freeze_worker(root,stop,interval=1.0):
                 if not decision_at or not 0<=age(observed_at,decision_at)<=5:
                     seen[str(path)]=signature
                     continue
-                result=evidence(bundle,observed_at)
+                result=evidence(bundle,observed_at,root)
                 reasoning=(result.get("catalyst_reasoning") or {}).get("result")
                 if reasoning:
                     freeze_forecasts(root,reasoning,bundle,datetime.now(timezone.utc))
