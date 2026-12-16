@@ -90,7 +90,11 @@ def research(question,state,last_symbol=None):
             data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"packet_age_seconds":packet_age,"status":packet_label,"horizons":ds,"blockers":p.get("blockers")}
             lines.append("Contract packet status: "+packet_label+".")
             for h,v in ds.items():
-                for c in v["contracts"][:3]:lines.append(f"{p['symbol']} {h} trading-minute research: {c['contract_id']}; modeled net EV {fmt(c['modeled_net_ev'])}, stressed EV {fmt(c['joint_stress_ev'])}, full risk {fmt(c['full_premium_and_fees_at_risk'])}; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; weights uncalibrated.")
+                for c in v["contracts"][:3]:
+                    if c.get("passes_provisional_model_filters") is True:
+                        lines.append(f"{p['symbol']} {h} trading-minute research: {c['contract_id']}; modeled net EV {fmt(c['modeled_net_ev'])}, stressed EV {fmt(c['joint_stress_ev'])}, full risk {fmt(c['full_premium_and_fees_at_risk'])}; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; weights uncalibrated.")
+                    else:
+                        lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; provisional gates not passed.")
         elif route=="forecasts":
             p=research.get("decision_packet",{}).get("result",{})
             if not p or (symbols and p.get("symbol") not in symbols):data[route]={"status":"MISSING_MATCHING_FORECAST"};lines.append("No matching canonical forecast; no price target or probability inferred.")
