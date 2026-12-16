@@ -29,6 +29,9 @@ class AmeivaHTTPTests(unittest.TestCase):
                 self.assertEqual(health["python_backend"],"connected")
                 self.assertTrue(health["modules_ready"])
                 self.assertIn("/api/ask",page)
+                with opener.open(base+"/api/state",timeout=5) as f:state=json.load(f)
+                self.assertTrue(state["python_backend"]["connected"])
+                self.assertEqual(state["opportunities"]["status"],"NO_CANONICAL_CANDIDATES")
                 payload=json.dumps({"question":"Analyze NVDA chart","external_model":False}).encode()
                 def post(origin):
                     return opener.open(Request(base+"/api/ask",data=payload,headers={"Origin":origin,"Content-Type":"application/json"}),timeout=5)
@@ -36,6 +39,7 @@ class AmeivaHTTPTests(unittest.TestCase):
                 self.assertEqual(answer["symbols"],["NVDA"])
                 self.assertEqual(answer["decision"],"PASS")
                 self.assertEqual(answer["mode"],"LOCAL_RESEARCH_ROUTER")
+                self.assertTrue(answer["python_backend"]["connected"])
                 with self.assertRaises(HTTPError) as cm:post("https://untrusted.example")
                 self.assertEqual(cm.exception.code,403)
             finally:
