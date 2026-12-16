@@ -107,7 +107,8 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
     decision=stamp(reasoning_report["decision_at"])
     if reasoning_report.get("data_kind")!="PROSPECTIVE_RESEARCH" or reasoning_report.get("decision")!="PASS":
         raise ValueError("only prospective PASS research reports can be frozen")
-    if not 0<=(at-decision).total_seconds()<=5:
+    freeze_lag=(at-decision).total_seconds()
+    if not 0<=freeze_lag<=30:
         raise ValueError("forecast report is stale or future")
     expected=hashlib.sha256(raw(bundle)).hexdigest()
     if reasoning_report.get("input_sha256")!=expected:
@@ -127,7 +128,7 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
         if (candidate_spot>0 and market.get("symbol")==reasoning_report.get("symbol") and
             market.get("quote_verified") is True and market.get("rights_cleared") is True and
             market.get("source_id") and market.get("fingerprint") and
-            0<=(at-quote_at).total_seconds()<=5 and quote_at<=captured_at<=at):
+            0<=(decision-quote_at).total_seconds()<=5 and quote_at<=captured_at<=decision):
             entry_spot=candidate_spot
             entry_quote_at=quote_at.isoformat()
             entry_source_id=market["source_id"]
@@ -167,7 +168,7 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
             return existing_id
     case={
         "schema":"AMEIVA_FORECAST_FREEZE_R1","registered_at":at.isoformat(),
-        "decision_at":decision.isoformat(),"symbol":reasoning_report["symbol"],
+        "decision_at":decision.isoformat(),"freeze_lag_seconds":round(freeze_lag,3),"symbol":reasoning_report["symbol"],
         "event_id":reasoning_report.get("event_id"),"data_kind":"PROSPECTIVE_RESEARCH",
         "horizon_basis":query.get("horizon_basis"),"entry_spot":entry_spot,
         "entry_quote_at":entry_quote_at,"entry_source_id":entry_source_id,
