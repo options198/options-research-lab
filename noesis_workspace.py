@@ -112,6 +112,12 @@ def evidence(bundle,at):
         clock=EquitySessionClock()
         if bundle.get("data_kind") and age(at,q["decision_at"])<=5:
             result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
+            if result["catalyst_reasoning"].get("status")=="RAN_RESEARCH_ONLY":
+                try:
+                    from noesis_decision_packet import build
+                    result["decision_packet"]={"status":"RESEARCH_ONLY","result":build(result["catalyst_reasoning"]["result"],bundle)}
+                except (ValueError,KeyError,TypeError,OverflowError) as exc:
+                    result["decision_packet"]={"status":"BLOCKED","reason":str(exc)[:180]}
         elif bundle.get("data_kind"):
             result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
         rows=bundle.get("history")
