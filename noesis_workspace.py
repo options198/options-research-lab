@@ -303,6 +303,44 @@ def report(root, at=None):
                                    "client_access":False,"paid_billing":False},
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. Session-aware observations and quote metadata checks are not independent feed authentication or calibrated edge."})
+def forecast_freeze_worker(root,stop,interval=1.0):
+    """Watch for new prospective bundles and freeze their forecasts without waiting for the 30s UI poll."""
+    root=Path(root)
+    seen={}
+    while not stop.wait(interval):
+        configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
+        candidates=[Path(configured)] if configured else [root/"ameiva_evidence_bundle.json",root/"noesis_evidence_bundle.json"]
+        for path in candidates:
+            try:
+                before=path.stat()
+                if before.st_size>20_000_000:
+                    seen[str(path)]=(before.st_size,before.st_mtime_ns)
+                    continue
+                signature=(before.st_size,before.st_mtime_ns)
+                if seen.get(str(path))==signature:
+                    continue
+                with path.open(encoding="utf-8-sig") as f:
+                    bundle=json.load(f)
+                after=path.stat()
+                if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
+                    continue
+                if not isinstance(bundle,dict) or bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
+                    seen[str(path)]=signature
+                    continue
+                observed_at=datetime.now(timezone.utc)
+                decision_at=bundle.get("query",{}).get("decision_at")
+                if not decision_at or not 0<=age(observed_at,decision_at)<=5:
+                    seen[str(path)]=signature
+                    continue
+                result=evidence(bundle,observed_at)
+                reasoning=(result.get("catalyst_reasoning") or {}).get("result")
+                if reasoning:
+                    freeze_forecasts(root,reasoning,bundle,datetime.now(timezone.utc))
+                seen[str(path)]=signature
+            except (OSError,ValueError,KeyError,TypeError,OverflowError):
+                continue
+
+
 def serve(root,port=8766,collect_context=False):
     root=Path(root)
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
@@ -369,6 +407,7 @@ def serve(root,port=8766,collect_context=False):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     from threading import Event, Thread
     stop=Event()
+    Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
     if collect_context:
         Thread(target=worker,args=(root,stop),daemon=True,name="context").start()
         Thread(target=chart_worker,args=(root,stop),daemon=True,name="charts").start()
