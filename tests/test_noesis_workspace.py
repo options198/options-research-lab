@@ -72,6 +72,18 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(report_arg["engines"]["empirical_contract"]["60"]["result"],contract_result)
         self.assertTrue(list((self.root/"noesis_decisions").glob("*.json")))
 
+    def test_cached_packet_remains_visible_but_is_marked_stale(self):
+        from noesis_decision_packet import save_packet
+        packet={"decision":"PASS","live_authorized":False,"symbol":"NVDA",
+                "data_kind":"PROSPECTIVE_RESEARCH","decision_at":(self.at-timedelta(seconds=30)).isoformat(),
+                "horizons":{"60":{"contracts":[]}}}
+        save_packet(self.root,packet)
+        r=report(self.root,self.at)
+        self.assertTrue(r["research"]["decision_packet"]["cached"])
+        self.assertEqual(r["dossier"]["source_inventory"]["canonical_model"]["status"],"CACHED_STALE_RESEARCH_PACKET")
+        self.assertTrue(any("cached or stale" in x for x in r["dossier"]["blockers"]))
+        self.assertEqual(r["decision"],"PASS")
+
     def test_stale_contract_report(self):
         import os
         self.write("noesis_contracts_a.csv",[dict(ticker="NVDA",side="P",expiry="2026-12-18",strike=120,bid=3.5,ask=3.6)])
