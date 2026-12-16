@@ -87,7 +87,7 @@ def build(report,bundle):
         for i,c in enumerate(cards):
             c["comparison_rank_within_horizon"]=i+1
             c["passes_provisional_model_filters"]=not c["rejection_reasons"] and c["modeled_net_ev"]>0 and c["joint_stress_ev"]>0 and c["quote_metadata_valid"]
-        horizons[h]={"status":"MODELED_RESEARCH_ONLY" if cards else "NO_RANKED_CONTRACTS",
+        horizons[h]={"status":"MODELED_RESEARCH_ONLY" if any(c.get("passes_provisional_model_filters") for c in cards) else ("NO_ELIGIBLE_CONTRACTS" if cards else "NO_RANKED_CONTRACTS"),
                      "target_at":result.get("target_at"),"contracts":cards,"rejected":rejected,
                      "forecast_status":forecast.get("status"),"log_return_quantiles":forecast.get("log_return_quantiles")}
     return {"version":VERSION,"symbol":report["symbol"],"event_id":report["event_id"],"decision_at":report["decision_at"],
