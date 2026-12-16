@@ -310,7 +310,7 @@ def report(root, at=None):
     reasoning_result=(research_state.get("catalyst_reasoning") or {}).get("result")
     if bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
         try:
-            forecast_freeze={"status":"FROZEN","case_id":freeze_forecasts(root,reasoning_result,bundle,at)}
+            forecast_freeze={"status":"FROZEN","case_id":freeze_forecasts(root,reasoning_result,bundle,datetime.now(timezone.utc))}
         except (ValueError,KeyError,TypeError,OverflowError) as exc:
             forecast_freeze={"status":"BLOCKED","reason":str(exc)[:180]}
     opportunities=build_opportunities(market,tape,contracts,research_state,at)
