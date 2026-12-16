@@ -30,6 +30,8 @@ def classify_quote(record, decision_at, max_age_seconds=2.0):
     kind = record["feed_kind"]
     if kind not in FEED_KINDS:
         raise ValueError("unknown feed_kind")
+    if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, (int, float)) or not isfinite(max_age_seconds) or max_age_seconds < 0:
+        raise ValueError("max_age_seconds must be finite and non-negative")
     decision = _time(decision_at)
     quote_at, received_at, captured_at = (
         _time(record[k]) for k in ("quote_at", "received_at", "captured_at"))
@@ -43,7 +45,7 @@ def classify_quote(record, decision_at, max_age_seconds=2.0):
         raise ValueError("invalid or crossed NBBO")
     age = (decision - quote_at).total_seconds()
     if kind == "OPRA_REALTIME" and age <= max_age_seconds and bid_size > 0 and ask_size > 0:
-        status = "CURRENT_RESEARCH"
+        status = "DECLARED_REALTIME_FRESH"
     elif kind == "OPRA_REALTIME" and age <= max_age_seconds:
         status = "MISSING_SIZE"
     elif kind == "OPRA_DELAYED":
@@ -57,8 +59,8 @@ def classify_quote(record, decision_at, max_age_seconds=2.0):
     return {
         "status": status,
         "quote_age_seconds": age,
-        "research_usable": status in {"CURRENT_RESEARCH", "DELAYED_CONTEXT",
+        "research_usable": status in {"DECLARED_REALTIME_FRESH", "DELAYED_CONTEXT",
                                       "HISTORICAL_CONTEXT", "INDICATIVE_CONTEXT"},
         "execution_eligible": False,
-        "reason": "feed rights, authenticity, venue state and fillability require independent verification",
+        "reason": "feed kind is caller-declared; entitlement, authenticity, venue state and fillability require independent verification",
     }
