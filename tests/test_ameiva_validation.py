@@ -27,7 +27,7 @@ class ValidationTests(unittest.TestCase):
             self.assertFalse(r["actual_fills"]);self.assertFalse(r["independent_profitability_verified"])
             self.assertEqual(evaluate(root,[q,dict(q,bid=2.9)],target)["rows"][0]["status"],"AMBIGUOUS_EXIT")
     def test_reject_retrospective_registration(self):
-        at,target,p=self.fixture()
+        at,target,p,contract_id=self.fixture()
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(ValueError):freeze(root,p,60,contract_id,target)
 if __name__=="__main__":unittest.main()
