@@ -277,7 +277,7 @@ def report(root, at=None):
             forecast_freeze={"status":"FROZEN","case_id":freeze_forecasts(root,reasoning_result,bundle,at)}
         except (ValueError,KeyError,TypeError,OverflowError) as exc:
             forecast_freeze={"status":"BLOCKED","reason":str(exc)[:180]}
-    opportunities=build_opportunities(market,tape,contracts,research_state)
+    opportunities=build_opportunities(market,tape,contracts,research_state,at)
     news=filing_context(root,at)
     stream=read_stream(root,at)
     flow=read_flow(root,at)
