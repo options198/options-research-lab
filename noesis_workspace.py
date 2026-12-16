@@ -261,6 +261,26 @@ def journal_summary(root):
                 "total_files":len(files),"outcomes_verified":False}
     except OSError:return {"status":"UNAVAILABLE","records":[],"outcomes_verified":False}
 
+def load_latest_decision_packet(root):
+    """Load the newest immutable canonical packet for display as cached research only."""
+    import hashlib
+    folder=Path(root)/"noesis_decisions"
+    try:
+        files=sorted(folder.glob("*.json"),key=lambda p:p.stat().st_mtime,reverse=True)
+        for path in files[:100]:
+            try:
+                raw=path.read_bytes()
+                if hashlib.sha256(raw).hexdigest()!=path.stem:continue
+                packet=json.loads(raw)
+                if packet.get("decision")=="PASS" and packet.get("live_authorized") is False:
+                    return packet
+            except (OSError,ValueError,TypeError):
+                continue
+    except OSError:
+        return None
+    return None
+
+
 def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
@@ -281,6 +301,11 @@ def report(root, at=None):
     if latest_charts is not None:context=dict(context,charts=latest_charts)
     tape=summarize(market,context,contracts,at)
     research_state=evidence(bundle,at,root)
+    packet_state=research_state.get("decision_packet") or {}
+    if not packet_state.get("result"):
+        cached_packet=load_latest_decision_packet(root)
+        if cached_packet:
+            research_state["decision_packet"]={"status":"CACHED_RESEARCH_ONLY","result":cached_packet,"cached":True}
     forecast_freeze=None
     reasoning_result=(research_state.get("catalyst_reasoning") or {}).get("result")
     if bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
