@@ -325,10 +325,33 @@ def evaluate_forecasts(root,observations,asof=None):
             "mean_up_brier":sum(x["up_brier"] for x in scored)/len(scored) if scored else None,
             "mean_crps":sum(x["crps"] for x in scored if x["crps"] is not None)/sum(x["crps"] is not None for x in scored) if any(x["crps"] is not None for x in scored) else None,
         }
+    common=[r for r in resolved if all(mode in r.get("scores",{}) for mode in ("unconditional","price_only","catalyst"))]
+    paired={}
+    common_metrics={}
+    for mode in ("unconditional","price_only","catalyst"):
+        scored=[r["scores"][mode] for r in common]
+        common_metrics[mode]={
+            "n":len(scored),
+            "mean_median_abs_error":sum(x["median_abs_error"] for x in scored)/len(scored) if scored else None,
+            "mean_pinball_10_50_90":sum(x["pinball_10_50_90"] for x in scored)/len(scored) if scored else None,
+            "direction_accuracy":sum(x["direction_correct"] for x in scored)/len(scored) if scored else None,
+        }
+    base_common=common_metrics["unconditional"]
+    for mode in ("price_only","catalyst"):
+        wins_mae=sum(r["scores"][mode]["median_abs_error"]<r["scores"]["unconditional"]["median_abs_error"] for r in common)
+        wins_pinball=sum(r["scores"][mode]["pinball_10_50_90"]<r["scores"]["unconditional"]["pinball_10_50_90"] for r in common)
+        paired[mode]={
+            "n_common":len(common),"median_abs_error_wins":wins_mae,
+            "pinball_wins":wins_pinball,
+            "mean_median_abs_error_delta":common_metrics[mode]["mean_median_abs_error"]-base_common["mean_median_abs_error"] if common else None,
+            "mean_pinball_delta":common_metrics[mode]["mean_pinball_10_50_90"]-base_common["mean_pinball_10_50_90"] if common else None,
+        }
     return {
         "status":"RESEARCH_ONLY","registered":len(read_forecast_cases(root)),
         "resolved":len(resolved),"unresolved":len(rows)-len(resolved),
-        "models":summaries,"rows":rows,"baseline":"unconditional",
+        "models":summaries,"common_sample_count":len(common),
+        "common_sample_metrics":common_metrics,"paired_comparisons_vs_unconditional":paired,
+        "rows":rows,"baseline":"unconditional",
         "independent_profitability_verified":False,"actual_fills":False,
         "limitations":[
             "Outcome uses a timestamped bid/ask midpoint proxy, not an executable fill.",
