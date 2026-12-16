@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MODES = ("Assistant", "Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
 BRAND = "Ameiva Intelligence"
 PRODUCT = "Ameiva Terminal"
-RELEASE = "0.2.0-founder-rc2"
+RELEASE = "0.3.0-founder-rc3"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
     "catalyst_reasoning": ("noesis_reasoning", "reason"),
@@ -230,17 +230,19 @@ def serve(root,port=8766,collect_context=False):
             host=self.headers.get("Host","")
             if host not in ("127.0.0.1:"+str(port),"localhost:"+str(port)) or self.headers.get("Origin")!="http://"+host:
                 self.send_error(403);return
-            if self.path!="/api/ask":self.send_error(404);return
+            if self.path not in ("/api/ask","/api/forget"):self.send_error(404);return
             try:
                 if self.headers.get_content_type()!="application/json":raise ValueError("JSON required")
                 size=int(self.headers.get("Content-Length","0"))
                 if not 0<size<=8192:raise ValueError("invalid request size")
                 body=json.loads(self.rfile.read(size))
                 if not isinstance(body,dict):raise ValueError("invalid request")
-                from ameiva_assistant import research,narrate
-                q=body.get("question")
-                answer=research(q,report(root),body.get("last_symbol"))
-                if body.get("external_model") is True:answer=narrate(q,answer)
+                from ameiva_agent import ask,forget
+                if self.path=="/api/forget":
+                    forget(root,body.get("session"))
+                    self.send_json({"status":"deleted"})
+                    return
+                answer=ask(body.get("question"),report(root),root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True)
                 self.send_json(answer)
             except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
             except Exception:self.send_json({"error":"Research temporarily unavailable; no decision authorized."},503)
