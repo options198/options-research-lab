@@ -1,0 +1,54 @@
+"""Ameiva opportunity desk: separate canonical research candidates from watchlists and raw quotes."""
+def build(market,tape,contracts,research):
+    packet=research.get("decision_packet",{}).get("result") or {}
+    data_kind=packet.get("data_kind","")
+    candidates=[]
+    rejected=0
+    for horizon,view in (packet.get("horizons") or {}).items():
+        rejected+=len(view.get("rejected",[]))
+        for c in view.get("contracts",[]):
+            if c.get("passes_provisional_model_filters") is not True or c.get("decision")!="PASS":
+                rejected+=1
+                continue
+            q=c.get("quote") or {}
+            candidates.append({
+                "symbol":packet.get("symbol"),"contract_id":c.get("contract_id"),
+                "horizon":str(horizon),"target_at":view.get("target_at"),
+                "data_kind":data_kind,
+                "candidate_type":"PROSPECTIVE_RESEARCH" if data_kind=="PROSPECTIVE_RESEARCH" else "HISTORICAL_OR_SYNTHETIC_RESEARCH",
+                "rank":c.get("comparison_rank_within_horizon"),
+                "side":c.get("side"),"strike":c.get("strike"),"expires_at":c.get("expires_at"),
+                "bid":q.get("bid"),"ask":q.get("ask"),"quote_at":q.get("quote_at"),
+                "quote_source":q.get("source_id"),"quote_authenticated":q.get("independently_authenticated",False),
+                "premium_dollars":c.get("premium_dollars"),"modeled_net_ev":c.get("modeled_net_ev"),
+                "joint_stress_ev":c.get("joint_stress_ev"),"execution_stress_ev":c.get("execution_stress_ev"),
+                "full_risk_dollars":c.get("full_premium_and_fees_at_risk"),
+                "positive_scenario_weight":c.get("positive_scenario_weight"),
+                "probability_calibrated":c.get("probability_calibrated",False),
+                "scenario_count":c.get("scenario_count"),"matched_days":c.get("matched_days"),
+                "rejection_reasons":c.get("rejection_reasons",[]),"decision":"PASS",
+                "client_recommendation_authorized":False
+            })
+    candidates.sort(key=lambda x:(x["horizon"],-(x["joint_stress_ev"] or float("-inf")),x["contract_id"] or ""))
+    watchlist=[]
+    for row in tape.get("theses",[]):
+        if row.get("screen") in ("BULLISH_WATCH","BEARISH_WATCH"):
+            watchlist.append({k:row.get(k) for k in ("ticker","screen","benchmark","relative_daily_pp","chart_structure","contradictions","missing","decision")})
+    return {
+        "status":"CANONICAL_RESEARCH_CANDIDATES" if candidates else "NO_CANONICAL_CANDIDATES",
+        "asof":research.get("decision_packet",{}).get("result",{}).get("decision_at"),
+        "data_kind":data_kind or None,"candidates":candidates,
+        "watchlist":watchlist,
+        "raw_contract_observations":contracts.get("rows",[]),
+        "counts":{"candidates":len(candidates),"watchlist":len(watchlist),
+                  "raw_contract_observations":len(contracts.get("rows",[])),"rejected_or_filtered":rejected},
+        "blockers":packet.get("blockers",[]) if packet else [
+            "No current canonical decision dossier is available.",
+            "A fresh point-in-time evidence bundle with market, history, catalyst and option-chain inputs is required.",
+            "Raw scanner rows and unverified option observations cannot be promoted into contract candidates."
+        ],
+        "rules":["Candidate is a research shortlist, not a buy recommendation.",
+                 "All decisions remain PASS; probability weights are not calibrated.",
+                 "Option quotes are not independently authenticated or execution-authorized.",
+                 "A watchlist symbol is not an options contract."]
+    }

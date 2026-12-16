@@ -1,8 +1,14 @@
-"""NOESIS private research gateway. Localhost only; no trades or broker access."""
+"""Ameiva private Python research gateway. Localhost only; no trades or broker access."""
 import csv
 from noesis_tape_context import summarize
+from ameiva_opportunities import build as build_opportunities
+from ameiva_validation import report as validation_report
+from ameiva_stream_status import read as read_stream
+from ameiva_flow import read as read_flow
+from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
 from noesis_market_context import read_context, worker
 import importlib
+import importlib.util
 import json
 import math
 import os
@@ -10,7 +16,10 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODES = ("Pulse", "Deep Research", "Foresight", "Sentinel")
+MODES = ("Opportunity Desk", "Assistant", "Pulse", "Flow", "Options", "Deep Research", "Foresight", "Research Journal", "Sentinel")
+BRAND = "Ameiva Intelligence"
+PRODUCT = "Ameiva Terminal"
+RELEASE = "0.4.0-founder-rc4"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
     "catalyst_reasoning": ("noesis_reasoning", "reason"),
@@ -44,7 +53,8 @@ def optional_number(value):
     except (TypeError,ValueError,OverflowError):return None
 
 def local_market(root, at):
-    path = root/"noesis_latest_scan.csv"
+    path = root/"ameiva_latest_scan.csv"
+    if not path.is_file():path = root/"noesis_latest_scan.csv"
     try:
         rows = csv_rows(path)
         out=[]
@@ -65,7 +75,7 @@ def local_market(root, at):
 def local_contracts(root,at=None):
     at=at or datetime.now(timezone.utc)
     try:
-        files=sorted(root.glob("noesis_contracts_*.csv"),key=lambda p:p.stat().st_mtime,reverse=True)
+        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),key=lambda p:p.stat().st_mtime,reverse=True)
         if not files:return {"status":"MISSING","rows":[]}
         selected=files[0]
         before=selected.stat()
@@ -112,6 +122,12 @@ def evidence(bundle,at):
         clock=EquitySessionClock()
         if bundle.get("data_kind") and age(at,q["decision_at"])<=5:
             result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
+            if result["catalyst_reasoning"].get("status")=="RAN_RESEARCH_ONLY":
+                try:
+                    from noesis_decision_packet import build
+                    result["decision_packet"]={"status":"RESEARCH_ONLY","result":build(result["catalyst_reasoning"]["result"],bundle)}
+                except (ValueError,KeyError,TypeError,OverflowError) as exc:
+                    result["decision_packet"]={"status":"BLOCKED","reason":str(exc)[:180]}
         elif bundle.get("data_kind"):
             result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
         rows=bundle.get("history")
@@ -163,31 +179,108 @@ def capture_sec_once(root,cik):
     path=root/("noesis_sec_"+str(cik).zfill(10)+"_"+stamp+".json")
     save_capture(path,data)
     return path
+def journal_summary(root):
+    """Read content-addressed dossiers; never modify the legacy experiment ledger."""
+    import hashlib
+    folder=Path(root)/"noesis_decisions"
+    count=0; invalid=0; records=[]
+    try:
+        files=sorted(folder.glob("*.json"), key=lambda p:p.stat().st_mtime, reverse=True)
+        for p in files[:100]:
+            try:
+                if p.stat().st_size>20_000_000:raise ValueError("packet too large")
+                raw=p.read_bytes()
+                if hashlib.sha256(raw).hexdigest()!=p.stem:raise ValueError("digest mismatch")
+                packet=json.loads(raw)
+                if packet.get("decision")!="PASS" or packet.get("live_authorized") is not False:raise ValueError("unsupported packet")
+                records.append({k:packet.get(k) for k in ("symbol","event_id","decision_at","data_kind","decision","version")})
+                count+=1
+            except (OSError,ValueError,TypeError):invalid+=1
+        return {"status":"RESEARCH_RECORDS_ONLY","records":records,"checked":count+invalid,"valid":count,"invalid":invalid,
+                "total_files":len(files),"outcomes_verified":False}
+    except OSError:return {"status":"UNAVAILABLE","records":[],"outcomes_verified":False}
+
 def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
     try:
-        with (root/"noesis_evidence_bundle.json").open(encoding="utf-8-sig") as f:bundle=json.load(f)
+        configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
+        candidates=[Path(configured)] if configured else [root/"ameiva_evidence_bundle.json",root/"noesis_evidence_bundle.json"]
+        bundle=None
+        for candidate in candidates:
+            try:
+                with candidate.open(encoding="utf-8-sig") as f:bundle=json.load(f)
+                break
+            except (OSError,ValueError):continue
     except (OSError,ValueError):bundle=None
     market=local_market(root,at)
     contracts=local_contracts(root,at)
     context=read_context(root,at)
-    return json_safe({"tape":summarize(market,context,contracts,at),"asof":at.isoformat(),"brand":"NOESIS","modes":MODES,
-                      "market":market,"contracts":contracts,
-                      "research":evidence(bundle,at),
+    latest_charts=read_chart_feed(root,at)
+    if latest_charts is not None:context=dict(context,charts=latest_charts)
+    tape=summarize(market,context,contracts,at)
+    research_state=evidence(bundle,at)
+    opportunities=build_opportunities(market,tape,contracts,research_state)
+    return json_safe({"tape":tape,"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
+                      "python_backend":{"connected":True,"service":"ameiva-python-research","version":RELEASE},
+                      "market":market,"contracts":contracts,"opportunities":opportunities,
+                      "research":research_state,
                       "news":filing_context(root,at),
-                      "historical_context":context,
+                      "historical_context":context,"journal":journal_summary(root),"flow":read_flow(root,at),"stream":read_stream(root,at),"validation":validation_report(root,at),
+                      "readiness":{"verified_live_quotes":False,"independent_profitability":False,"client_access":False,"paid_billing":False},
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. No independent data authentication or calibrated edge."})
 def serve(root,port=8766,collect_context=False):
     root=Path(root)
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     class Handler(BaseHTTPRequestHandler):
+        def send_json(self,value,status=200):
+            content=json.dumps(json_safe(value),allow_nan=False,default=str).encode()
+            self.send_response(status)
+            self.send_header("Content-Type","application/json")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Content-Length",str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+        def do_POST(self):
+            host=self.headers.get("Host","")
+            if host not in ("127.0.0.1:"+str(port),"localhost:"+str(port)) or self.headers.get("Origin")!="http://"+host:
+                self.send_error(403);return
+            if self.path not in ("/api/ask","/api/forget"):self.send_error(404);return
+            try:
+                if self.headers.get_content_type()!="application/json":raise ValueError("JSON required")
+                size=int(self.headers.get("Content-Length","0"))
+                if not 0<size<=8192:raise ValueError("invalid request size")
+                body=json.loads(self.rfile.read(size))
+                if not isinstance(body,dict):raise ValueError("invalid request")
+                from ameiva_agent import ask,forget
+                if self.path=="/api/forget":
+                    forget(root,body.get("session"))
+                    self.send_json({"status":"deleted"})
+                    return
+                answer=ask(body.get("question"),report(root),root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True)
+                answer["python_backend"]={"connected":True,"service":"ameiva-python-research","release":RELEASE}
+                self.send_json(answer)
+            except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
+            except Exception:self.send_json({"error":"Research temporarily unavailable; no decision authorized."},503)
         def do_GET(self):
             if self.headers.get("Host","") not in ("127.0.0.1:"+str(port),"localhost:"+str(port)):
                 self.send_error(403);return
             if self.path=="/":
                 content,kind=page,"text/html; charset=utf-8"
+            elif self.path=="/healthz":
+                import sys,importlib.util
+                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","noesis_reasoning","empirical_contract","volatility_intelligence","catalyst_integration")
+                modules={}
+                for name in required:
+                    try:importlib.import_module(name);modules[name]="loaded"
+                    except Exception as exc:modules[name]="unavailable:"+type(exc).__name__
+                inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
+                        "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
+                        "evidence_bundle":(root/"ameiva_evidence_bundle.json").is_file() or (root/"noesis_evidence_bundle.json").is_file() or bool(os.environ.get("AMEIVA_EVIDENCE_BUNDLE"))}
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True}).encode()
+                kind="application/json"
             elif self.path=="/api/state":
                 content=json.dumps(report(root),allow_nan=False,default=str).encode()
                 kind="application/json"
@@ -195,13 +288,17 @@ def serve(root,port=8766,collect_context=False):
                 self.send_error(404);return
             self.send_response(200);self.send_header("Content-Type",kind)
             self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Referrer-Policy","no-referrer")
             self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
-    print("NOESIS private workspace: http://127.0.0.1:"+str(port),flush=True)
+    print("AMEIVA INTELLIGENCE — Python research backend — http://127.0.0.1:"+str(port),flush=True)
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     from threading import Event, Thread
     stop=Event()
     if collect_context:
         Thread(target=worker,args=(root,stop),daemon=True,name="context").start()
+        Thread(target=chart_worker,args=(root,stop),daemon=True,name="charts").start()
     try:server.serve_forever()
     finally:stop.set();server.server_close()
 if __name__=="__main__":

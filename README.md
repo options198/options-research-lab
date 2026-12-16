@@ -1,4 +1,29 @@
-# Options Research Lab | v0.1.0
+# Ameiva Intelligence | Founder Terminal
+**Working brand:** Ameiva Intelligence · **Product:** Ameiva Terminal · **Planned domain:** ameivaintelligence.com
+
+Release candidate 0.4.0-founder-rc4. Existing research module names, data paths and experiment IDs are intentionally retained for reproducibility. This does not assert domain registration or trademark clearance.
+
+## Founder quick start (Windows)
+Download/extract the reviewed release branch. Double-click `START_AMEIVA.bat`; it checks service health before opening the browser, uses port 8766 or 8767 if the former is occupied, and leaves the older terminal and scanner untouched. Python 3.11+ is recommended. The launcher checks required packages and installs missing requirements before starting. Logs: `%USERPROFILE%\\ameiva_terminal.log`. The market scanner and contract supervisor still run separately and must write their local files; the Ameiva launcher starts the Python research service plus its own context and chart workers. The web app listens only on loopback. The context collector and independent five-minute chart worker are private vendor-data research, not verified feeds. No simulated replacement data.
+
+## Release scope
+Opportunity Desk (default landing view), Assistant, Pulse, Flow, Options, Deep Research, Foresight, Research Journal, Sentinel. The dashboard separates canonical research candidates, underlying watchlist setups, and raw unverified option observations. The header checks the Python backend and required research modules. See AMEIVA_RELEASE_RC1.md for exact readiness gates. The old research README continues below.
+
+## Opportunity Desk inputs
+The default landing screen reads:
+- `ameiva_latest_scan.csv` (preferred) or legacy `noesis_latest_scan.csv` for scanner watchlist observations.
+- `ameiva_contracts_*.csv` (preferred) or legacy `noesis_contracts_*.csv` for raw contract observations.
+- `ameiva_evidence_bundle.json` (preferred) or legacy `noesis_evidence_bundle.json` for canonical point-in-time contract research. An alternate bundle can be set with `AMEIVA_EVIDENCE_BUNDLE`.
+
+The first two inputs support a watchlist and raw observations only. A canonical evidence bundle with current market, point-in-time catalyst, historical outcomes, scenario and option-chain evidence is required before the Python engines can produce a modeled contract shortlist. The dashboard never converts raw quotes into recommendations.
+
+## Ask Ameiva
+The default Assistant screen routes questions to the read-only Python research state via POST /api/ask. Each request rereads the current local files and canonical research results; no arbitrary Python execution, orders or independent live web browsing. Ticker aliases and a single-symbol follow-up are supported; the default narrator is deterministic and not a language model. Inspectable evidence and freshness warnings are included. Optional multi-step model research requires explicit server-side AMEIVA_ENABLE_LLM=1, OPENAI_API_KEY, AMEIVA_OPENAI_MODEL and per-question consent. This sends selected evidence to the OpenAI Responses API and may be separately billed. Check provider data rights and confidentiality before enabling it. No API call made by default. Do not put credentials in the repository. This is not a connection to your ChatGPT conversation history or subscription.
+
+## Autonomous research RC4
+See AMEIVA_AGENT_R1.md. Model research can request allowlisted Python tools and optional hosted web search with bounded rounds; local conversation persistence is opt-in, and old conversations are never current evidence. Canonical contract candidates are separate from generated narration. The market stream and flow readers require actual vendor data; no live subscription or API call was made during implementation. Prospective validation registers research cases before their target and tracks missing exits. Nothing here establishes independent profitability.
+
+## Historical research foundation | v0.1.0
 Private research prototype, not a validated trading strategy or investment service. No orders, broker trading permissions, live deployment, or customer data. Python 3.10+; standard library only (Windows may require the `tzdata` package).
 
 ## Quick start
