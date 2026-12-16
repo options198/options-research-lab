@@ -3,6 +3,7 @@ import json,math,statistics,os,time
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from noesis_chart_intelligence import capture as capture_chart, CHART_SYMBOLS
 
 UNIVERSE="SPY QQQ IWM DIA SMH SOXX XLK NVDA AMD MU TSLA AAPL MSFT AMZN META GOOGL AVGO ARM ORCL CRM PANW QCOM".split()
 BENCHMARK={s:"SMH" for s in "NVDA AMD MU AVGO ARM QCOM".split()}
@@ -86,7 +87,7 @@ def collect(root,*,symbols=UNIVERSE,provider=None,news=True):
     if not symbols or len(symbols)>40 or any(s not in UNIVERSE for s in symbols):
         raise ValueError("unsupported context universe")
     started=datetime.now(timezone.utc)
-    prices={};errors={};news_items={};tickers={}
+    prices={};errors={};news_items={};tickers={};charts={}
     for s in symbols:
         try:
             t=provider(s);tickers[s]=t
@@ -99,7 +100,11 @@ def collect(root,*,symbols=UNIVERSE,provider=None,news=True):
                 raw=tickers[s].get_news(count=8)
                 news_items[s]=headlines(raw,datetime.now(timezone.utc))
             except Exception as exc:errors[s]=errors.get(s,"")+" news:"+type(exc).__name__
-    result={"source":"Yahoo via yfinance; private research only","captured_at":datetime.now(timezone.utc).isoformat(),
+    for s in CHART_SYMBOLS:
+        if s in tickers:
+            try:charts[s]=capture_chart(tickers[s])
+            except Exception as exc:charts[s]={"status":"PASS","reason":type(exc).__name__,"bars":[],"execution_authorized":False}
+    result={"charts":charts,"source":"Yahoo via yfinance; private research only","captured_at":datetime.now(timezone.utc).isoformat(),
             "started_at":started.isoformat(),"status":"DESCRIPTIVE_UNVERIFIED","errors":errors,
             "independent_validation":False,"training_authorized":False,"execution_authorized":False,
             "symbols":{s:dict(metrics(rows,prices.get(BENCHMARK.get(s,"QQQ"),{})),
