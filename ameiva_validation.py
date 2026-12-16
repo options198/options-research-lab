@@ -3,6 +3,7 @@ import hashlib,json,math,os,sqlite3
 from pathlib import Path
 from datetime import datetime,timezone
 from statistics import mean
+from ameiva_integrity import option_quote_integrity
 
 def stamp(x):
     t=datetime.fromisoformat(str(x).replace("Z","+00:00"))
@@ -28,10 +29,17 @@ def freeze(root,packet,horizon,contract_id,registered_at=None,fee_per_side=.65,s
     if at>=target:raise ValueError("target already reached")
     c=next((c for c in h["contracts"] if c["contract_id"]==contract_id),None)
     if not c or c.get("passes_provisional_model_filters") is not True:raise ValueError("not a canonical eligible research candidate")
-    q=c["quote"];ask=number(q["ask"]);qt=stamp(q["quote_at"])
+    q=c["quote"]
+    if q.get("contract_id")!=contract_id:
+        raise ValueError("quote/contract identity mismatch")
+    quote_gate=option_quote_integrity(q,at)
+    if not quote_gate["metadata_valid"]:
+        reasons=quote_gate["missing_fields"]+quote_gate["invalid_fields"]
+        raise ValueError("quote integrity gate: "+",".join(reasons)[:160])
+    ask=number(q["ask"]);qt=stamp(q["quote_at"])
     fee=number(fee_per_side);slip=number(slippage_per_share)
     if ask<=0 or not 0<=(at-qt).total_seconds()<=5 or fee<0 or slip<0:raise ValueError("invalid entry evidence")
-    case={"schema":"AMEIVA_PROSPECTIVE_R1","registered_at":at.isoformat(),"decision_at":decision.isoformat(),"target_at":target.isoformat(),"symbol":packet["symbol"],"contract_id":contract_id,"horizon":str(horizon),"packet_digest":hashlib.sha256(raw(packet)).hexdigest(),"quote":q,"entry_assumption_dollars":100*(ask+slip)+fee,"fee_per_side":fee,"slippage_per_share":slip,"modeled_net_ev":number(c["modeled_net_ev"]),"joint_stress_ev":number(c["joint_stress_ev"]),"status":"REGISTERED_RESEARCH_NOT_FILLED","independent_verification":False}
+    case={"schema":"AMEIVA_PROSPECTIVE_R1","registered_at":at.isoformat(),"decision_at":decision.isoformat(),"target_at":target.isoformat(),"symbol":packet["symbol"],"contract_id":contract_id,"horizon":str(horizon),"packet_digest":hashlib.sha256(raw(packet)).hexdigest(),"quote":q,"quote_integrity":quote_gate,"entry_assumption_dollars":100*(ask+slip)+fee,"fee_per_side":fee,"slippage_per_share":slip,"modeled_net_ev":number(c["modeled_net_ev"]),"joint_stress_ev":number(c["joint_stress_ev"]),"status":"REGISTERED_RESEARCH_NOT_FILLED","independent_verification":False}
     return immutable(Path(root)/"ameiva_prospective",case)
 def read_cases(root):
     result=[]
