@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MODES = ("Assistant", "Flow", "Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
 BRAND = "Ameiva Intelligence"
 PRODUCT = "Ameiva Terminal"
-RELEASE = "0.3.0-founder-rc3"
+RELEASE = "0.4.0-founder-rc4"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
     "catalyst_reasoning": ("noesis_reasoning", "reason"),
