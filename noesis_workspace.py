@@ -185,22 +185,28 @@ def evidence(bundle,at,root=None):
         if rows is not None and "market" in bundle and "contracts" in bundle:
             if decision_age>5:
                 result["contract_ev"]={"status":"BLOCKED","reason":"decision older than 5 seconds at report time"}
+                result["contract_ev_by_horizon"]={str(h):dict(result["contract_ev"]) for h in (60,390,780)}
             else:
-                result["contract_ev"]=invoke("contract_ev",rows,q,bundle["market"],bundle["contracts"],60,
-                                               clock=clock,pricing="american",max_age=5,max_skew=3)
+                contract_results={}
+                for horizon in (60,390,780):
+                    contract_results[str(horizon)]=invoke("contract_ev",rows,q,bundle["market"],bundle["contracts"],horizon,
+                                                           clock=clock,pricing="american",max_age=5,max_skew=3)
+                result["contract_ev_by_horizon"]=contract_results
+                result["contract_ev"]=contract_results.get("60",{"status":"MISSING"})
         if all(k in bundle for k in ("valuation_event","valuation_market","scenarios","valuation_contracts")):
             if utc(bundle["valuation_market"]["decision_at"])!=utc(q["decision_at"]):
                 raise ValueError("valuation decision mismatch")
             result["valuation"]=invoke("valuation",bundle["valuation_event"],bundle["valuation_market"],
                                          bundle["scenarios"],bundle["valuation_contracts"])
         reasoner=result.get("catalyst_reasoning",{})
-        contract=result.get("contract_ev",{})
-        if reasoner.get("status")=="RAN_RESEARCH_ONLY" and contract.get("status")=="RAN_RESEARCH_ONLY":
+        contract_results=result.get("contract_ev_by_horizon",{})
+        ready_contracts={h:v for h,v in contract_results.items() if v.get("status")=="RAN_RESEARCH_ONLY"}
+        if reasoner.get("status")=="RAN_RESEARCH_ONLY" and ready_contracts:
             try:
                 from noesis_decision_packet import build,save_packet
                 packet_report=dict(reasoner["result"])
                 engines=dict(packet_report.get("engines",{}))
-                engines["empirical_contract"]={"60":{"result":contract["result"]}}
+                engines["empirical_contract"]={h:{"result":v["result"]} for h,v in ready_contracts.items()}
                 packet_report["engines"]=engines
                 packet=build(packet_report,bundle)
                 if root is not None:
