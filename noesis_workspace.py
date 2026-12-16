@@ -56,12 +56,22 @@ def local_market(root, at):
                 "rows":out,"source":"local scanner / Yahoo minute bars","quote_verified":False}
     except (OSError,csv.Error):
         return {"status":"MISSING","rows":[],"quote_verified":False}
-def local_contracts(root):
-    files=sorted(root.glob("noesis_contracts_*.csv"),key=lambda p:p.stat().st_mtime,reverse=True)
-    if not files:return {"status":"MISSING","rows":[]}
+def local_contracts(root,at=None):
+    at=at or datetime.now(timezone.utc)
     try:
+        files=sorted(root.glob("noesis_contracts_*.csv"),key=lambda p:p.stat().st_mtime,reverse=True)
+        if not files:return {"status":"MISSING","rows":[]}
+        selected=files[0]
+        before=selected.stat()
+        written=datetime.fromtimestamp(before.st_mtime,timezone.utc)
+        report_age=(at-written).total_seconds()
+        recent=0<=report_age<=MAX_AGE
+        records=csv_rows(selected)
+        after=selected.stat()
+        if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
+            return {"status":"REPORT_CHANGED_DURING_READ","rows":[]}
         out=[]
-        for r in csv_rows(files[0]):
+        for r in records:
             try:
                 bid,ask,k=map(finite,(r["bid"],r["ask"],r["strike"]))
                 side=r["side"]
@@ -71,7 +81,10 @@ def local_contracts(root):
                             "breakeven":k+ask if side=="C" else k-ask,
                             "status":"RESEARCH_ONLY_UNVERIFIED_QUOTE"})
             except (KeyError,ValueError,TypeError,OverflowError):continue
-        return {"status":"UNVERIFIED_QUOTES","file":files[0].name,"rows":out}
+        return {"status":"UNVERIFIED_QUOTES" if recent else "STALE_OR_FUTURE_REPORT",
+                "file":selected.name,"rows":out,"report_written_at":written.isoformat(),
+                "report_age_seconds":round(report_age),"report_recent":recent,
+                "quote_timestamp_verified":False,"execution_authorized":False}
     except (OSError,csv.Error):
         return {"status":"UNREADABLE","rows":[]}
 def invoke(name, *args, **kwargs):
@@ -97,8 +110,12 @@ def evidence(bundle,at):
         if "variance_panel" in bundle:
             result["volatility"]=invoke("volatility",bundle["variance_panel"],q["decision_at"],clock=clock)
         if rows is not None and "market" in bundle and "contracts" in bundle:
-            result["contract_ev"]=invoke("contract_ev",rows,q,bundle["market"],bundle["contracts"],60,
-                                           clock=clock,pricing="american",max_age=5,max_skew=3)
+            # Recheck decision freshness at display time, not just historical decision time.
+            if age(at,q["decision_at"])>5:
+                result["contract_ev"]={"status":"BLOCKED","reason":"decision older than 5 seconds at report time"}
+            else:
+                result["contract_ev"]=invoke("contract_ev",rows,q,bundle["market"],bundle["contracts"],60,
+                                               clock=clock,pricing="american",max_age=5,max_skew=3)
         if all(k in bundle for k in ("valuation_event","valuation_market","scenarios","valuation_contracts")):
             if utc(bundle["valuation_market"]["decision_at"])!=utc(q["decision_at"]):
                 raise ValueError("valuation decision mismatch")
@@ -143,7 +160,7 @@ def report(root, at=None):
         with (root/"noesis_evidence_bundle.json").open(encoding="utf-8-sig") as f:bundle=json.load(f)
     except (OSError,ValueError):bundle=None
     return json_safe({"asof":at.isoformat(),"brand":"NOESIS","modes":MODES,
-                      "market":local_market(root,at),"contracts":local_contracts(root),
+                      "market":local_market(root,at),"contracts":local_contracts(root,at),
                       "research":evidence(bundle,at),
                       "news":filing_context(root,at),
                       "historical_context":read_context(root,at),
