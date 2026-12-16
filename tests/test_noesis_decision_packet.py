@@ -5,8 +5,14 @@ from noesis_decision_packet import build,digest,save_packet
 class DecisionPacketTests(unittest.TestCase):
     def setUp(self):
         self.at="2026-12-16T16:00:00+00:00"
-        self.bundle={"query":{"issuer":"NVDA","decision_at":self.at},"contracts":[dict(id="example",side="P",strike=120,ask=3.6,bid=3.5,expires_at="2026-12-18T21:00:00+00:00",quote_at=self.at,iv=.7)]}
-        self.row=dict(id="example",side="P",strike=120,empirical_ev=30,empirical_return=30/363,
+        contract_id="NVDA261218P00120000"
+        self.bundle={"query":{"issuer":"NVDA","decision_at":self.at},"contracts":[dict(
+            id=contract_id,symbol="NVDA",side="P",strike=120,ask=3.6,bid=3.5,
+            expires_at="2026-12-18T21:00:00+00:00",quote_at=self.at,captured_at=self.at,
+            source_id="synthetic-test",fingerprint="quote-fingerprint",multiplier=100,
+            standard_deliverable=True,quote_verified=True,rights_cleared=True,
+            bid_size=10,ask_size=12,iv=.7)]}
+        self.row=dict(id=contract_id,side="P",strike=120,empirical_ev=30,empirical_return=30/363,
             full_premium_and_fees_at_risk=364,joint_stress_ev=10,joint_stress_return=.02,
             positive_weight=.6,p10_return=-.2,p50_return=.2,p90_return=.3,rejection_reasons=[],
             paths=[dict(weight=.6,pnl=100,stress_pnl=90,future_spot=115,future_iv=.7,event_id="a"),
@@ -32,6 +38,15 @@ class DecisionPacketTests(unittest.TestCase):
         h=build(self.report,self.bundle)["horizons"]["60"]
         self.assertEqual(h["contracts"],[])
         self.assertIn("reconciliation",h["rejected"][0]["reason"])
+    def test_missing_quote_provenance_blocks_provisional_candidate(self):
+        self.bundle["contracts"][0].pop("fingerprint")
+        self.report["input_sha256"]=digest(self.bundle)
+        p=build(self.report,self.bundle)
+        c=p["horizons"]["60"]["contracts"][0]
+        self.assertFalse(c["quote_metadata_valid"])
+        self.assertFalse(c["passes_provisional_model_filters"])
+        self.assertEqual(c["quote_integrity"]["status"],"MISSING_PROVENANCE")
+
     def test_model_rejection_retained(self):
         self.row["rejection_reasons"]=["premium_budget"]
         c=build(self.report,self.bundle)["horizons"]["60"]["contracts"][0]

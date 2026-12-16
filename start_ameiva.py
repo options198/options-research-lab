@@ -8,7 +8,7 @@ def ready(port):
     try:
         with build_opener(ProxyHandler({})).open(url(port)+"healthz",timeout=1) as response:
             data=json.load(response)
-            return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.4.0-founder-rc4" and data.get("python_backend")=="connected" and data.get("modules_ready") is True
+            return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.5.0-founder-rc1" and data.get("python_backend")=="connected" and data.get("modules_ready") is True
     except (OSError,ValueError,URLError):return False
 def available(port):
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:

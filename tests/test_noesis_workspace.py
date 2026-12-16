@@ -31,10 +31,15 @@ class WorkspaceTests(unittest.TestCase):
         self.write("noesis_contracts_a.csv",[dict(ticker="NVDA",side="P",expiry="2026-12-18",strike=120,bid=3.5,ask=3.6,quote_time=self.at.isoformat())])
         r=local_contracts(self.root)["rows"][0]
         self.assertEqual(r["premium"],360);self.assertAlmostEqual(r["breakeven"],116.4)
-        self.assertEqual(r["status"],"RESEARCH_ONLY_UNVERIFIED_QUOTE")
+        self.assertIn(r["status"],("MISSING_PROVENANCE","INVALID_QUOTE_METADATA"))
+        self.assertFalse(r["quote_integrity"]["independently_authenticated"])
+        self.assertFalse(r["quote_integrity"]["execution_authorized"])
     def test_crossed_quote_rejected(self):
         self.write("noesis_contracts_a.csv",[dict(ticker="NVDA",side="P",expiry="2026-12-18",strike=120,bid=4,ask=3)])
-        self.assertEqual(local_contracts(self.root)["rows"],[])
+        rows=local_contracts(self.root)["rows"]
+        self.assertEqual(len(rows),1)
+        self.assertIn("invalid_bid_ask",rows[0]["quote_integrity"]["invalid_fields"])
+        self.assertEqual(rows[0]["status"],"INVALID_QUOTE_METADATA")
     def test_stale_evidence_no_calls(self):
         with patch("noesis_workspace.invoke") as call:
             r=evidence({"query":{"decision_at":(self.at-timedelta(hours=1)).isoformat()}},self.at)
@@ -43,8 +48,42 @@ class WorkspaceTests(unittest.TestCase):
         b={"query":{"decision_at":self.at.isoformat()},"history":[],"variance_panel":[],"market":{},"contracts":[]}
         with patch("noesis_workspace.invoke",return_value={"status":"TEST"}) as call:
             r=evidence(b,self.at)
-            self.assertEqual([c.args[0] for c in call.call_args_list],["historical","volatility","contract_ev"])
+            self.assertEqual([c.args[0] for c in call.call_args_list],["historical","volatility","contract_ev","contract_ev","contract_ev"])
             self.assertEqual(call.call_args_list[-1].kwargs["max_age"],5)
+    def test_canonical_packet_uses_empirical_contract_result(self):
+        from noesis_decision_packet import digest
+        decision=self.at.isoformat()
+        bundle={"data_kind":"PROSPECTIVE_RESEARCH",
+                "query":{"issuer":"NVDA","id":"NVDA_EVENT_1","decision_at":decision},
+                "history":[],"variance_panel":[],"market":{},"contracts":[]}
+        reasoner={"input_sha256":digest(bundle),"symbol":"NVDA","event_id":"NVDA_EVENT_1",
+                  "decision_at":decision,"data_kind":"PROSPECTIVE_RESEARCH","questions":{},
+                  "evidence":{},"blockers":[],"engines":{"historical_forecast":{}}}
+        contract_result={"status":"RESEARCH_ONLY","ranked":[],"rejected":[],"target_at":decision}
+        packet={"decision":"PASS","live_authorized":False,"horizons":{"60":{"contracts":[]}}}
+        def fake_invoke(name,*args,**kwargs):
+            if name=="catalyst_reasoning":return {"status":"RAN_RESEARCH_ONLY","result":reasoner}
+            if name=="contract_ev":return {"status":"RAN_RESEARCH_ONLY","result":contract_result}
+            return {"status":"RAN_RESEARCH_ONLY","result":{}}
+        with patch("noesis_workspace.invoke",side_effect=fake_invoke),patch("noesis_decision_packet.build",return_value=packet) as build:
+            result=evidence(bundle,self.at,self.root)
+        self.assertEqual(result["decision_packet"]["status"],"RESEARCH_ONLY")
+        report_arg=build.call_args.args[0]
+        self.assertEqual(report_arg["engines"]["empirical_contract"]["60"]["result"],contract_result)
+        self.assertTrue(list((self.root/"noesis_decisions").glob("*.json")))
+
+    def test_cached_packet_remains_visible_but_is_marked_stale(self):
+        from noesis_decision_packet import save_packet
+        packet={"decision":"PASS","live_authorized":False,"symbol":"NVDA",
+                "data_kind":"PROSPECTIVE_RESEARCH","decision_at":(self.at-timedelta(seconds=30)).isoformat(),
+                "horizons":{"60":{"contracts":[]}}}
+        save_packet(self.root,packet)
+        r=report(self.root,self.at)
+        self.assertTrue(r["research"]["decision_packet"]["cached"])
+        self.assertEqual(r["dossier"]["source_inventory"]["canonical_model"]["status"],"CACHED_STALE_RESEARCH_PACKET")
+        self.assertTrue(any("cached or stale" in x for x in r["dossier"]["blockers"]))
+        self.assertEqual(r["decision"],"PASS")
+
     def test_stale_contract_report(self):
         import os
         self.write("noesis_contracts_a.csv",[dict(ticker="NVDA",side="P",expiry="2026-12-18",strike=120,bid=3.5,ask=3.6)])
