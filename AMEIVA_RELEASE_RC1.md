@@ -9,7 +9,7 @@ Brand: Ameiva Intelligence. Product: Ameiva Terminal. Planned domain: ameivainte
 - Research Journal: immutable canonical packet hashes, prospective forecast freezes, contract research cases and common-sample unconditional/price-only/catalyst benchmark scores. Outcome marks are hypothetical quote proxies, not fills.
 - Foresight: existing historical scenario and volatility research engines, subject to input gates.
 - Sentinel: explicit market-session, quote metadata, forecast watcher and execution blocks. All research verdicts PASS pending independent validation.
-- Launcher: health-probed startup, browser only after response, avoids occupied 8766 using 8767. No local process is killed except a child started by this launcher. Windows health check is pinned to release 0.5.0-founder-rc1.
+- Launcher: health-probed startup, reuses a healthy current Ameiva instance on any managed port, searches localhost ports 8766–8790 before failing, and never kills an unknown or pre-existing process. Windows health check is pinned to release 0.5.0-founder-rc1.
 
 ## Validation and release checklist
 1. Combined CI passes on exact head. Browser JS, Python regression suite and launcher health-identity tests; still perform a Windows 10/11 smoke test for scanner CSV schema, chart provider, log output, missing/stale data, and old-server port collision.
