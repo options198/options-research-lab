@@ -11,10 +11,10 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODES = ("Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
+MODES = ("Assistant", "Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
 BRAND = "Ameiva Intelligence"
 PRODUCT = "Ameiva Terminal"
-RELEASE = "0.1.0-founder-rc1"
+RELEASE = "0.2.0-founder-rc2"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
     "catalyst_reasoning": ("noesis_reasoning", "reason"),
@@ -217,6 +217,33 @@ def serve(root,port=8766,collect_context=False):
     root=Path(root)
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     class Handler(BaseHTTPRequestHandler):
+        def send_json(self,value,status=200):
+            content=json.dumps(json_safe(value),allow_nan=False,default=str).encode()
+            self.send_response(status)
+            self.send_header("Content-Type","application/json")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Content-Length",str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+        def do_POST(self):
+            host=self.headers.get("Host","")
+            if host not in ("127.0.0.1:"+str(port),"localhost:"+str(port)) or self.headers.get("Origin")!="http://"+host:
+                self.send_error(403);return
+            if self.path!="/api/ask":self.send_error(404);return
+            try:
+                if self.headers.get_content_type()!="application/json":raise ValueError("JSON required")
+                size=int(self.headers.get("Content-Length","0"))
+                if not 0<size<=8192:raise ValueError("invalid request size")
+                body=json.loads(self.rfile.read(size))
+                if not isinstance(body,dict):raise ValueError("invalid request")
+                from ameiva_assistant import research,narrate
+                q=body.get("question")
+                answer=research(q,report(root),body.get("last_symbol"))
+                if body.get("external_model") is True:answer=narrate(q,answer)
+                self.send_json(answer)
+            except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
+            except Exception:self.send_json({"error":"Research temporarily unavailable; no decision authorized."},503)
         def do_GET(self):
             if self.headers.get("Host","") not in ("127.0.0.1:"+str(port),"localhost:"+str(port)):
                 self.send_error(403);return
