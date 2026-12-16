@@ -21,7 +21,7 @@ class AmeivaHTTPTests(unittest.TestCase):
                         break
                     except (OSError,URLError):time.sleep(.1)
                 else:self.fail("workspace health timeout")
-                self.assertEqual(health["release"],"0.5.0-founder-rc1")
+                self.assertEqual(health["release"],"0.5.1-founder-rc1")
                 with opener.open(base+"/",timeout=2) as f:page=f.read().decode()
                 self.assertIn("Research",page)
                 self.assertIn("Markets",page)
