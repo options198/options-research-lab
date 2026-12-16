@@ -90,6 +90,8 @@ def build(state):
         blockers.append("No canonical model decision packet is available.")
     elif not canonical_fresh:
         blockers.append("The latest canonical packet is cached or stale; it is historical research context, not a current candidate.")
+    if canonical_available and not canonical_candidate_count:
+        blockers.append("A canonical packet exists, but no contract passed the provisional model and quote-integrity gates.")
     if not stream_available:
         blockers.append("No local streaming ledger observations are available.")
     if not validation_count:
@@ -176,6 +178,8 @@ def build(state):
         next_actions.append("Build a fresh PROSPECTIVE_RESEARCH evidence bundle from verified market, history, catalyst, volatility and option-chain inputs.")
     elif not canonical_fresh:
         next_actions.append("Refresh the point-in-time evidence bundle and regenerate the canonical packet before treating any candidate as current research.")
+    if canonical_available and not canonical_candidate_count:
+        next_actions.append("Inspect rejected contracts and missing quote provenance; do not weaken the quote-integrity or stress-EV gates.")
     if not stream_available:
         next_actions.append("If an existing entitled feed is already configured, start the read-only stream and inspect its continuity; do not purchase a new feed automatically.")
     if not validation_count:
@@ -206,7 +210,8 @@ def build(state):
         "flow": {"status": flow.get("status", "MISSING_FLOW"),
                  "rows": len(flow.get("rows", [])),
                  "institutional_identity_verified": False},
-        "canonical_model": {"status": ("AVAILABLE_RESEARCH_ONLY" if canonical_fresh else "CACHED_STALE_RESEARCH_PACKET") if canonical_available else "MISSING",
+        "canonical_model": {"status": ("NO_ELIGIBLE_CONTRACTS" if not canonical_candidate_count else ("AVAILABLE_RESEARCH_ONLY" if canonical_fresh else "CACHED_STALE_RESEARCH_PACKET")) if canonical_available else "MISSING",
+                            "candidate_count": canonical_candidate_count,
                             "age_seconds": packet_age,
                             "data_kind": packet.get("data_kind") if packet else None,
                             "decision": "PASS"},
