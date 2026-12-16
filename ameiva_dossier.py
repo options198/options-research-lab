@@ -50,6 +50,10 @@ def build(state):
     canonical_available = bool(packet and packet.get("horizons"))
     history_available = history.get("status") == "DESCRIPTIVE_UNVERIFIED" and bool(history.get("symbols"))
     catalyst_available = bool(headlines or news.get("records"))
+    catalyst_questions = forecast_result.get("questions", {})
+    catalyst_package_ready = all(catalyst_questions.get(k, {}).get("status") == "METADATA_ACCEPTED"
+                                 for k in ("event", "expectations", "outlook", "priced_in"))
+    analogs_ready = (catalyst_questions.get("analogs", {}).get("status") == "RESEARCH_ONLY")
     volatility_available = (volatility.get("status") == "RAN_RESEARCH_ONLY" and
                             (volatility.get("result") or {}).get("status") not in ("PASS", "MISSING"))
     stream_available = bool(stream.get("quotes") or stream.get("feeds"))
@@ -61,9 +65,13 @@ def build(state):
     if not signal_charts:
         blockers.append("No fresh, contiguous, signal-eligible regular-session five-minute chart is available.")
     if not catalyst_available:
-        blockers.append("No point-in-time catalyst record is available in the current local snapshot.")
+        blockers.append("No reported catalyst or filing metadata is available in the current local snapshot.")
+    if not catalyst_package_ready:
+        blockers.append("No complete point-in-time event, expectation, outlook and priced-in evidence package is available.")
     if not history_available:
         blockers.append("No descriptive historical context is available.")
+    if not analogs_ready:
+        blockers.append("No mature, embargoed historical analog distribution is available for the catalyst event.")
     if not volatility_available:
         blockers.append("No usable canonical volatility forecast is available.")
     if not metadata_valid_quotes:
@@ -82,6 +90,7 @@ def build(state):
     hypotheses = []
     symbols = sorted(set(
         [r.get("ticker") for r in rows if r.get("ticker")] +
+        [r.get("ticker") for r in contracts.get("rows", []) if r.get("ticker")] +
         list(theses.keys()) + list(chart_map.keys()) +
         list((history.get("symbols") or {}).keys())
     ))
@@ -165,11 +174,12 @@ def build(state):
         "charts": {"status": "DESCRIPTIVE_VENDOR_DATA" if chart_rows else "MISSING_OR_STALE",
                    "symbols": len(chart_rows), "signal_eligible": len(signal_charts),
                    "source": "Yahoo five-minute OHLCV; delivery unverified"},
-        "catalysts": {"status": "UNVERIFIED_METADATA" if catalyst_available else "MISSING",
+        "catalysts": {"status": "METADATA_ACCEPTED_NOT_AUTHENTICATED" if catalyst_package_ready else ("UNVERIFIED_METADATA" if catalyst_available else "MISSING"),
                       "headlines": len(headlines), "sec_records": len(news.get("records", [])),
+                      "required_point_in_time_package_ready": catalyst_package_ready,
                       "limitations": "Headline publication metadata and SEC acceptance do not independently establish market dissemination or consensus surprise."},
         "history": {"status": history.get("status", "MISSING"), "symbols": len(history.get("symbols", {})),
-                    "captured_at": history.get("captured_at")},
+                    "captured_at": history.get("captured_at"),"mature_analogs_available":analogs_ready},
         "volatility": {"status": volatility.get("status", "MISSING"),
                        "engine_status": (volatility.get("result") or {}).get("status")},
         "options": {"status": contracts.get("status", "MISSING"),
