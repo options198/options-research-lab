@@ -40,7 +40,7 @@ def research(question,state,last_symbol=None):
             if symbols:
                 for sym in symbols:
                     r=next((r for r in rows if r["ticker"]==sym),None)
-                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r["bar_at"]}; bar session {r.get("session_class","UNKNOWN")}; current session {r.get("current_session","UNKNOWN")}; freshness {r.get("freshness_status","UNASSESSED")}; '+("fresh regular-session vendor bar, not a verified quote" if r.get("fresh") else "not a live regular-session observation"))
+                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r["bar_at"]}; bar session {r.get("session_class","UNKNOWN")}; current session {r.get("current_session","UNKNOWN")}; freshness {r.get("freshness_status","FRESH" if r.get("fresh") else "STALE/UNASSESSED")}; '+("fresh regular-session vendor bar, not a verified quote" if r.get("fresh") else "not a live regular-session observation"))
                     else:lines.append(f"{sym}: no scanner observation.")
             else:lines.append(f"Scanner: {sum(bool(r.get('fresh')) for r in rows)} recent bars in {len(rows)} observations; {market.get('status')}.")
         elif route=="charts":
