@@ -5,21 +5,27 @@ IMPORTANT: This is a private GitHub repository. The launcher cannot download the
 1. Download the complete repository ZIP while signed in to GitHub.
 2. Open File Explorer and find the downloaded ZIP.
 3. Right-click the ZIP and choose "Extract All...".
-4. Finish extraction to a normal folder, for example C:\Ameiva.
+4. Finish extraction to a normal folder, for example C:\\Ameiva.
 5. Open the extracted folder. Do not open the ZIP preview.
 6. Confirm START_AMEIVA.bat, requirements.txt, and start_ameiva.py are together.
-7. Double-click START_AMEIVA.bat.
-8. On first run, the launcher may install Python dependencies. Keep the window open.
-9. Ameiva should open in your browser at a local 127.0.0.1 address.
+7. Install 64-bit Python 3.13.x from https://www.python.org/downloads/windows/ if it is not already installed. Keep the Windows Python Launcher (py) enabled. Python 3.12 and 3.11 are also supported by this pinned release.
+8. Double-click START_AMEIVA.bat.
+9. On first run, the launcher may install Python dependencies. Keep the window open.
+10. Ameiva should open in your browser at a local 127.0.0.1 address.
 
 REQUIREMENTS
 - Windows 10 or 11
-- Python 3.11 or newer, with the Python Launcher (py) enabled
+- 64-bit CPython 3.13 (preferred), 3.12, or 3.11
+- Windows Python Launcher (py)
 - Internet access for initial Python dependency installation
+
+WHY PYTHON 3.15 IS NOT SELECTED
+This release pins NumPy 2.3.5, pandas 2.2.3, and SciPy 1.17.0. The pinned set has compatible Windows wheels for CPython 3.11-3.13, not Python 3.15. The launcher explicitly chooses 3.13, then 3.12, then 3.11, so it will not accidentally use a newer unsupported interpreter. Python 3.15 can remain installed.
 
 TROUBLESHOOTING
 - If the launcher says requirements.txt is missing, it is being run from the ZIP preview or an incomplete folder. Return to the ZIP, choose "Extract All...", and run the launcher from the extracted folder.
-- If dependency installation fails, copy the complete error from the command window.
-- Logs are written to %USERPROFILE%\ameiva_terminal.log.
+- If no compatible Python is found, install 64-bit Python 3.13.x and keep the Python Launcher enabled, then run the launcher again.
+- If dependency installation fails under a supported Python version, copy the complete error from the command window.
+- Logs are written to %USERPROFILE%\\ameiva_terminal.log.
 
 The launcher starts the local research service only. The market scanner and contract supervisor remain separate processes. Ameiva is research-only and does not place trades.
