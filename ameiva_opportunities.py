@@ -28,6 +28,9 @@ def build(market,tape,contracts,research,asof=None):
             quote_gate=option_quote_integrity(q,asof_value) if q and asof_value else {
                 "status":"MISSING_QUOTE_CONTEXT","metadata_valid":False,"independently_authenticated":False,
                 "execution_authorized":False,"quote_age_seconds":None,"spread_pct":None}
+            if packet_fresh and not quote_gate.get("metadata_valid"):
+                rejected+=1
+                continue
             candidates.append({
                 "symbol":packet.get("symbol"),"contract_id":c.get("contract_id"),
                 "horizon":str(horizon),"target_at":view.get("target_at"),
