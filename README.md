@@ -1,7 +1,7 @@
 # Ameiva Intelligence | Founder Terminal
 **Working brand:** Ameiva Intelligence · **Product:** Ameiva Terminal · **Planned domain:** ameivaintelligence.com
 
-Release candidate 0.5.0-founder-rc1. Existing research module names, data paths and experiment IDs are intentionally retained for reproducibility. This does not assert domain registration or trademark clearance.
+Release candidate 0.5.1-founder-rc1. Existing research module names, data paths and experiment IDs are intentionally retained for reproducibility. This does not assert domain registration or trademark clearance.
 
 ## Founder quick start (Windows)
 1. Download the complete repository ZIP while signed in to GitHub (this repository is private).
