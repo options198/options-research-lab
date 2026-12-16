@@ -6,6 +6,8 @@ from ameiva_validation import report as validation_report
 from ameiva_stream_status import read as read_stream
 from ameiva_flow import read as read_flow
 from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
+from ameiva_integrity import market_bar_integrity, current_session, option_quote_integrity
+from ameiva_dossier import build as build_dossier
 from noesis_market_context import read_context, worker
 import importlib
 import importlib.util
@@ -19,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MODES = ("Opportunity Desk", "Assistant", "Pulse", "Flow", "Options", "Deep Research", "Foresight", "Research Journal", "Sentinel")
 BRAND = "Ameiva Intelligence"
 PRODUCT = "Ameiva Terminal"
-RELEASE = "0.4.0-founder-rc4"
+RELEASE = "0.5.0-founder-rc1"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
     "catalyst_reasoning": ("noesis_reasoning", "reason"),
@@ -55,28 +57,50 @@ def optional_number(value):
 def local_market(root, at):
     path = root/"ameiva_latest_scan.csv"
     if not path.is_file():path = root/"noesis_latest_scan.csv"
+    session = current_session(at)
     try:
         rows = csv_rows(path)
         out=[]
         for r in rows:
             try:
-                sec=age(at,r["Bar_Time_CT"])-60
-                fresh=0<=sec<=MAX_AGE and r.get("Status")=="RECENT_BAR"
-                out.append({"ticker":r["Ticker"],"sector":r["Sector"],"price":finite(r["Price"]),
-                            "change":finite(r["Change_%"]),"bar_at":r["Bar_Time_CT"],
-                            "age_seconds":round(sec),"fresh":fresh,"vwap_est":optional_number(r.get("VWAP_Est")),
-                            "signal":r.get("Signal") if fresh else "PASS_STALE"})
+                integrity = market_bar_integrity(r["Bar_Time_CT"], at, interval_seconds=60, max_age_seconds=MAX_AGE)
+                fresh = integrity["fresh"]
+                status = integrity["status"]
+                out.append({
+                    "ticker":r["Ticker"],"sector":r["Sector"],"price":finite(r["Price"]),
+                    "change":finite(r["Change_%"]),"bar_at":r["Bar_Time_CT"],
+                    "bar_end_at":integrity["bar_end_at"],"age_seconds":round(integrity["age_seconds"]),
+                    "fresh":fresh,"session_class":integrity["bar_session"],
+                    "current_session":integrity["current_session"],"freshness_status":status,
+                    "session_open_at":integrity["session_open_at"],"session_close_at":integrity["session_close_at"],
+                    "vwap_est":optional_number(r.get("VWAP_Est")),
+                    "signal":r.get("Signal") if fresh else "PASS_"+status,
+                })
             except (KeyError,ValueError,TypeError,OverflowError):
                 continue
-        return {"status":"RECENT_BARS_UNVERIFIED_FEED" if any(x["fresh"] for x in out) else "STALE_OR_MISSING",
-                "rows":out,"source":"local scanner / Yahoo minute bars","quote_verified":False}
+        if any(x["fresh"] for x in out):
+            status = "REGULAR_SESSION_RECENT_BARS_UNVERIFIED"
+        elif any(x["session_class"] == "AFTER_HOURS" for x in out):
+            status = "AFTER_HOURS_OBSERVATIONS_ONLY"
+        elif session["state"] != "REGULAR":
+            status = "SESSION_CLOSED_OR_NOT_OPEN"
+        else:
+            status = "STALE_OR_MISSING"
+        return {"status":status,"rows":out,"source":"local scanner / Yahoo minute bars",
+                "quote_verified":False,"current_session":session,
+                "fresh_regular_count":sum(bool(x["fresh"]) for x in out)}
     except (OSError,csv.Error):
-        return {"status":"MISSING","rows":[],"quote_verified":False}
+        return {"status":"MISSING","rows":[],"quote_verified":False,"current_session":session,
+                "fresh_regular_count":0}
+
+
 def local_contracts(root,at=None):
     at=at or datetime.now(timezone.utc)
     try:
-        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),key=lambda p:p.stat().st_mtime,reverse=True)
-        if not files:return {"status":"MISSING","rows":[]}
+        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),
+                     key=lambda p:p.stat().st_mtime,reverse=True)
+        if not files:
+            return {"status":"MISSING","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
         selected=files[0]
         before=selected.stat()
         written=datetime.fromtimestamp(before.st_mtime,timezone.utc)
@@ -85,24 +109,50 @@ def local_contracts(root,at=None):
         records=csv_rows(selected)
         after=selected.stat()
         if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
-            return {"status":"REPORT_CHANGED_DURING_READ","rows":[]}
+            return {"status":"REPORT_CHANGED_DURING_READ","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
         out=[]
+        counts={}
         for r in records:
-            try:
-                bid,ask,k=map(finite,(r["bid"],r["ask"],r["strike"]))
-                side=r["side"]
-                if not 0<=bid<=ask or ask<=0 or k<=0 or side not in ("C","P"):continue
-                out.append({"ticker":r["ticker"],"side":side,"expiry":r["expiry"],"strike":k,
-                            "bid":bid,"ask":ask,"premium":100*ask,"spread_pct":100*(ask-bid)/((ask+bid)/2),
-                            "breakeven":k+ask if side=="C" else k-ask,
-                            "status":"RESEARCH_ONLY_UNVERIFIED_QUOTE"})
-            except (KeyError,ValueError,TypeError,OverflowError):continue
-        return {"status":"UNVERIFIED_QUOTES" if recent else "STALE_OR_FUTURE_REPORT",
-                "file":selected.name,"rows":out,"report_written_at":written.isoformat(),
-                "report_age_seconds":round(report_age),"report_recent":recent,
-                "quote_timestamp_verified":False,"execution_authorized":False}
+            integrity=option_quote_integrity(r,at)
+            status=integrity["status"]
+            counts[status]=counts.get(status,0)+1
+            bid=optional_number(r.get("bid"))
+            ask=optional_number(r.get("ask"))
+            strike=optional_number(r.get("strike"))
+            side=r.get("side",r.get("right"))
+            expiry=r.get("expiry",r.get("expiration",r.get("expires_at")))
+            premium=100*ask if ask is not None and ask>0 else None
+            breakeven=(strike+ask if side=="C" else strike-ask if side=="P" else None) if strike is not None and ask is not None else None
+            out.append({
+                "ticker":r.get("ticker",r.get("underlying")),
+                "contract_id":r.get("contract_id",r.get("occ_symbol",r.get("option_symbol",r.get("id",r.get("contract"))))),
+                "side":side,"expiry":expiry,"strike":strike,
+                "bid":bid,"ask":ask,"premium":premium,"breakeven":breakeven,
+                "spread_pct":integrity.get("spread_pct"),
+                "bid_size":optional_number(r.get("bid_size",r.get("bs"))),
+                "ask_size":optional_number(r.get("ask_size",r.get("as"))),
+                "quote_at":r.get("quote_at",r.get("quote_time",r.get("exchange_at"))),
+                "captured_at":r.get("captured_at",r.get("received_at")),
+                "quote_source":integrity.get("source_id"),
+                "quote_age_seconds":integrity.get("quote_age_seconds"),
+                "quote_integrity":integrity,"status":status,
+            })
+        valid=sum(1 for x in out if x["quote_integrity"]["metadata_valid"])
+        return {
+            "status":"UNVERIFIED_QUOTES" if recent else "STALE_OR_FUTURE_REPORT",
+            "file":selected.name,"rows":out,"report_written_at":written.isoformat(),
+            "report_age_seconds":round(report_age),"report_recent":recent,
+            "quote_status_counts":counts,"quote_metadata_valid_count":valid,
+            "quote_timestamp_verified":False,"independent_quote_authentication":False,
+            "execution_authorized":False,
+            "limitations":[
+                "Report file age is not quote age; each row is assessed independently.",
+                "Metadata consistency does not independently authenticate the data vendor.",
+                "Only standard OCC identities, explicit source/provenance, quote timestamps, sizes and regular-session quotes can pass metadata checks.",
+            ],
+        }
     except (OSError,csv.Error):
-        return {"status":"UNREADABLE","rows":[]}
+        return {"status":"UNREADABLE","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
 def invoke(name, *args, **kwargs):
     module,fn=ENGINE_CALLS[name]
     try:
@@ -221,15 +271,27 @@ def report(root, at=None):
     tape=summarize(market,context,contracts,at)
     research_state=evidence(bundle,at)
     opportunities=build_opportunities(market,tape,contracts,research_state)
+    news=filing_context(root,at)
+    stream=read_stream(root,at)
+    flow=read_flow(root,at)
+    validation=validation_report(root,at)
+    dossier_state={"asof":at.isoformat(),"market":market,"tape":tape,"contracts":contracts,
+                   "research":research_state,"news":news,"historical_context":context,
+                   "stream":stream,"flow":flow,"validation":validation}
+    dossier=build_dossier(dossier_state)
     return json_safe({"tape":tape,"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
                       "python_backend":{"connected":True,"service":"ameiva-python-research","version":RELEASE},
-                      "market":market,"contracts":contracts,"opportunities":opportunities,
-                      "research":research_state,
-                      "news":filing_context(root,at),
-                      "historical_context":context,"journal":journal_summary(root),"flow":read_flow(root,at),"stream":read_stream(root,at),"validation":validation_report(root,at),
-                      "readiness":{"verified_live_quotes":False,"independent_profitability":False,"client_access":False,"paid_billing":False},
+                      "market":market,"market_session":market.get("current_session"),
+                      "contracts":contracts,"opportunities":opportunities,"dossier":dossier,
+                      "research":research_state,"news":news,"historical_context":context,
+                      "journal":journal_summary(root),"flow":flow,"stream":stream,"validation":validation,
+                      "readiness":{"verified_live_quotes":False,"contract_quote_metadata_valid":contracts.get("quote_metadata_valid_count",0)>0,
+                                   "regular_session_market_bars":market.get("fresh_regular_count",0)>0,
+                                   "canonical_dossier":bool((research_state.get("decision_packet") or {}).get("result")),
+                                   "deterministic_adversarial_review":True,"independent_profitability":False,
+                                   "client_access":False,"paid_billing":False},
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
-                      "scope":"Private research. No independent data authentication or calibrated edge."})
+                      "scope":"Private research. Session-aware observations and quote metadata checks are not independent feed authentication or calibrated edge."})
 def serve(root,port=8766,collect_context=False):
     root=Path(root)
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
@@ -271,7 +333,7 @@ def serve(root,port=8766,collect_context=False):
                 content,kind=page,"text/html; charset=utf-8"
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","noesis_reasoning","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -279,7 +341,7 @@ def serve(root,port=8766,collect_context=False):
                 inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":(root/"ameiva_evidence_bundle.json").is_file() or (root/"noesis_evidence_bundle.json").is_file() or bool(os.environ.get("AMEIVA_EVIDENCE_BUNDLE"))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"]}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 content=json.dumps(report(root),allow_nan=False,default=str).encode()
