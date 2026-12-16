@@ -6,6 +6,7 @@ from urllib.request import Request,urlopen
 from ameiva_assistant import research
 from ameiva_dossier import build as build_dossier
 from ameiva_adversarial import review as adversarial_review
+from ameiva_integrity import option_quote_integrity
 
 MAX_ROUNDS=4
 MAX_TOOLS=12
@@ -41,11 +42,18 @@ def shortlist(state,symbols):
     p=state.get("research",{}).get("decision_packet",{}).get("result") or {}
     if not p or (symbols and p.get("symbol") not in symbols):
         return {"status":"NO_MATCHING_DOSSIER","decision":"PASS","candidates":[]}
+    from datetime import datetime,timezone
+    asof=state.get("asof") or p.get("decision_at")
+    try:packet_age=(datetime.fromisoformat(str(asof).replace("Z","+00:00"))-datetime.fromisoformat(str(p["decision_at"]).replace("Z","+00:00"))).total_seconds()
+    except (ValueError,TypeError):packet_age=None
+    packet_fresh=packet_age is not None and 0<=packet_age<=5
     cards=[]
     for h,v in p.get("horizons",{}).items():
         for c in v.get("contracts",[]):
             if c.get("passes_provisional_model_filters") is True and c.get("decision")=="PASS":
-                cards.append({"symbol":p["symbol"],"horizon":h,"contract_id":c["contract_id"],"quote":c["quote"],"premium_dollars":c["premium_dollars"],"modeled_net_ev":c["modeled_net_ev"],"joint_stress_ev":c["joint_stress_ev"],"risk_dollars":c["full_premium_and_fees_at_risk"],"positive_scenario_weight":c["positive_scenario_weight"],"probability_calibrated":False,"data_kind":p["data_kind"],"decision_at":p["decision_at"],"status":"HYPOTHETICAL_RESEARCH_CANDIDATE_NOT_BUY"})
+                quote=c.get("quote") or {}
+                quote_gate=option_quote_integrity(quote,asof) if quote and asof else {"status":"MISSING_QUOTE_CONTEXT","metadata_valid":False,"independently_authenticated":False}
+                cards.append({"symbol":p["symbol"],"horizon":h,"contract_id":c["contract_id"],"quote":quote,"quote_metadata_status":quote_gate.get("status"),"quote_metadata_valid":quote_gate.get("metadata_valid",False),"quote_authenticated":False,"packet_age_seconds":packet_age,"candidate_type":("PROSPECTIVE_RESEARCH" if packet_fresh else "CACHED_STALE_RESEARCH") if p["data_kind"]=="PROSPECTIVE_RESEARCH" else "HISTORICAL_OR_SYNTHETIC_RESEARCH","premium_dollars":c["premium_dollars"],"modeled_net_ev":c["modeled_net_ev"],"joint_stress_ev":c["joint_stress_ev"],"risk_dollars":c["full_premium_and_fees_at_risk"],"positive_scenario_weight":c["positive_scenario_weight"],"probability_calibrated":False,"data_kind":p["data_kind"],"decision_at":p["decision_at"],"status":"HYPOTHETICAL_RESEARCH_CANDIDATE_NOT_BUY"})
     return {"status":"RESEARCH_ONLY","decision":"PASS","candidates":cards[:30],"blockers":p.get("blockers",[]),"live_authorized":False,"client_recommendation_authorized":False}
 def tool_schema():
     symbol_args={"type":"object","properties":{"symbols":{"type":"array","items":{"type":"string"}}},"required":["symbols"],"additionalProperties":False}
