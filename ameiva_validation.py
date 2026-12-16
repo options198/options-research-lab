@@ -66,8 +66,8 @@ def evaluate(root,observations,asof=None):
                         qt=stamp(q["quote_at"]);received=stamp(q["captured_at"])
                         offset=(qt-target).total_seconds()
                         if abs(offset)>5 or session_class(qt,0)!="REGULAR" or not qt<=received<=at or (received-qt).total_seconds()>5:continue
-                        bid,ask,size=map(number,(q["bid"],q["ask"],q["bid_size"]))
-                        if not 0<=bid<=ask or size<1 or not q.get("source_id"):continue
+                        bid,ask,bid_size,ask_size=map(number,(q["bid"],q["ask"],q["bid_size"],q["ask_size"]))
+                        if not 0<=bid<=ask or min(bid_size,ask_size)<1 or not q.get("source_id"):continue
                         eligible.append((abs(offset),qt.isoformat(),bid,ask,q["source_id"],offset))
                     except (KeyError,TypeError,ValueError):continue
                 if eligible:
