@@ -3,6 +3,8 @@ import json,sys,subprocess,time,webbrowser,os,socket
 from pathlib import Path
 from urllib.request import build_opener,ProxyHandler
 from urllib.error import URLError
+
+WORKSPACE_PORTS = tuple(range(8766, 8791))
 def url(port):return "http://127.0.0.1:"+str(port)+"/"
 def ready(port):
     try:
@@ -15,16 +17,24 @@ def available(port):
         try:sock.bind(("127.0.0.1",port));return True
         except OSError:return False
 
+def select_port():
+    """Choose the first free localhost port without disturbing existing processes."""
+    return next((port for port in WORKSPACE_PORTS if available(port)),None)
+
 def main():
     root=Path(__file__).resolve().parent
-    for port in (8766,8767):
-        if ready(port):
+    for port in WORKSPACE_PORTS:
+        if not available(port) and ready(port):
+            print("An existing Ameiva Terminal is already running on port "+str(port)+".",flush=True)
             webbrowser.open(url(port))
             return 0
-    port=next((p for p in (8766,8767) if available(p)),None)
+    port=select_port()
     if port is None:
-        print("Both workspace ports are occupied; existing applications were not stopped.",flush=True)
+        print("No free Ameiva workspace port is available in range "+str(WORKSPACE_PORTS[0])+"-"+str(WORKSPACE_PORTS[-1])+".",flush=True)
+        print("Existing applications were left untouched. Close an older Ameiva instance or free a local port, then retry.",flush=True)
         return 1
+    if port!=WORKSPACE_PORTS[0]:
+        print("Default workspace ports are occupied; using available port "+str(port)+".",flush=True)
     data_root=Path(os.environ.get("USERPROFILE",str(Path.home())))
     log=data_root/"ameiva_terminal.log"
     with log.open("a",encoding="utf-8") as output:
