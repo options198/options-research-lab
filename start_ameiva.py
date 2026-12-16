@@ -24,7 +24,7 @@ def select_port():
 def main():
     root=Path(__file__).resolve().parent
     for port in WORKSPACE_PORTS:
-        if ready(port):
+        if not available(port) and ready(port):
             print("An existing Ameiva Terminal is already running on port "+str(port)+".",flush=True)
             webbrowser.open(url(port))
             return 0
