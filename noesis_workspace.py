@@ -10,7 +10,10 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODES = ("Pulse", "Deep Research", "Foresight", "Sentinel")
+MODES = ("Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
+BRAND = "Ameiva Intelligence"
+PRODUCT = "Ameiva Terminal"
+RELEASE = "0.1.0-founder-rc1"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
     "catalyst_reasoning": ("noesis_reasoning", "reason"),
@@ -169,6 +172,27 @@ def capture_sec_once(root,cik):
     path=root/("noesis_sec_"+str(cik).zfill(10)+"_"+stamp+".json")
     save_capture(path,data)
     return path
+def journal_summary(root):
+    """Read content-addressed dossiers; never modify the legacy experiment ledger."""
+    import hashlib
+    folder=Path(root)/"noesis_decisions"
+    count=0; invalid=0; records=[]
+    try:
+        files=sorted(folder.glob("*.json"), key=lambda p:p.stat().st_mtime, reverse=True)
+        for p in files[:100]:
+            try:
+                if p.stat().st_size>20_000_000:raise ValueError("packet too large")
+                raw=p.read_bytes()
+                if hashlib.sha256(raw).hexdigest()!=p.stem:raise ValueError("digest mismatch")
+                packet=json.loads(raw)
+                if packet.get("decision")!="PASS" or packet.get("live_authorized") is not False:raise ValueError("unsupported packet")
+                records.append({k:packet.get(k) for k in ("symbol","event_id","decision_at","data_kind","decision","version")})
+                count+=1
+            except (OSError,ValueError,TypeError):invalid+=1
+        return {"status":"RESEARCH_RECORDS_ONLY","records":records,"checked":count+invalid,"valid":count,"invalid":invalid,
+                "total_files":len(files),"outcomes_verified":False}
+    except OSError:return {"status":"UNAVAILABLE","records":[],"outcomes_verified":False}
+
 def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
@@ -178,11 +202,12 @@ def report(root, at=None):
     market=local_market(root,at)
     contracts=local_contracts(root,at)
     context=read_context(root,at)
-    return json_safe({"tape":summarize(market,context,contracts,at),"asof":at.isoformat(),"brand":"NOESIS","modes":MODES,
+    return json_safe({"tape":summarize(market,context,contracts,at),"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
                       "market":market,"contracts":contracts,
                       "research":evidence(bundle,at),
                       "news":filing_context(root,at),
-                      "historical_context":context,
+                      "historical_context":context,"journal":journal_summary(root),
+                      "readiness":{"verified_live_quotes":False,"independent_profitability":False,"client_access":False,"paid_billing":False},
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. No independent data authentication or calibrated edge."})
 def serve(root,port=8766,collect_context=False):
@@ -194,6 +219,9 @@ def serve(root,port=8766,collect_context=False):
                 self.send_error(403);return
             if self.path=="/":
                 content,kind=page,"text/html; charset=utf-8"
+            elif self.path=="/healthz":
+                content=json.dumps({"service":"ameiva-terminal","release":RELEASE,"status":"ok","research_only":True}).encode()
+                kind="application/json"
             elif self.path=="/api/state":
                 content=json.dumps(report(root),allow_nan=False,default=str).encode()
                 kind="application/json"
@@ -201,8 +229,11 @@ def serve(root,port=8766,collect_context=False):
                 self.send_error(404);return
             self.send_response(200);self.send_header("Content-Type",kind)
             self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Referrer-Policy","no-referrer")
             self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
-    print("NOESIS private workspace: http://127.0.0.1:"+str(port),flush=True)
+    print("Ameiva Terminal private workspace: http://127.0.0.1:"+str(port),flush=True)
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     from threading import Event, Thread
     stop=Event()
