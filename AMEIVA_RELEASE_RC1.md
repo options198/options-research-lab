@@ -2,15 +2,13 @@
 Brand: Ameiva Intelligence. Product: Ameiva Terminal. Planned domain: ameivaintelligence.com. Domain ownership and trademark clearance are not established. Keep all legacy NOESIS filenames and frozen model IDs as compatibility identifiers. No repository rename, migration, or deletion.
 
 ## Release scope
-- Pulse: local scanner, sector breadth, independently scheduled vendor OHLCV capture and chart analysis.
-- Options: symbol-filterable local chain report and canonical decision dossiers, with per-contract OCC identity, quote/capture timestamp, provenance, bid/ask, size, spread and standard-deliverable metadata gates. Metadata validity is not independent authentication.
-- Session integrity: XNYS calendar classification for regular, premarket, after-hours, closed and early-close sessions; only fresh regular-session bars can feed live screens.
-- Deep Research: daily historical metrics, reported headlines, SEC captures, catalyst reasoning, auditable source inventory, point-in-time catalyst/expectation gates, mature analog availability, explicit blockers and deterministic opposing-thesis review.
-- Research Journal: immutable canonical packet hashes, prospective forecast freezes, contract research cases and common-sample unconditional/price-only/catalyst benchmark scores. Outcome marks are hypothetical quote proxies, not fills.
-- Foresight: existing historical scenario and volatility research engines, subject to input gates.
-- Sentinel: explicit market-session, quote metadata, forecast watcher and execution blocks. All research verdicts PASS pending independent validation.
+- Overview: one deterministic local research pass runs after the first state snapshot loads; it summarizes actual source coverage, market context, bull/bear evidence, and the blockers behind the current PASS.
+- Research: focused local tool routing and opposing-thesis review through the read-only `/api/ask` endpoint. Hosted model narration is off unless explicitly enabled and selected.
+- Markets: XNYS session-aware scanner observations, Yahoo five-minute OHLCV chart context, sector breadth, historical returns, relative strength and reported headlines. Yahoo delivery is unverified and descriptive only.
+- Options: symbol-filterable local chain report and canonical decision dossiers, with per-contract OCC identity, quote/capture timestamp, provenance, bid/ask, size, spread and standard-deliverable metadata gates. Metadata validity is not independent authentication. The launcher does not start the separate scanner or options-chain supervisor; it reads their local CSV outputs when present.
+- Validation: immutable canonical packet hashes, prospective forecast freezes, contract research cases and common-sample unconditional/price-only/catalyst benchmark scores. Outcome marks are hypothetical quote proxies, not fills.
+- System: XNYS calendar classification for regular, premarket, after-hours, closed and early-close sessions; explicit market-session, quote metadata, forecast watcher, source inventory and execution blocks. All research verdicts PASS pending independent validation.
 - Launcher: health-probed startup, reuses a healthy current Ameiva instance on any managed port, searches localhost ports 8766–8790 before failing, and never kills an unknown or pre-existing process. Windows health check is pinned to release 0.5.0-founder-rc1.
-
 ## Validation and release checklist
 1. Combined CI passes on exact head. Browser JS, Python regression suite and launcher health-identity tests; still perform a Windows 10/11 smoke test for scanner CSV schema, chart provider, log output, missing/stale data, and old-server port collision.
 2. Verify read-only market data credentials and entitlement, exchange timestamps, historical chain completeness, calendar/early-close handling, corporate actions, and actual quote delivery. No paid purchase without explicit authorization.
