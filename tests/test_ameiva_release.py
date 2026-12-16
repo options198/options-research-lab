@@ -13,6 +13,20 @@ class AmeivaReleaseTests(unittest.TestCase):
             self.assertIn("Research Journal",r["modes"])
             self.assertFalse(r["readiness"]["client_access"])
             self.assertFalse(r["live_authorized"])
+    def test_after_hours_scanner_bar_is_not_fresh(self):
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/"ameiva_latest_scan.csv"
+            path.write_text("Ticker,Sector,Price,Change_%,Bar_Time_CT,Status,Signal,VWAP_Est\\n"
+                            "NVDA,SEMIS,123.45,3.6,2026-12-16T15:54:00-06:00,RECENT_BAR,BULLISH_WATCH,122.0\\n",
+                            encoding="utf-8")
+            at=datetime(2026,12,16,21,56,tzinfo=timezone.utc)
+            r=report(root,at)
+            self.assertEqual(r["market"]["status"],"AFTER_HOURS_OBSERVATIONS_ONLY")
+            self.assertFalse(r["market"]["rows"][0]["fresh"])
+            self.assertEqual(r["market"]["rows"][0]["session_class"],"AFTER_HOURS")
+            self.assertEqual(r["market_session"]["state"],"AFTER_HOURS")
+            self.assertEqual(r["decision"],"PASS")
+
     def test_journal_checks_hash(self):
         with tempfile.TemporaryDirectory() as root:
             folder=Path(root)/"noesis_decisions";folder.mkdir()
