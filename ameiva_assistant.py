@@ -99,7 +99,7 @@ def research(question,state,last_symbol=None):
                          "quote_status_counts":contracts.get("quote_status_counts",{}),"decision":"PASS"}
             lines.append("Verdict: PASS. No independently authenticated execution quotes or independently validated profitability; no trades or personalized recommendations authorized.")
     local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
-                  "answer":"\\n\\n".join(lines),"evidence":data,"decision":"PASS"}
+                  "answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
     dossier=state.get("dossier") or build_dossier(state)
     review=adversarial_review(question,local_result,dossier)
     for h in review.get("hypotheses",[]):
@@ -110,7 +110,7 @@ def research(question,state,last_symbol=None):
         lines.append("Uncertainties: "+"; ".join(h.get("uncertainties",[])))
     lines.append("Reasoning mode: deterministic local tool selection and opposing-thesis audit; no hosted model used.")
     lines.append("Decision remains PASS. No probabilities, trades or execution authorization are created.")
-    local_result["answer"]="\\n\\n".join(lines)
+    local_result["answer"]="\n\n".join(lines)
     local_result["reasoning_review"]=review
     local_result["reasoning_trace"]=review.get("trace",[])
     local_result["dossier_status"]=dossier.get("status")
