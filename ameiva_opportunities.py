@@ -1,5 +1,8 @@
 """Ameiva opportunity desk: separate canonical research candidates from watchlists and raw quotes."""
-def build(market,tape,contracts,research):
+from ameiva_integrity import option_quote_integrity
+
+
+def build(market,tape,contracts,research,asof=None):
     packet=research.get("decision_packet",{}).get("result") or {}
     data_kind=packet.get("data_kind","")
     candidates=[]
@@ -11,6 +14,9 @@ def build(market,tape,contracts,research):
                 rejected+=1
                 continue
             q=c.get("quote") or {}
+            quote_gate=option_quote_integrity(q,asof or packet.get("decision_at")) if q and (asof or packet.get("decision_at")) else {
+                "status":"MISSING_QUOTE_CONTEXT","metadata_valid":False,"independently_authenticated":False,
+                "execution_authorized":False,"quote_age_seconds":None,"spread_pct":None}
             candidates.append({
                 "symbol":packet.get("symbol"),"contract_id":c.get("contract_id"),
                 "horizon":str(horizon),"target_at":view.get("target_at"),
@@ -19,7 +25,11 @@ def build(market,tape,contracts,research):
                 "rank":c.get("comparison_rank_within_horizon"),
                 "side":c.get("side"),"strike":c.get("strike"),"expires_at":c.get("expires_at"),
                 "bid":q.get("bid"),"ask":q.get("ask"),"quote_at":q.get("quote_at"),
-                "quote_source":q.get("source_id"),"quote_authenticated":q.get("independently_authenticated",False),
+                "bid_size":q.get("bid_size"),"ask_size":q.get("ask_size"),
+                "spread_pct":quote_gate.get("spread_pct"),"quote_age_seconds":quote_gate.get("quote_age_seconds"),
+                "quote_source":q.get("source_id"),"quote_metadata_status":quote_gate.get("status"),
+                "quote_metadata_valid":quote_gate.get("metadata_valid",False),
+                "quote_authenticated":False,"quote_integrity":quote_gate,
                 "premium_dollars":c.get("premium_dollars"),"modeled_net_ev":c.get("modeled_net_ev"),
                 "joint_stress_ev":c.get("joint_stress_ev"),"execution_stress_ev":c.get("execution_stress_ev"),
                 "full_risk_dollars":c.get("full_premium_and_fees_at_risk"),
