@@ -45,6 +45,23 @@ class WorkspaceTests(unittest.TestCase):
             r=evidence(b,self.at)
             self.assertEqual([c.args[0] for c in call.call_args_list],["historical","volatility","contract_ev"])
             self.assertEqual(call.call_args_list[-1].kwargs["max_age"],5)
+    def test_stale_contract_report(self):
+        import os
+        self.write("noesis_contracts_a.csv",[dict(ticker="NVDA",side="P",expiry="2026-12-18",strike=120,bid=3.5,ask=3.6)])
+        p=self.root/"noesis_contracts_a.csv"
+        t=(self.at-timedelta(minutes=10)).timestamp()
+        os.utime(p,(t,t))
+        result=local_contracts(self.root,self.at)
+        self.assertEqual(result["status"],"STALE_OR_FUTURE_REPORT")
+        self.assertEqual(result["report_age_seconds"],600)
+        self.assertFalse(result["quote_timestamp_verified"])
+        self.assertFalse(result["execution_authorized"])
+    def test_old_decision_blocks_ev(self):
+        b={"query":{"decision_at":(self.at-timedelta(seconds=10)).isoformat()},"history":[],"market":{},"contracts":[]}
+        with patch("noesis_workspace.invoke",return_value={"status":"TEST"}) as call:
+            result=evidence(b,self.at)
+            self.assertEqual(result["contract_ev"]["status"],"BLOCKED")
+            self.assertNotIn("contract_ev",[c.args[0] for c in call.call_args_list])
     def test_invalid_bundle(self):
         (self.root/"noesis_evidence_bundle.json").write_text("{")
         self.assertFalse(report(self.root,self.at)["live_authorized"])
