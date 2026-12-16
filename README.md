@@ -7,7 +7,8 @@ Release candidate 0.4.0-founder-rc4. Existing research module names, data paths 
 1. Download the complete repository ZIP while signed in to GitHub (this repository is private).
 2. In File Explorer, right-click the downloaded ZIP and choose **Extract All...**. Do not run the launcher from inside the compressed-folder preview.
 3. Open the extracted folder and confirm `START_AMEIVA.bat`, `requirements.txt`, and `start_ameiva.py` are together.
-4. Double-click `START_AMEIVA.bat`. Python 3.11+ is recommended; the launcher checks required packages and installs missing requirements before starting.
+4. Install **64-bit CPython 3.13** if it is not already installed. Keep the Windows Python Launcher (`py`) enabled. Python 3.12 and 3.11 are also supported by this pinned release.
+5. Double-click `START_AMEIVA.bat`. The launcher explicitly selects the newest supported interpreter (3.13, then 3.12, then 3.11), checks required packages, and installs missing requirements before starting. It will not use Python 3.14 or 3.15 for this release's pinned package set.
 
 The launcher does not attempt an anonymous GitHub download because the repository is private. It checks service health before opening the browser, uses port 8766 or 8767 if the former is occupied, and leaves the older terminal and scanner untouched. Logs: `%USERPROFILE%\\ameiva_terminal.log`. The market scanner and contract supervisor still run separately and must write their local files; the Ameiva launcher starts the Python research service plus its own context and chart workers. The web app listens only on loopback. The context collector and independent five-minute chart worker are private vendor-data research, not verified feeds. No simulated replacement data.
 

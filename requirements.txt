@@ -1,3 +1,5 @@
+# Windows launcher supports 64-bit CPython 3.11, 3.12, and 3.13 (3.13 preferred).
+# This pinned dependency set is not intended for Python 3.14 or 3.15.
 numpy==2.3.5
 pandas==2.2.3
 exchange-calendars==4.13.1
