@@ -38,6 +38,14 @@ class DecisionPacketTests(unittest.TestCase):
         h=build(self.report,self.bundle)["horizons"]["60"]
         self.assertEqual(h["contracts"],[])
         self.assertIn("reconciliation",h["rejected"][0]["reason"])
+    def test_missing_quote_provenance_blocks_provisional_candidate(self):
+        self.bundle["contracts"][0].pop("fingerprint")
+        p=build(self.report(),self.bundle)
+        c=p["horizons"]["60"]["contracts"][0]
+        self.assertFalse(c["quote_metadata_valid"])
+        self.assertFalse(c["passes_provisional_model_filters"])
+        self.assertEqual(c["quote_integrity"]["status"],"MISSING_PROVENANCE")
+
     def test_model_rejection_retained(self):
         self.row["rejection_reasons"]=["premium_budget"]
         c=build(self.report,self.bundle)["horizons"]["60"]["contracts"][0]
