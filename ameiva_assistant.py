@@ -76,12 +76,21 @@ def research(question,state,last_symbol=None):
                 integrity=r.get("quote_integrity",{})
                 lines.append(f"{r['ticker']} {r['expiry']} {r['strike']}{r['side']}: reported bid/ask {fmt(r['bid'])}/{fmt(r['ask'])}; premium {fmt(r['premium'])}; expiry breakeven {fmt(r['breakeven'])}; quote gate {integrity.get('status',r.get('status','UNASSESSED'))}; age {fmt(integrity.get('quote_age_seconds'))} seconds; spread {fmt(integrity.get('spread_pct'))}%.")
         elif route=="dossiers":
-            p=research.get("decision_packet",{}).get("result",{})
+            packet_wrapper=research.get("decision_packet",{})
+            p=packet_wrapper.get("result") or {}
             if not p or (symbols and p.get("symbol") not in symbols):lines.append("Contract EV: no matching canonical dossier. Cannot establish a profitable contract.");data[route]={"status":"MISSING_MATCHING_DOSSIER"};continue
+            try:
+                from datetime import datetime
+                packet_age=(datetime.fromisoformat(str(state.get("asof")).replace("Z","+00:00"))-datetime.fromisoformat(str(p.get("decision_at")).replace("Z","+00:00"))).total_seconds()
+            except (ValueError,TypeError):
+                packet_age=None
+            packet_current=not packet_wrapper.get("cached") and packet_age is not None and 0<=packet_age<=5
+            packet_label="CURRENT PROSPECTIVE RESEARCH" if packet_current else "CACHED / STALE RESEARCH — NOT CURRENT"
             ds={h:{"target_at":v.get("target_at"),"contracts":[{a:b for a,b in c.items() if a not in ("adverse_observed_analog","favorable_observed_analog")} for c in v.get("contracts",[])[:10]]} for h,v in p.get("horizons",{}).items()}
-            data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"horizons":ds,"blockers":p.get("blockers")}
+            data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"packet_age_seconds":packet_age,"status":packet_label,"horizons":ds,"blockers":p.get("blockers")}
+            lines.append("Contract packet status: "+packet_label+".")
             for h,v in ds.items():
-                for c in v["contracts"][:3]:lines.append(f"{p['symbol']} {h} trading-minute research: {c['contract_id']}; modeled net EV {fmt(c['modeled_net_ev'])}, stressed EV {fmt(c['joint_stress_ev'])}, full risk {fmt(c['full_premium_and_fees_at_risk'])}; weights uncalibrated.")
+                for c in v["contracts"][:3]:lines.append(f"{p['symbol']} {h} trading-minute research: {c['contract_id']}; modeled net EV {fmt(c['modeled_net_ev'])}, stressed EV {fmt(c['joint_stress_ev'])}, full risk {fmt(c['full_premium_and_fees_at_risk'])}; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; weights uncalibrated.")
         elif route=="forecasts":
             p=research.get("decision_packet",{}).get("result",{})
             if not p or (symbols and p.get("symbol") not in symbols):data[route]={"status":"MISSING_MATCHING_FORECAST"};lines.append("No matching canonical forecast; no price target or probability inferred.")
