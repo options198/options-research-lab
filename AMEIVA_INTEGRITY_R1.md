@@ -32,7 +32,7 @@ Each raw option row is assessed independently of its CSV file modification time.
 
 A row that passes is labeled `REPORTED_METADATA_VALID_UNVERIFIED`. This means its supplied metadata is internally consistent. It does **not** mean the exchange, vendor, or timestamp has been independently authenticated. The gate never authorizes execution.
 
-The canonical decision packet now preserves the contract identity and provenance fields needed for the prospective registration gate. Raw CSV rows that lack these fields remain visible as unverified observations; they are not promoted into canonical candidates.
+The canonical decision packet now preserves the contract identity and provenance fields needed for the prospective registration gate. Empirical contract research is assembled at 60, 390 and 780 regular trading-minute horizons when each horizon passes its own model and quote gates. Raw CSV rows that lack these fields remain visible as unverified observations; they are not promoted into canonical candidates.
 
 ## 3. Auditable research dossier
 
