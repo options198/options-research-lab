@@ -175,6 +175,13 @@ def evidence(bundle,at,root=None):
         if bundle.get("data_kind"):
             if decision_age<=5:
                 result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
+                reasoning=(result.get("catalyst_reasoning") or {}).get("result")
+                if root is not None and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning:
+                    try:
+                        case_id=freeze_forecasts(root,reasoning,bundle,datetime.now(timezone.utc))
+                        result["forecast_freeze"]={"status":"FROZEN","case_id":case_id}
+                    except (ValueError,KeyError,TypeError,OverflowError) as exc:
+                        result["forecast_freeze"]={"status":"BLOCKED","reason":str(exc)[:180]}
             else:
                 result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
         rows=bundle.get("history")
@@ -313,9 +320,9 @@ def report(root, at=None):
         cached_packet=load_latest_decision_packet(root)
         if cached_packet:
             research_state["decision_packet"]={"status":"CACHED_RESEARCH_ONLY","result":cached_packet,"cached":True}
-    forecast_freeze=None
+    forecast_freeze=research_state.get("forecast_freeze")
     reasoning_result=(research_state.get("catalyst_reasoning") or {}).get("result")
-    if bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
+    if not forecast_freeze and bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
         try:
             forecast_freeze={"status":"FROZEN","case_id":freeze_forecasts(root,reasoning_result,bundle,datetime.now(timezone.utc))}
         except (ValueError,KeyError,TypeError,OverflowError) as exc:
@@ -380,12 +387,13 @@ def forecast_freeze_worker(root,stop,interval=1.0):
                         seen[str(path)]=signature
                         continue
                     result=evidence(bundle,observed_at,root)
-                    reasoning=(result.get("catalyst_reasoning") or {}).get("result")
-                    if reasoning:
-                        case_id=freeze_forecasts(root,reasoning,bundle,datetime.now(timezone.utc))
-                        FORECAST_FREEZE_STATUS["last_case_id"]=case_id
+                    freeze=result.get("forecast_freeze") or {}
+                    if freeze.get("status")=="FROZEN":
+                        FORECAST_FREEZE_STATUS["last_case_id"]=freeze.get("case_id")
                         FORECAST_FREEZE_STATUS["last_bundle"]=path.name
                         FORECAST_FREEZE_STATUS["last_error"]=None
+                    elif freeze.get("status")=="BLOCKED":
+                        FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
                     seen[str(path)]=signature
                 except FileNotFoundError:
                     continue
