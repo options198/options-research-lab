@@ -73,6 +73,8 @@ class ForecastValidationTests(unittest.TestCase):
             self.assertEqual(row["status"], "RESOLVED_HYPOTHETICAL_QUOTE_PROXY")
             self.assertIn("unconditional", row["scores"])
             self.assertIn("catalyst", row["vs_unconditional"])
+            self.assertEqual(result["common_sample_count"],1)
+            self.assertEqual(result["paired_comparisons_vs_unconditional"]["catalyst"]["n_common"],1)
             self.assertFalse(result["independent_profitability_verified"])
             self.assertFalse(result["actual_fills"])
 
