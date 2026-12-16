@@ -21,9 +21,13 @@ class AmeivaHTTPTests(unittest.TestCase):
                         break
                     except (OSError,URLError):time.sleep(.1)
                 else:self.fail("workspace health timeout")
-                self.assertEqual(health["release"],"0.3.0-founder-rc3")
+                self.assertEqual(health["release"],"0.4.0-founder-rc4")
                 with opener.open(base+"/",timeout=2) as f:page=f.read().decode()
                 self.assertIn("Ask Ameiva",page)
+                self.assertIn("Opportunity Desk",page)
+                self.assertIn("PYTHON ENGINE",page)
+                self.assertEqual(health["python_backend"],"connected")
+                self.assertTrue(health["modules_ready"])
                 self.assertIn("/api/ask",page)
                 payload=json.dumps({"question":"Analyze NVDA chart","external_model":False}).encode()
                 def post(origin):
