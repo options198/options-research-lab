@@ -1,6 +1,7 @@
 """NOESIS private research gateway. Localhost only; no trades or broker access."""
 import csv
 from noesis_tape_context import summarize
+from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
 from noesis_market_context import read_context, worker
 import importlib
 import json
@@ -202,6 +203,8 @@ def report(root, at=None):
     market=local_market(root,at)
     contracts=local_contracts(root,at)
     context=read_context(root,at)
+    latest_charts=read_chart_feed(root,at)
+    if latest_charts is not None:context=dict(context,charts=latest_charts)
     return json_safe({"tape":summarize(market,context,contracts,at),"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
                       "market":market,"contracts":contracts,
                       "research":evidence(bundle,at),
@@ -239,6 +242,7 @@ def serve(root,port=8766,collect_context=False):
     stop=Event()
     if collect_context:
         Thread(target=worker,args=(root,stop),daemon=True,name="context").start()
+        Thread(target=chart_worker,args=(root,stop),daemon=True,name="charts").start()
     try:server.serve_forever()
     finally:stop.set();server.server_close()
 if __name__=="__main__":
