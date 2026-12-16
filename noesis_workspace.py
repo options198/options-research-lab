@@ -1,5 +1,6 @@
 """NOESIS private research gateway. Localhost only; no trades or broker access."""
 import csv
+from noesis_tape_context import summarize
 from noesis_market_context import read_context, worker
 import importlib
 import json
@@ -37,6 +38,10 @@ def age(at, stamp):
 def csv_rows(path):
     with path.open(encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
+def optional_number(value):
+    try:return finite(value)
+    except (TypeError,ValueError,OverflowError):return None
+
 def local_market(root, at):
     path = root/"noesis_latest_scan.csv"
     try:
@@ -48,7 +53,7 @@ def local_market(root, at):
                 fresh=0<=sec<=MAX_AGE and r.get("Status")=="RECENT_BAR"
                 out.append({"ticker":r["Ticker"],"sector":r["Sector"],"price":finite(r["Price"]),
                             "change":finite(r["Change_%"]),"bar_at":r["Bar_Time_CT"],
-                            "age_seconds":round(sec),"fresh":fresh,
+                            "age_seconds":round(sec),"fresh":fresh,"vwap_est":optional_number(r.get("VWAP_Est")),
                             "signal":r.get("Signal") if fresh else "PASS_STALE"})
             except (KeyError,ValueError,TypeError,OverflowError):
                 continue
@@ -159,11 +164,14 @@ def report(root, at=None):
     try:
         with (root/"noesis_evidence_bundle.json").open(encoding="utf-8-sig") as f:bundle=json.load(f)
     except (OSError,ValueError):bundle=None
-    return json_safe({"asof":at.isoformat(),"brand":"NOESIS","modes":MODES,
-                      "market":local_market(root,at),"contracts":local_contracts(root,at),
+    market=local_market(root,at)
+    contracts=local_contracts(root,at)
+    context=read_context(root,at)
+    return json_safe({"tape":summarize(market,context,contracts,at),"asof":at.isoformat(),"brand":"NOESIS","modes":MODES,
+                      "market":market,"contracts":contracts,
                       "research":evidence(bundle,at),
                       "news":filing_context(root,at),
-                      "historical_context":read_context(root,at),
+                      "historical_context":context,
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. No independent data authentication or calibrated edge."})
 def serve(root,port=8766,collect_context=False):
