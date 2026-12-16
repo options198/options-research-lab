@@ -4,7 +4,12 @@
 Release candidate 0.4.0-founder-rc4. Existing research module names, data paths and experiment IDs are intentionally retained for reproducibility. This does not assert domain registration or trademark clearance.
 
 ## Founder quick start (Windows)
-Download/extract the reviewed release branch. Double-click `START_AMEIVA.bat`; it checks service health before opening the browser, uses port 8766 or 8767 if the former is occupied, and leaves the older terminal and scanner untouched. Python 3.11+ is recommended. The launcher checks required packages and installs missing requirements before starting. Logs: `%USERPROFILE%\\ameiva_terminal.log`. The market scanner and contract supervisor still run separately and must write their local files; the Ameiva launcher starts the Python research service plus its own context and chart workers. The web app listens only on loopback. The context collector and independent five-minute chart worker are private vendor-data research, not verified feeds. No simulated replacement data.
+1. Download the complete repository ZIP while signed in to GitHub (this repository is private).
+2. In File Explorer, right-click the downloaded ZIP and choose **Extract All...**. Do not run the launcher from inside the compressed-folder preview.
+3. Open the extracted folder and confirm `START_AMEIVA.bat`, `requirements.txt`, and `start_ameiva.py` are together.
+4. Double-click `START_AMEIVA.bat`. Python 3.11+ is recommended; the launcher checks required packages and installs missing requirements before starting.
+
+The launcher does not attempt an anonymous GitHub download because the repository is private. It checks service health before opening the browser, uses port 8766 or 8767 if the former is occupied, and leaves the older terminal and scanner untouched. Logs: `%USERPROFILE%\\ameiva_terminal.log`. The market scanner and contract supervisor still run separately and must write their local files; the Ameiva launcher starts the Python research service plus its own context and chart workers. The web app listens only on loopback. The context collector and independent five-minute chart worker are private vendor-data research, not verified feeds. No simulated replacement data.
 
 ## Release scope
 Opportunity Desk (default landing view), Assistant, Pulse, Flow, Options, Deep Research, Foresight, Research Journal, Sentinel. The dashboard separates canonical research candidates, underlying watchlist setups, and raw unverified option observations. The header checks the Python backend and required research modules. See AMEIVA_RELEASE_RC1.md for exact readiness gates. The old research README continues below.
