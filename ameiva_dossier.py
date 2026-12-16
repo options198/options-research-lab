@@ -32,7 +32,17 @@ def build(state):
     theses = {x.get("ticker"): x for x in tape.get("theses", []) if x.get("ticker")}
     chart_map = tape.get("charts", {})
     quote_counts = _quote_counts(contracts)
-    packet = (research.get("decision_packet") or {}).get("result")
+    packet_wrapper = research.get("decision_packet") or {}
+    packet = packet_wrapper.get("result")
+    packet_age = None
+    if packet and packet.get("decision_at"):
+        try:
+            from datetime import datetime, timezone
+            packet_age = (datetime.fromisoformat(str(at).replace("Z","+00:00")) -
+                          datetime.fromisoformat(str(packet["decision_at"]).replace("Z","+00:00"))).total_seconds()
+        except (ValueError,TypeError):
+            packet_age = None
+    canonical_fresh = bool(packet and not packet_wrapper.get("cached") and packet_age is not None and 0 <= packet_age <= 5)
     forecast_engine = research.get("catalyst_reasoning") or {}
     forecast_result = forecast_engine.get("result") or {}
     volatility = research.get("volatility") or {}
@@ -78,6 +88,8 @@ def build(state):
         blockers.append("No option row passed quote metadata checks; missing provenance is not treated as a valid quote.")
     if not canonical_available:
         blockers.append("No canonical model decision packet is available.")
+    elif not canonical_fresh:
+        blockers.append("The latest canonical packet is cached or stale; it is historical research context, not a current candidate.")
     if not stream_available:
         blockers.append("No local streaming ledger observations are available.")
     if not validation_count:
@@ -162,6 +174,8 @@ def build(state):
         next_actions.append("Supply per-contract OCC identity, exchange quote time, capture time, bid/ask sizes, source ID, fingerprint, multiplier and deliverable attestations.")
     if not canonical_available:
         next_actions.append("Build a fresh PROSPECTIVE_RESEARCH evidence bundle from verified market, history, catalyst, volatility and option-chain inputs.")
+    elif not canonical_fresh:
+        next_actions.append("Refresh the point-in-time evidence bundle and regenerate the canonical packet before treating any candidate as current research.")
     if not stream_available:
         next_actions.append("If an existing entitled feed is already configured, start the read-only stream and inspect its continuity; do not purchase a new feed automatically.")
     if not validation_count:
@@ -192,7 +206,8 @@ def build(state):
         "flow": {"status": flow.get("status", "MISSING_FLOW"),
                  "rows": len(flow.get("rows", [])),
                  "institutional_identity_verified": False},
-        "canonical_model": {"status": "AVAILABLE_RESEARCH_ONLY" if canonical_available else "MISSING",
+        "canonical_model": {"status": ("AVAILABLE_RESEARCH_ONLY" if canonical_fresh else "CACHED_STALE_RESEARCH_PACKET") if canonical_available else "MISSING",
+                            "age_seconds": packet_age,
                             "data_kind": packet.get("data_kind") if packet else None,
                             "decision": "PASS"},
         "prospective_validation": {"contract_status": validation.get("status", "MISSING"),
