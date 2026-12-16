@@ -137,13 +137,13 @@ def _number(value, name):
 
 
 def _occ_identity(contract_id):
-    match = re.fullmatch(r"\s*([A-Z0-9.]{1,6})\s*(\d{6})([CP])(\d{8})\s*", str(contract_id).upper())
+    match = re.fullmatch(r"\s*([A-Z0-9. ]{1,6})\s*(\d{6})([CP])(\d{8})\s*", str(contract_id).upper())
     if not match:
         return None
     root, ymd, side, strike = match.groups()
     year = 2000 + int(ymd[:2])
     expiry = date(year, int(ymd[2:4]), int(ymd[4:6]))
-    return {"underlying": re.sub(r"[\\s.]", "", root.upper()), "expiry": expiry, "side": side, "strike": int(strike) / 1000.0}
+    return {"underlying": re.sub(r"[\s.]", "", root.upper()), "expiry": expiry, "side": side, "strike": int(strike) / 1000.0}
 
 
 def option_quote_integrity(row, asof, *, max_age_seconds=MAX_QUOTE_AGE_SECONDS,
@@ -259,7 +259,7 @@ def option_quote_integrity(row, asof, *, max_age_seconds=MAX_QUOTE_AGE_SECONDS,
         if occ is None:
             invalid.append("contract_id_not_standard_OCC")
         else:
-            if underlying not in (None, "") and occ["underlying"] != re.sub(r"[\\s.]", "", str(underlying).upper()):
+            if underlying not in (None, "") and occ["underlying"] != re.sub(r"[\s.]", "", str(underlying).upper()):
                 invalid.append("underlying_contract_id_mismatch")
             if expiry is not None and occ["expiry"] != expiry:
                 invalid.append("expiry_contract_id_mismatch")
