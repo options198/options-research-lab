@@ -76,7 +76,7 @@ When a fresh `PROSPECTIVE_RESEARCH` evidence bundle produces a forecast distribu
 
 The validation report compares the three models on the same resolved outcome sample using median absolute error, quantile pinball loss, direction accuracy, central-80% coverage, up/down Brier score and empirical CRPS.
 
-If a local IEX/SIP stream is already configured, Ameiva can use a timestamped underlying bid/ask midpoint within five seconds after the target as a **hypothetical quote proxy**. Missing or ambiguous outcomes remain unresolved. This is not a fill, does not establish independent source authentication, and cannot prove profitability. Small samples remain descriptive.
+If a local IEX/SIP stream is already configured, Ameiva can use a timestamped underlying bid/ask midpoint within five seconds before or after the target as a **hypothetical quote proxy**, selecting the nearest regular-session quote and retaining ambiguous/missing outcomes as unresolved. Missing or ambiguous outcomes remain unresolved. This is not a fill, does not establish independent source authentication, and cannot prove profitability. Small samples remain descriptive.
 
 Contract research registration now requires the full per-contract quote metadata gate before a prospective contract case can be frozen.
 
