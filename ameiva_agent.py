@@ -109,11 +109,11 @@ def ask(question,state,root,session=None,last_symbol=None,external=False,remembe
     if not last_symbol and history and len(history[-1]["symbols"])==1:last_symbol=history[-1]["symbols"][0]
     local=research(question,state,last_symbol)
     local["candidate_dossiers"]=shortlist(state,local["symbols"])
-    if re.search(r"\\b(flow|institutional|dealer|positioning|aggressor)\\b",question,re.I):
+    if re.search(r"\b(flow|institutional|dealer|positioning|aggressor)\b",question,re.I):
         flow=dispatch("research_python",{"topic":"flow","symbols":local["symbols"]},state)
         local["evidence"]["flow"]=flow
         local["tools"].append("flow")
-        local["answer"]+="\\n\\nFlow evidence: "+flow["status"]+". Observed transaction pressure is not confirmed institutional activity."
+        local["answer"]+="\n\nFlow evidence: "+flow["status"]+". Observed transaction pressure is not confirmed institutional activity."
     local["evidence"]["stream"]=dispatch("research_python",{"topic":"stream","symbols":local["symbols"]},state)
     local["answer"]+="\n\nStream: "+local["evidence"]["stream"]["status"]+". No independent quote authentication."
     result=model_agent(question,state,local,history) if external else local
