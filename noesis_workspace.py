@@ -1,5 +1,6 @@
 """NOESIS private research gateway. Localhost only; no trades or broker access."""
 import csv
+from noesis_market_context import read_context, worker
 import importlib
 import json
 import math
@@ -145,9 +146,10 @@ def report(root, at=None):
                       "market":local_market(root,at),"contracts":local_contracts(root),
                       "research":evidence(bundle,at),
                       "news":filing_context(root,at),
+                      "historical_context":read_context(root,at),
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. No independent data authentication or calibrated edge."})
-def serve(root,port=8766):
+def serve(root,port=8766,collect_context=False):
     root=Path(root)
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     class Handler(BaseHTTPRequestHandler):
@@ -165,15 +167,22 @@ def serve(root,port=8766):
             self.send_header("Cache-Control","no-store")
             self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
     print("NOESIS private workspace: http://127.0.0.1:"+str(port),flush=True)
-    ThreadingHTTPServer(("127.0.0.1",port),Handler).serve_forever()
+    server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    from threading import Event, Thread
+    stop=Event()
+    if collect_context:
+        Thread(target=worker,args=(root,stop),daemon=True,name="context").start()
+    try:server.serve_forever()
+    finally:stop.set();server.server_close()
 if __name__=="__main__":
     import argparse
     p=argparse.ArgumentParser()
     p.add_argument("--root",default=os.environ.get("USERPROFILE",str(Path.home())))
     p.add_argument("--port",type=int,default=8766)
     p.add_argument("--report",action="store_true")
+    p.add_argument("--collect-context",action="store_true",help="Opt-in Yahoo private context collector")
     p.add_argument("--capture-sec",metavar="CIK",help="One official SEC capture; requires SEC_USER_AGENT")
     a=p.parse_args()
     if a.capture_sec:print(capture_sec_once(a.root,a.capture_sec))
     elif a.report:print(json.dumps(report(a.root),indent=2,allow_nan=False,default=str))
-    else:serve(a.root,a.port)
+    else:serve(a.root,a.port,a.collect_context)
