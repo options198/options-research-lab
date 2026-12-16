@@ -202,6 +202,8 @@ def build(state):
                                    "forecast_registered": forecast_validation.get("registered", 0),
                                    "forecast_resolved": forecast_validation.get("resolved", 0),
                                    "forecast_models": forecast_validation.get("models", {}),
+                                   "forecast_common_sample_count": forecast_validation.get("common_sample_count", 0),
+                                   "paired_comparisons_vs_unconditional": forecast_validation.get("paired_comparisons_vs_unconditional", {}),
                                    "actual_fills": False},
     }
     audit_input = {
