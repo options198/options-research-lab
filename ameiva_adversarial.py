@@ -5,9 +5,24 @@ This is a bounded Python evidence workflow, not an LLM or a claim of human-like 
 def review(question, local_result, dossier):
     symbols = list(local_result.get("symbols", []))
     selected = list(local_result.get("tools", []))
-    hypotheses = [h for h in dossier.get("hypothesis_review", []) if not symbols or h.get("symbol") in symbols]
-    if not hypotheses and not symbols:
-        hypotheses = list(dossier.get("hypothesis_review", []))[:8]
+    available = dossier.get("hypothesis_review", [])
+    hypotheses = [h for h in available if not symbols or h.get("symbol") in symbols]
+    if symbols:
+        present = {h.get("symbol") for h in hypotheses}
+        for symbol in symbols:
+            if symbol not in present:
+                hypotheses.append({
+                    "symbol": symbol,
+                    "observed_screen": None,
+                    "bull_case_evidence": ["No current regular-session bullish evidence passed the local gates."],
+                    "bear_case_evidence": ["No current regular-session bearish evidence passed the local gates."],
+                    "contradictions": [],
+                    "uncertainties": ["No symbol-specific market, chart, catalyst or historical evidence was available in the local dossier."],
+                    "probabilities": None,
+                    "decision": "PASS",
+                })
+    elif not hypotheses:
+        hypotheses = list(available)[:8]
     trace = [
         {"step": "PLAN", "method": "DETERMINISTIC_TOOL_SELECTION",
          "selected_tools": selected, "symbols": symbols},
