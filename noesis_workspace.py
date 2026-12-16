@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MODES = ("Pulse", "Deep Research", "Foresight", "Sentinel")
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
+    "catalyst_reasoning": ("noesis_reasoning", "reason"),
     "volatility": ("volatility_intelligence", "forecast_variance"),
     "contract_ev": ("empirical_contract", "research_rank"),
     "valuation": ("catalyst_integration", "research_run"),
@@ -109,6 +110,10 @@ def evidence(bundle,at):
             raise ValueError("research decision stale or future")
         from session_clock import EquitySessionClock
         clock=EquitySessionClock()
+        if bundle.get("data_kind") and age(at,q["decision_at"])<=5:
+            result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
+        elif bundle.get("data_kind"):
+            result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
         rows=bundle.get("history")
         if rows is not None:
             result["historical"]=invoke("historical",rows,q,clock=clock)
