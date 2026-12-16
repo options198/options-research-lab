@@ -30,6 +30,7 @@ ENGINE_CALLS = {
     "valuation": ("catalyst_integration", "research_run"),
 }
 MAX_AGE = 120
+FORECAST_FREEZE_STATUS = {"active":False,"last_bundle":None,"last_case_id":None,"last_error":None}
 def utc(s):
     t = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
     if t.utcoffset() is None:
