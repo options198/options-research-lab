@@ -58,6 +58,11 @@ def build(state):
     signal_charts = {s: c for s, c in chart_rows.items() if c.get("signal_eligible") is True}
     metadata_valid_quotes = quote_counts.get("REPORTED_METADATA_VALID_UNVERIFIED", 0)
     canonical_available = bool(packet and packet.get("horizons"))
+    canonical_candidate_count = sum(
+        1 for horizon in (packet.get("horizons", {}) or {}).values()
+        for candidate in horizon.get("contracts", [])
+        if candidate.get("passes_provisional_model_filters") is True
+    ) if packet else 0
     history_available = history.get("status") == "DESCRIPTIVE_UNVERIFIED" and bool(history.get("symbols"))
     catalyst_available = bool(headlines or news.get("records"))
     catalyst_questions = forecast_result.get("questions") or (packet or {}).get("questions", {})
