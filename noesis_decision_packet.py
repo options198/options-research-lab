@@ -4,6 +4,7 @@ import json
 import math
 from datetime import datetime,timezone
 from pathlib import Path
+from ameiva_integrity import option_quote_integrity
 
 VERSION="NOESIS_DECISION_R1"
 def digest(value):
@@ -16,7 +17,7 @@ def timestamp(x):
     t=datetime.fromisoformat(str(x).replace("Z","+00:00"))
     if t.utcoffset() is None:raise ValueError("aware timestamp required")
     return t.astimezone(timezone.utc)
-def contract_card(row,q,forecast):
+def contract_card(row,q,forecast,asof):
     """Use canonical metrics, not a heuristic confidence score or invented price target."""
     paths=row["paths"]
     if not paths:raise ValueError("missing joint scenarios")
@@ -35,16 +36,18 @@ def contract_card(row,q,forecast):
     if not math.isclose(pop,finite(row["positive_weight"]),abs_tol=1e-8):raise ValueError("positive weight reconciliation failed")
     adverse=min(paths,key=lambda p:p["pnl"])
     favorable=max(paths,key=lambda p:p["pnl"])
+    quote={"contract_id":q["id"],"underlying":q["symbol"],"expiry":q["expires_at"],
+           "side":q["side"],"strike":k,"multiplier":q.get("multiplier"),
+           "standard_deliverable":q.get("standard_deliverable"),
+           "quote_verified":q.get("quote_verified"),"rights_cleared":q.get("rights_cleared"),
+           "bid":bid,"ask":ask,"quote_at":q["quote_at"],"captured_at":q.get("captured_at"),
+           "source_id":q.get("source_id"),"fingerprint":q.get("fingerprint"),
+           "bid_size":q.get("bid_size"),"ask_size":q.get("ask_size"),
+           "iv":q.get("iv"),"spread_cost_dollars":100*(ask-bid),
+           "independently_authenticated":False}
+    quote_gate=option_quote_integrity(quote,asof)
     return {"contract_id":row["id"],"side":row["side"],"strike":k,"expires_at":q["expires_at"],
-            "quote":{"contract_id":q["id"],"underlying":q["symbol"],"expiry":q["expires_at"],
-                     "side":q["side"],"strike":k,"multiplier":q.get("multiplier"),
-                     "standard_deliverable":q.get("standard_deliverable"),
-                     "quote_verified":q.get("quote_verified"),"rights_cleared":q.get("rights_cleared"),
-                     "bid":bid,"ask":ask,"quote_at":q["quote_at"],"captured_at":q.get("captured_at"),
-                     "source_id":q.get("source_id"),"fingerprint":q.get("fingerprint"),
-                     "bid_size":q.get("bid_size"),"ask_size":q.get("ask_size"),
-                     "iv":q.get("iv"),"spread_cost_dollars":100*(ask-bid),
-                     "independently_authenticated":False},
+            "quote":quote,"quote_integrity":quote_gate,"quote_metadata_valid":quote_gate["metadata_valid"],
             "premium_dollars":100*ask,"full_premium_and_fees_at_risk":risk,
             "expiry_breakeven":k+ask if row["side"]=="C" else k-ask,
             "modeled_net_ev":ev,"modeled_return_on_entry":finite(row["empirical_return"]),
@@ -77,13 +80,13 @@ def build(report,bundle):
         forecast=forecasts.get(h,{}).get("catalyst",{}).get("result",{})
         cards=[];rejected=list(result.get("rejected",[]))
         for row in result.get("ranked",[]):
-            try:cards.append(contract_card(row,contracts[row["id"]],forecast))
+            try:cards.append(contract_card(row,contracts[row["id"]],forecast,report["decision_at"]))
             except (ValueError,KeyError,TypeError,OverflowError) as exc:
                 rejected.append({"id":row.get("id"),"reason":str(exc)})
         cards.sort(key=lambda c:(-c["joint_stress_return"],c["contract_id"]))
         for i,c in enumerate(cards):
             c["comparison_rank_within_horizon"]=i+1
-            c["passes_provisional_model_filters"]=not c["rejection_reasons"] and c["modeled_net_ev"]>0 and c["joint_stress_ev"]>0
+            c["passes_provisional_model_filters"]=not c["rejection_reasons"] and c["modeled_net_ev"]>0 and c["joint_stress_ev"]>0 and c["quote_metadata_valid"]
         horizons[h]={"status":"MODELED_RESEARCH_ONLY" if cards else "NO_RANKED_CONTRACTS",
                      "target_at":result.get("target_at"),"contracts":cards,"rejected":rejected,
                      "forecast_status":forecast.get("status"),"log_return_quantiles":forecast.get("log_return_quantiles")}
