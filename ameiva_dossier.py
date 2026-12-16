@@ -26,6 +26,7 @@ def build(state):
     stream = state.get("stream") or {}
     flow = state.get("flow") or {}
     validation = state.get("validation") or {}
+    forecast_validation = state.get("forecast_validation") or {}
     at = state.get("asof")
     rows = market.get("rows", [])
     theses = {x.get("ticker"): x for x in tape.get("theses", []) if x.get("ticker")}
@@ -45,7 +46,7 @@ def build(state):
     regular_rows = [r for r in rows if r.get("fresh") and r.get("session_class") == "REGULAR"]
     chart_rows = {s: c for s, c in chart_map.items() if c.get("status") == "DESCRIPTIVE"}
     signal_charts = {s: c for s, c in chart_rows.items() if c.get("signal_eligible") is True}
-    metadata_valid_quotes = sum(quote_counts.get("REPORTED_METADATA_VALID_UNVERIFIED", 0) for _ in [0])
+    metadata_valid_quotes = quote_counts.get("REPORTED_METADATA_VALID_UNVERIFIED", 0)
     canonical_available = bool(packet and packet.get("horizons"))
     history_available = history.get("status") == "DESCRIPTIVE_UNVERIFIED" and bool(history.get("symbols"))
     catalyst_available = bool(headlines or news.get("records"))
@@ -72,7 +73,9 @@ def build(state):
     if not stream_available:
         blockers.append("No local streaming ledger observations are available.")
     if not validation_count:
-        blockers.append("No prospective research cases have been frozen.")
+        blockers.append("No prospective contract research cases have been frozen.")
+    if not forecast_validation.get("registered", 0):
+        blockers.append("No prospective forecast distributions have been frozen for benchmark comparison.")
     if not forecast_result:
         blockers.append("No canonical point-in-time forecast report is available.")
 
@@ -182,9 +185,13 @@ def build(state):
         "canonical_model": {"status": "AVAILABLE_RESEARCH_ONLY" if canonical_available else "MISSING",
                             "data_kind": packet.get("data_kind") if packet else None,
                             "decision": "PASS"},
-        "prospective_validation": {"status": validation.get("status", "MISSING"),
-                                   "registered": validation_count,
-                                   "resolved": validation.get("resolved", 0),
+        "prospective_validation": {"contract_status": validation.get("status", "MISSING"),
+                                   "contract_registered": validation_count,
+                                   "contract_resolved": validation.get("resolved", 0),
+                                   "forecast_status": forecast_validation.get("status", "MISSING"),
+                                   "forecast_registered": forecast_validation.get("registered", 0),
+                                   "forecast_resolved": forecast_validation.get("resolved", 0),
+                                   "forecast_models": forecast_validation.get("models", {}),
                                    "actual_fills": False},
     }
     audit_input = {
