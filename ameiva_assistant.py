@@ -40,7 +40,7 @@ def research(question,state,last_symbol=None):
             if symbols:
                 for sym in symbols:
                     r=next((r for r in rows if r["ticker"]==sym),None)
-                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r["bar_at"]}; '+("recent vendor bar, not verified quote" if r.get("fresh") else "STALE; not current"))
+                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r["bar_at"]}; bar session {r.get("session_class","UNKNOWN")}; current session {r.get("current_session","UNKNOWN")}; freshness {r.get("freshness_status","UNASSESSED")}; '+("fresh regular-session vendor bar, not a verified quote" if r.get("fresh") else "not a live regular-session observation"))
                     else:lines.append(f"{sym}: no scanner observation.")
             else:lines.append(f"Scanner: {sum(bool(r.get('fresh')) for r in rows)} recent bars in {len(rows)} observations; {market.get('status')}.")
         elif route=="charts":
@@ -48,7 +48,7 @@ def research(question,state,last_symbol=None):
             data[route]=charts
             for s in symbols or list(charts)[:8]:
                 v=charts.get(s,{})
-                if v.get("status")=="DESCRIPTIVE":lines.append(f"{s} chart: {v.get('structure')}; completed {v.get('last_completed_at')}; opening range {fmt(v.get('opening_low'))}–{fmt(v.get('opening_high'))}; estimated VWAP {fmt(v.get('vwap_est'))}; 15m change {fmt(v.get('momentum_15m_pct'))}%.")
+                if v.get("status")=="DESCRIPTIVE":lines.append(f"{s} chart: {v.get('structure')}; completed {v.get('last_completed_at')}; session {v.get('session_state')}; signal eligible {v.get('signal_eligible')}; opening range {fmt(v.get('opening_low'))}–{fmt(v.get('opening_high'))}; estimated VWAP {fmt(v.get('vwap_est'))}; 15m change {fmt(v.get('momentum_15m_pct'))}%. "+("Regular-session signal context." if v.get("signal_eligible") else "Closed-session context only; not a live signal."))
                 else:lines.append(f"{s} chart: unavailable or stale; {v.get('reason','no capture')}.")
         elif route=="theses":
             rows=[r for r in tape.get("theses",[]) if keep(r)]
@@ -96,7 +96,8 @@ def research(question,state,last_symbol=None):
             for blocker in dossier.get("blockers",[])[:8]:lines.append("Dossier blocker: "+blocker)
         elif route=="integrity":
             data[route]={"asof":state.get("asof"),"readiness":state.get("readiness"),"market_session":state.get("market_session",market.get("current_session")),
-                         "quote_status_counts":contracts.get("quote_status_counts",{}),"decision":"PASS"}
+                         "quote_status_counts":contracts.get("quote_status_counts",{}),"forecast_validation":state.get("forecast_validation",{}),
+                         "decision":"PASS"}
             lines.append("Verdict: PASS. No independently authenticated execution quotes or independently validated profitability; no trades or personalized recommendations authorized.")
     local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
                   "answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
