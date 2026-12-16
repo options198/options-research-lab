@@ -1,4 +1,15 @@
-# Options Research Lab | v0.1.0
+# Ameiva Intelligence | Founder Terminal
+**Working brand:** Ameiva Intelligence · **Product:** Ameiva Terminal · **Planned domain:** ameivaintelligence.com
+
+Release candidate 0.1.0-founder-rc1. Existing research module names, data paths and experiment IDs are intentionally retained for reproducibility. This does not assert domain registration or trademark clearance.
+
+## Founder quick start (Windows)
+Download/extract the reviewed release branch. Double-click `START_AMEIVA.bat`; it checks service health before opening the browser, uses port 8766 or 8767 if the former is occupied, and leaves the older terminal and scanner untouched. Existing Python 3.10+ and vendor context dependencies (yfinance, tzdata on Windows) must already be installed. Logs: `%USERPROFILE%\\ameiva_terminal.log`. The scanner and contract supervisor still run separately. The web app listens only on loopback. The context collector and independent five-minute chart worker are private vendor-data research, not verified feeds. No simulated replacement data.
+
+## Release scope
+Pulse, Options, Deep Research, Foresight, Research Journal, Sentinel. See AMEIVA_RELEASE_RC1.md for exact readiness gates. The old research README continues below.
+
+## Historical research foundation | v0.1.0
 Private research prototype, not a validated trading strategy or investment service. No orders, broker trading permissions, live deployment, or customer data. Python 3.10+; standard library only (Windows may require the `tzdata` package).
 
 ## Quick start
