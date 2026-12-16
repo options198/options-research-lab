@@ -1,0 +1,41 @@
+"""Local HTTP integration checks; no vendor calls or credentials."""
+import json,socket,subprocess,sys,tempfile,time,unittest
+from pathlib import Path
+from urllib.request import Request,build_opener,ProxyHandler
+from urllib.error import HTTPError,URLError
+
+class AmeivaHTTPTests(unittest.TestCase):
+    def test_local_assistant_round_trip(self):
+        with tempfile.TemporaryDirectory() as root:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1",0));port=s.getsockname()[1]
+            base="http://127.0.0.1:"+str(port)
+            script=Path(__file__).resolve().parents[1]/"noesis_workspace.py"
+            opener=build_opener(ProxyHandler({}))
+            child=subprocess.Popen([sys.executable,str(script),"--root",root,"--port",str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            try:
+                for _ in range(60):
+                    if child.poll() is not None:self.fail("workspace terminated before health check")
+                    try:
+                        with opener.open(base+"/healthz",timeout=.5) as f:health=json.load(f)
+                        break
+                    except (OSError,URLError):time.sleep(.1)
+                else:self.fail("workspace health timeout")
+                self.assertEqual(health["release"],"0.2.0-founder-rc2")
+                with opener.open(base+"/",timeout=2) as f:page=f.read().decode()
+                self.assertIn("Ask Ameiva",page)
+                self.assertIn("/api/ask",page)
+                payload=json.dumps({"question":"Analyze NVDA chart","external_model":False}).encode()
+                def post(origin):
+                    return opener.open(Request(base+"/api/ask",data=payload,headers={"Origin":origin,"Content-Type":"application/json"}),timeout=5)
+                with post(base) as f:answer=json.load(f)
+                self.assertEqual(answer["symbols"],["NVDA"])
+                self.assertEqual(answer["decision"],"PASS")
+                self.assertEqual(answer["mode"],"LOCAL_RESEARCH_ROUTER")
+                with self.assertRaises(HTTPError) as cm:post("https://untrusted.example")
+                self.assertEqual(cm.exception.code,403)
+            finally:
+                child.terminate()
+                try:child.wait(timeout=5)
+                except subprocess.TimeoutExpired:child.kill();child.wait()
+if __name__=="__main__":unittest.main()
