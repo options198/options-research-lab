@@ -21,7 +21,7 @@ class ValidationTests(unittest.TestCase):
             freeze(root,p,60,contract_id,at)
             self.assertEqual(evaluate(root,[],at)["rows"][0]["status"],"PENDING")
             self.assertEqual(evaluate(root,[],target)["unresolved"],1)
-            q={"contract_id":contract_id,"quote_at":target.isoformat(),"captured_at":target.isoformat(),"bid":3,"ask":3.1,"bid_size":1,"source_id":"synthetic"}
+            q={"contract_id":contract_id,"quote_at":target.isoformat(),"captured_at":target.isoformat(),"bid":3,"ask":3.1,"bid_size":1,"ask_size":1,"source_id":"synthetic"}
             r=evaluate(root,[q],target)
             self.assertAlmostEqual(r["mean_resolved_hypothetical_pnl"],96.7)
             self.assertFalse(r["actual_fills"]);self.assertFalse(r["independent_profitability_verified"])
