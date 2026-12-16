@@ -96,9 +96,18 @@ def research(question,state,last_symbol=None):
                     else:
                         lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; provisional gates not passed.")
         elif route=="forecasts":
-            p=research.get("decision_packet",{}).get("result",{})
+            packet_wrapper=research.get("decision_packet",{})
+            p=packet_wrapper.get("result") or {}
             if not p or (symbols and p.get("symbol") not in symbols):data[route]={"status":"MISSING_MATCHING_FORECAST"};lines.append("No matching canonical forecast; no price target or probability inferred.")
-            else:data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"horizons":{h:{"target_at":v.get("target_at"),"quantiles":v.get("log_return_quantiles"),"status":v.get("forecast_status")} for h,v in p.get("horizons",{}).items()}};lines.append("Canonical historical quantiles are available in the evidence panel; they are uncalibrated scenario estimates.")
+            else:
+                try:
+                    from datetime import datetime
+                    packet_age=(datetime.fromisoformat(str(state.get("asof")).replace("Z","+00:00"))-datetime.fromisoformat(str(p.get("decision_at")).replace("Z","+00:00"))).total_seconds()
+                except (ValueError,TypeError):
+                    packet_age=None
+                packet_status="CURRENT_PROSPECTIVE_RESEARCH" if not packet_wrapper.get("cached") and packet_age is not None and 0<=packet_age<=5 else "CACHED_STALE_RESEARCH"
+                data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"packet_age_seconds":packet_age,"packet_status":packet_status,"horizons":{h:{"target_at":v.get("target_at"),"quantiles":v.get("log_return_quantiles"),"status":v.get("forecast_status")} for h,v in p.get("horizons",{}).items()}}
+                lines.append("Canonical historical quantiles: "+packet_status+"; uncalibrated scenario estimates, not a price target or trade authorization.")
         elif route=="dossier":
             dossier=state.get("dossier") or build_dossier(state)
             data[route]={"schema":dossier.get("schema"),"status":dossier.get("status"),
