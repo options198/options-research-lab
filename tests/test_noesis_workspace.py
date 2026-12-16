@@ -31,10 +31,15 @@ class WorkspaceTests(unittest.TestCase):
         self.write("noesis_contracts_a.csv",[dict(ticker="NVDA",side="P",expiry="2026-12-18",strike=120,bid=3.5,ask=3.6,quote_time=self.at.isoformat())])
         r=local_contracts(self.root)["rows"][0]
         self.assertEqual(r["premium"],360);self.assertAlmostEqual(r["breakeven"],116.4)
-        self.assertEqual(r["status"],"RESEARCH_ONLY_UNVERIFIED_QUOTE")
+        self.assertIn(r["status"],("MISSING_PROVENANCE","INVALID_QUOTE_METADATA"))
+        self.assertFalse(r["quote_integrity"]["independently_authenticated"])
+        self.assertFalse(r["quote_integrity"]["execution_authorized"])
     def test_crossed_quote_rejected(self):
         self.write("noesis_contracts_a.csv",[dict(ticker="NVDA",side="P",expiry="2026-12-18",strike=120,bid=4,ask=3)])
-        self.assertEqual(local_contracts(self.root)["rows"],[])
+        rows=local_contracts(self.root)["rows"]
+        self.assertEqual(len(rows),1)
+        self.assertIn("invalid_bid_ask",rows[0]["quote_integrity"]["invalid_fields"])
+        self.assertEqual(rows[0]["status"],"INVALID_QUOTE_METADATA")
     def test_stale_evidence_no_calls(self):
         with patch("noesis_workspace.invoke") as call:
             r=evidence({"query":{"decision_at":(self.at-timedelta(hours=1)).isoformat()}},self.at)
