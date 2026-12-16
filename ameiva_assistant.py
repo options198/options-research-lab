@@ -1,5 +1,7 @@
 """Ameiva conversational research: deterministic read-only tool routing, optional model narration."""
 import json,os,re
+from ameiva_dossier import build as build_dossier
+from ameiva_adversarial import review as adversarial_review
 from urllib.request import Request,urlopen
 
 ALIASES={"NVIDIA":"NVDA","TESLA":"TSLA","MICRON":"MU","APPLE":"AAPL","MICROSOFT":"MSFT","NASDAQ":"QQQ","BROADCOM":"AVGO","AMAZON":"AMZN","GOOGLE":"GOOGL"}
@@ -21,7 +23,8 @@ def choose(question,state,last_symbol=None):
     if re.search(r"forecast|predict|target|probab|volatil|scenario",q):routes+=["forecasts","history"]
     if re.search(r"histor|compare|relative|regime|sector",q):routes+=["history","breadth"]
     if re.search(r"risk|status|health|fresh|data|integrity",q):routes+=["integrity"]
-    if not routes:routes=["charts","theses","history","news"] if symbols else ["breadth","integrity"]
+    if re.search(r"deep research|full (analysis|dossier)|comprehensive|dossier|countercase|challenge|thesis",q):routes+=["dossier"]
+    if not routes:routes=["charts","theses","history","news","dossier"] if symbols else ["breadth","integrity","dossier"]
     return symbols,list(dict.fromkeys(["market"]+routes+["integrity"]))
 
 def research(question,state,last_symbol=None):
@@ -69,7 +72,9 @@ def research(question,state,last_symbol=None):
             rows=[r for r in contracts.get("rows",[]) if keep(r)]
             data[route]={"status":contracts.get("status"),"report_written_at":contracts.get("report_written_at"),"rows":rows[:100]}
             lines.append(f"Options: {len(rows)} matching observations; {contracts.get('status')}; report written {contracts.get('report_written_at','unknown')}. No verified executable quotes.")
-            for r in rows[:10]:lines.append(f"{r['ticker']} {r['expiry']} {r['strike']}{r['side']}: reported bid/ask {fmt(r['bid'])}/{fmt(r['ask'])}; premium {fmt(r['premium'])}; expiry breakeven {fmt(r['breakeven'])}.")
+            for r in rows[:10]:
+                integrity=r.get("quote_integrity",{})
+                lines.append(f"{r['ticker']} {r['expiry']} {r['strike']}{r['side']}: reported bid/ask {fmt(r['bid'])}/{fmt(r['ask'])}; premium {fmt(r['premium'])}; expiry breakeven {fmt(r['breakeven'])}; quote gate {integrity.get('status',r.get('status','UNASSESSED'))}; age {fmt(integrity.get('quote_age_seconds'))} seconds; spread {fmt(integrity.get('spread_pct'))}%.")
         elif route=="dossiers":
             p=research.get("decision_packet",{}).get("result",{})
             if not p or (symbols and p.get("symbol") not in symbols):lines.append("Contract EV: no matching canonical dossier. Cannot establish a profitable contract.");data[route]={"status":"MISSING_MATCHING_DOSSIER"};continue
@@ -81,10 +86,35 @@ def research(question,state,last_symbol=None):
             p=research.get("decision_packet",{}).get("result",{})
             if not p or (symbols and p.get("symbol") not in symbols):data[route]={"status":"MISSING_MATCHING_FORECAST"};lines.append("No matching canonical forecast; no price target or probability inferred.")
             else:data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"horizons":{h:{"target_at":v.get("target_at"),"quantiles":v.get("log_return_quantiles"),"status":v.get("forecast_status")} for h,v in p.get("horizons",{}).items()}};lines.append("Canonical historical quantiles are available in the evidence panel; they are uncalibrated scenario estimates.")
+        elif route=="dossier":
+            dossier=state.get("dossier") or build_dossier(state)
+            data[route]={"schema":dossier.get("schema"),"status":dossier.get("status"),
+                         "audit":dossier.get("audit"),"source_inventory":dossier.get("source_inventory"),
+                         "hypothesis_review":dossier.get("hypothesis_review"),
+                         "blockers":dossier.get("blockers"),"next_research_actions":dossier.get("next_research_actions")}
+            lines.append(f"Research dossier: {dossier.get('status')}; audit SHA-256 {dossier.get('audit',{}).get('sha256','unavailable')}; blockers {len(dossier.get('blockers',[]))}.")
+            for blocker in dossier.get("blockers",[])[:8]:lines.append("Dossier blocker: "+blocker)
         elif route=="integrity":
-            data[route]={"asof":state.get("asof"),"readiness":state.get("readiness"),"decision":"PASS"}
-            lines.append("Verdict: PASS. No verified execution quotes or independently validated profitability; no trades or personalized recommendations authorized.")
-    return {"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),"answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
+            data[route]={"asof":state.get("asof"),"readiness":state.get("readiness"),"market_session":state.get("market_session",market.get("current_session")),
+                         "quote_status_counts":contracts.get("quote_status_counts",{}),"decision":"PASS"}
+            lines.append("Verdict: PASS. No independently authenticated execution quotes or independently validated profitability; no trades or personalized recommendations authorized.")
+    local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
+                  "answer":"\\n\\n".join(lines),"evidence":data,"decision":"PASS"}
+    dossier=state.get("dossier") or build_dossier(state)
+    review=adversarial_review(question,local_result,dossier)
+    for h in review.get("hypotheses",[]):
+        lines.append(h["symbol"]+" countercase review:")
+        lines.append("Bull case: "+"; ".join(h.get("bull_case_evidence",[])))
+        lines.append("Bear case: "+"; ".join(h.get("bear_case_evidence",[])))
+        lines.append("Contradictions: "+"; ".join(h.get("contradictions",[])) if h.get("contradictions") else "Contradictions: none detected in available inputs.")
+        lines.append("Uncertainties: "+"; ".join(h.get("uncertainties",[])))
+    lines.append("Reasoning mode: deterministic local tool selection and opposing-thesis audit; no hosted model used.")
+    lines.append("Decision remains PASS. No probabilities, trades or execution authorization are created.")
+    local_result["answer"]="\\n\\n".join(lines)
+    local_result["reasoning_review"]=review
+    local_result["reasoning_trace"]=review.get("trace",[])
+    local_result["dossier_status"]=dossier.get("status")
+    return local_result
 
 def narrate(question,result):
     """Explicit local opt-in only; API access is separate and potentially billed."""
