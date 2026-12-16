@@ -210,7 +210,7 @@ def build(state):
         "flow": {"status": flow.get("status", "MISSING_FLOW"),
                  "rows": len(flow.get("rows", [])),
                  "institutional_identity_verified": False},
-        "canonical_model": {"status": ("NO_ELIGIBLE_CONTRACTS" if not canonical_candidate_count else ("AVAILABLE_RESEARCH_ONLY" if canonical_fresh else "CACHED_STALE_RESEARCH_PACKET")) if canonical_available else "MISSING",
+        "canonical_model": {"status": ("CACHED_STALE_RESEARCH_PACKET" if not canonical_fresh else ("AVAILABLE_RESEARCH_ONLY" if canonical_candidate_count else "NO_ELIGIBLE_CONTRACTS")) if canonical_available else "MISSING",
                             "candidate_count": canonical_candidate_count,
                             "age_seconds": packet_age,
                             "data_kind": packet.get("data_kind") if packet else None,
