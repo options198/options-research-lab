@@ -180,7 +180,7 @@ def evidence(bundle,at,root=None):
                     try:
                         case_id=freeze_forecasts(root,reasoning,bundle,datetime.now(timezone.utc))
                         result["forecast_freeze"]={"status":"FROZEN","case_id":case_id}
-                    except (ValueError,KeyError,TypeError,OverflowError) as exc:
+                    except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
                         result["forecast_freeze"]={"status":"BLOCKED","reason":str(exc)[:180]}
             else:
                 result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
@@ -325,7 +325,7 @@ def report(root, at=None):
     if not forecast_freeze and bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
         try:
             forecast_freeze={"status":"FROZEN","case_id":freeze_forecasts(root,reasoning_result,bundle,datetime.now(timezone.utc))}
-        except (ValueError,KeyError,TypeError,OverflowError) as exc:
+        except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
             forecast_freeze={"status":"BLOCKED","reason":str(exc)[:180]}
     opportunities=build_opportunities(market,tape,contracts,research_state,at)
     news=filing_context(root,at)
