@@ -335,7 +335,7 @@ def report(root, at=None):
                                    "regular_session_market_bars":market.get("fresh_regular_count",0)>0,
                                    "canonical_dossier":bool((research_state.get("decision_packet") or {}).get("result")),
                                    "canonical_dossier_current":bool((research_state.get("decision_packet") or {}).get("result") and not (research_state.get("decision_packet") or {}).get("cached")),
-                                   "deterministic_adversarial_review":True,"forecast_freeze_worker":True,
+                                   "deterministic_adversarial_review":True,"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),
                                    "prospective_forecasts_frozen":forecast_validation.get("registered",0)>0,
                                    "independent_profitability":False,
                                    "client_access":False,"paid_billing":False},
@@ -345,38 +345,47 @@ def forecast_freeze_worker(root,stop,interval=1.0):
     """Watch for new prospective bundles and freeze their forecasts without waiting for the 30s UI poll."""
     root=Path(root)
     seen={}
-    while not stop.wait(interval):
-        configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
-        candidates=[Path(configured)] if configured else [root/"ameiva_evidence_bundle.json",root/"noesis_evidence_bundle.json"]
-        for path in candidates:
-            try:
-                before=path.stat()
-                if before.st_size>20_000_000:
-                    seen[str(path)]=(before.st_size,before.st_mtime_ns)
-                    continue
-                signature=(before.st_size,before.st_mtime_ns)
-                if seen.get(str(path))==signature:
-                    continue
-                with path.open(encoding="utf-8-sig") as f:
-                    bundle=json.load(f)
-                after=path.stat()
-                if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
-                    continue
-                if not isinstance(bundle,dict) or bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
+    FORECAST_FREEZE_STATUS["active"]=True
+    try:
+        while not stop.wait(interval):
+            configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
+            candidates=[Path(configured)] if configured else [root/"ameiva_evidence_bundle.json",root/"noesis_evidence_bundle.json"]
+            for path in candidates:
+                try:
+                    before=path.stat()
+                    if before.st_size>20_000_000:
+                        seen[str(path)]=(before.st_size,before.st_mtime_ns)
+                        continue
+                    signature=(before.st_size,before.st_mtime_ns)
+                    if seen.get(str(path))==signature:
+                        continue
+                    with path.open(encoding="utf-8-sig") as f:
+                        bundle=json.load(f)
+                    after=path.stat()
+                    if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
+                        continue
+                    if not isinstance(bundle,dict) or bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
+                        seen[str(path)]=signature
+                        continue
+                    observed_at=datetime.now(timezone.utc)
+                    decision_at=bundle.get("query",{}).get("decision_at")
+                    if not decision_at or not 0<=age(observed_at,decision_at)<=5:
+                        seen[str(path)]=signature
+                        continue
+                    result=evidence(bundle,observed_at,root)
+                    reasoning=(result.get("catalyst_reasoning") or {}).get("result")
+                    if reasoning:
+                        case_id=freeze_forecasts(root,reasoning,bundle,datetime.now(timezone.utc))
+                        FORECAST_FREEZE_STATUS["last_case_id"]=case_id
+                        FORECAST_FREEZE_STATUS["last_bundle"]=path.name
+                        FORECAST_FREEZE_STATUS["last_error"]=None
                     seen[str(path)]=signature
+                except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
+                    FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
                     continue
-                observed_at=datetime.now(timezone.utc)
-                decision_at=bundle.get("query",{}).get("decision_at")
-                if not decision_at or not 0<=age(observed_at,decision_at)<=5:
-                    seen[str(path)]=signature
-                    continue
-                result=evidence(bundle,observed_at,root)
-                reasoning=(result.get("catalyst_reasoning") or {}).get("result")
-                if reasoning:
-                    freeze_forecasts(root,reasoning,bundle,datetime.now(timezone.utc))
-                seen[str(path)]=signature
-            except (OSError,ValueError,KeyError,TypeError,OverflowError):
-                continue
+    finally:
+        FORECAST_FREEZE_STATUS["active"]=False
+
 
 
 def serve(root,port=8766,collect_context=False):
@@ -428,7 +437,7 @@ def serve(root,port=8766,collect_context=False):
                 inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":(root/"ameiva_evidence_bundle.json").is_file() or (root/"noesis_evidence_bundle.json").is_file() or bool(os.environ.get("AMEIVA_EVIDENCE_BUNDLE"))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"]}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS)}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 content=json.dumps(report(root),allow_nan=False,default=str).encode()
