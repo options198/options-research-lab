@@ -2,7 +2,7 @@
 import csv
 from noesis_tape_context import summarize
 from ameiva_opportunities import build as build_opportunities
-from ameiva_validation import report as validation_report
+from ameiva_validation import report as validation_report, forecast_report, freeze_forecasts
 from ameiva_stream_status import read as read_stream
 from ameiva_flow import read as read_flow
 from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
@@ -270,14 +270,23 @@ def report(root, at=None):
     if latest_charts is not None:context=dict(context,charts=latest_charts)
     tape=summarize(market,context,contracts,at)
     research_state=evidence(bundle,at)
+    forecast_freeze=None
+    reasoning_result=(research_state.get("catalyst_reasoning") or {}).get("result")
+    if bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
+        try:
+            forecast_freeze={"status":"FROZEN","case_id":freeze_forecasts(root,reasoning_result,bundle,at)}
+        except (ValueError,KeyError,TypeError,OverflowError) as exc:
+            forecast_freeze={"status":"BLOCKED","reason":str(exc)[:180]}
     opportunities=build_opportunities(market,tape,contracts,research_state)
     news=filing_context(root,at)
     stream=read_stream(root,at)
     flow=read_flow(root,at)
     validation=validation_report(root,at)
+    forecast_validation=forecast_report(root,at)
     dossier_state={"asof":at.isoformat(),"market":market,"tape":tape,"contracts":contracts,
                    "research":research_state,"news":news,"historical_context":context,
-                   "stream":stream,"flow":flow,"validation":validation}
+                   "stream":stream,"flow":flow,"validation":validation,
+                   "forecast_validation":forecast_validation}
     dossier=build_dossier(dossier_state)
     return json_safe({"tape":tape,"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
                       "python_backend":{"connected":True,"service":"ameiva-python-research","version":RELEASE},
@@ -285,10 +294,12 @@ def report(root, at=None):
                       "contracts":contracts,"opportunities":opportunities,"dossier":dossier,
                       "research":research_state,"news":news,"historical_context":context,
                       "journal":journal_summary(root),"flow":flow,"stream":stream,"validation":validation,
+                      "forecast_validation":forecast_validation,"forecast_freeze":forecast_freeze,
                       "readiness":{"verified_live_quotes":False,"contract_quote_metadata_valid":contracts.get("quote_metadata_valid_count",0)>0,
                                    "regular_session_market_bars":market.get("fresh_regular_count",0)>0,
                                    "canonical_dossier":bool((research_state.get("decision_packet") or {}).get("result")),
-                                   "deterministic_adversarial_review":True,"independent_profitability":False,
+                                   "deterministic_adversarial_review":True,"prospective_forecasts_frozen":forecast_validation.get("registered",0)>0,
+                                   "independent_profitability":False,
                                    "client_access":False,"paid_billing":False},
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. Session-aware observations and quote metadata checks are not independent feed authentication or calibrated edge."})
