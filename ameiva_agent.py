@@ -54,6 +54,8 @@ def shortlist(state,symbols):
             if c.get("passes_provisional_model_filters") is True and c.get("decision")=="PASS":
                 quote=c.get("quote") or {}
                 quote_gate=option_quote_integrity(quote,asof) if quote and asof else {"status":"MISSING_QUOTE_CONTEXT","metadata_valid":False,"independently_authenticated":False}
+                if packet_fresh and not quote_gate.get("metadata_valid"):
+                    continue
                 cards.append({"symbol":p["symbol"],"horizon":h,"contract_id":c["contract_id"],"quote":quote,"quote_metadata_status":quote_gate.get("status"),"quote_metadata_valid":quote_gate.get("metadata_valid",False),"quote_authenticated":False,"packet_age_seconds":packet_age,"candidate_type":("PROSPECTIVE_RESEARCH" if packet_fresh else "CACHED_STALE_RESEARCH") if packet_kind=="PROSPECTIVE_RESEARCH" else "HISTORICAL_OR_SYNTHETIC_RESEARCH","premium_dollars":c["premium_dollars"],"modeled_net_ev":c["modeled_net_ev"],"joint_stress_ev":c["joint_stress_ev"],"risk_dollars":c["full_premium_and_fees_at_risk"],"positive_scenario_weight":c["positive_scenario_weight"],"probability_calibrated":False,"data_kind":packet_kind,"decision_at":p.get("decision_at"),"status":"HYPOTHETICAL_RESEARCH_CANDIDATE_NOT_BUY"})
     return {"status":"RESEARCH_ONLY","decision":"PASS","candidates":cards[:30],"blockers":p.get("blockers",[]),"live_authorized":False,"client_recommendation_authorized":False}
 def tool_schema():
