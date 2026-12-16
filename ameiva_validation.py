@@ -64,7 +64,7 @@ def evaluate(root,observations,asof=None):
                     try:
                         if q["contract_id"]!=c["contract_id"]:continue
                         qt=stamp(q["quote_at"]);received=stamp(q["captured_at"])
-                        if qt!=target or not qt<=received<=at or (received-qt).total_seconds()>5:continue
+                        if not 0<=(qt-target).total_seconds()<=5 or not qt<=received<=at or (received-qt).total_seconds()>5:continue
                         bid,ask,size=map(number,(q["bid"],q["ask"],q["bid_size"]))
                         if not 0<=bid<=ask or size<1 or not q.get("source_id"):continue
                         eligible.append((bid,ask,q["source_id"]))
@@ -85,6 +85,12 @@ def report(root,at):
         observations=json.loads(p.read_text(encoding="utf-8"))
         if not isinstance(observations,list):raise ValueError("invalid observation file")
     except (OSError,ValueError):observations=[]
+    # Reuse only an already configured OPRA stream; no feed is enabled or purchased here.
+    for _,case in read_cases(root):
+        try:
+            observations.extend(_ledger_quotes(root,case["contract_id"],case["target_at"],("opra",)))
+        except (KeyError,TypeError,ValueError):
+            continue
     return evaluate(root,observations,at)
 
 
