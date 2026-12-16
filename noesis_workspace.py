@@ -106,6 +106,35 @@ def evidence(bundle,at):
     except Exception as exc:
         result["bundle"]={"status":"BLOCKED","reason":type(exc).__name__+": "+str(exc)[:180]}
     return result
+def filing_context(root,at):
+    """SEC capture envelopes are local evidence, not certified dissemination times."""
+    from hashlib import sha256
+    out=[]
+    for p in sorted(root.glob("noesis_sec_*.json"))[-50:]:
+        try:
+            from point_in_time_sources import digest, sec_events
+            with p.open(encoding="utf-8") as f: saved=json.load(f)
+            capture=saved["capture"]
+            if digest(capture)!=saved["envelope_sha256"]:continue
+            received=utc(capture["received_at"])
+            if received>at:continue
+            normalized=sec_events(capture,at)
+            for item in normalized["records"]:
+                if at-timedelta(days=7)<=utc(item["accepted_at"])<=received:
+                    out.append(dict(item,captured_at=received.isoformat(),capture_age_seconds=round((at-received).total_seconds())))
+        except (OSError,ValueError,KeyError,TypeError,ImportError):continue
+    unique={ (x["cik"],x["accession"]):x for x in out }
+    return {"status":"SEC_CONTEXT_ONLY" if unique else "MISSING_SEC_CAPTURE",
+            "note":"Recent SEC filings only; no breaking-news or market-dissemination verification.",
+            "records":sorted(unique.values(),key=lambda x:x["accepted_at"],reverse=True)[:100]}
+def capture_sec_once(root,cik):
+    from point_in_time_sources import capture_sec, save_capture
+    root=Path(root)
+    data=capture_sec(cik)
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+    path=root/("noesis_sec_"+str(cik).zfill(10)+"_"+stamp+".json")
+    save_capture(path,data)
+    return path
 def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
@@ -115,7 +144,7 @@ def report(root, at=None):
     return json_safe({"asof":at.isoformat(),"brand":"NOESIS","modes":MODES,
                       "market":local_market(root,at),"contracts":local_contracts(root),
                       "research":evidence(bundle,at),
-                      "news":{"status":"NOT_CONNECTED","note":"No live news ingestion in this release"},
+                      "news":filing_context(root,at),
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. No independent data authentication or calibrated edge."})
 def serve(root,port=8766):
@@ -123,6 +152,8 @@ def serve(root,port=8766):
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.headers.get("Host","") not in ("127.0.0.1:"+str(port),"localhost:"+str(port)):
+                self.send_error(403);return
             if self.path=="/":
                 content,kind=page,"text/html; charset=utf-8"
             elif self.path=="/api/state":
@@ -141,6 +172,8 @@ if __name__=="__main__":
     p.add_argument("--root",default=os.environ.get("USERPROFILE",str(Path.home())))
     p.add_argument("--port",type=int,default=8766)
     p.add_argument("--report",action="store_true")
+    p.add_argument("--capture-sec",metavar="CIK",help="One official SEC capture; requires SEC_USER_AGENT")
     a=p.parse_args()
-    if a.report:print(json.dumps(report(a.root),indent=2,allow_nan=False,default=str))
+    if a.capture_sec:print(capture_sec_once(a.root,a.capture_sec))
+    elif a.report:print(json.dumps(report(a.root),indent=2,allow_nan=False,default=str))
     else:serve(a.root,a.port)
