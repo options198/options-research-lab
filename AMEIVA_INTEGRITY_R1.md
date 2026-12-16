@@ -66,7 +66,7 @@ The local review is deterministic Python logic, not a hosted language model. The
 
 ## 5. Prospective forecast freezing and benchmarks
 
-When a fresh `PROSPECTIVE_RESEARCH` evidence bundle produces a forecast distribution, the workspace attempts to freeze the report before its target time. The immutable content-addressed record stores:
+A local background watcher checks for new `PROSPECTIVE_RESEARCH` bundles every second, so forecast freezing does not depend on the dashboard's 30-second refresh cycle. It processes the bundle only while its decision timestamp is fresh, then freezes the report before its target time. The canonical contract packet is appended to the content-addressed research journal and remains visible later as cached/stale research; it is never presented as a current quote. The immutable content-addressed record stores:
 
 - The source-bundle digest and reasoning-report digest.
 - Decision and target timestamps.
@@ -74,7 +74,7 @@ When a fresh `PROSPECTIVE_RESEARCH` evidence bundle produces a forecast distribu
 - Unconditional, price-only and catalyst distributions at each available horizon.
 - Empirical analog paths and weights.
 
-The validation report compares the three models on the same resolved outcome sample using median absolute error, quantile pinball loss, direction accuracy, central-80% coverage, up/down Brier score and empirical CRPS.
+The validation report compares the three models on both their individual resolved samples and a common cohort using paired median absolute error, quantile pinball loss, direction accuracy, central-80% coverage, up/down Brier score and empirical CRPS.
 
 If a local IEX/SIP stream is already configured, Ameiva can use a timestamped underlying bid/ask midpoint within five seconds before or after the target as a **hypothetical quote proxy**, selecting the nearest regular-session quote and retaining ambiguous/missing outcomes as unresolved. Missing or ambiguous outcomes remain unresolved. This is not a fill, does not establish independent source authentication, and cannot prove profitability. Small samples remain descriptive.
 
