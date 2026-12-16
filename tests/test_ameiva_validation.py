@@ -14,9 +14,9 @@ class ValidationTests(unittest.TestCase):
                     "bid":1.9,"ask":2,"bid_size":10,"ask_size":10},
            "modeled_net_ev":10,"joint_stress_ev":1}
         p={"data_kind":"PROSPECTIVE_RESEARCH","decision":"PASS","decision_at":at.isoformat(),"symbol":"NVDA","horizons":{"60":{"target_at":target.isoformat(),"contracts":[c]}}}
-        return at,target,p
+        return at,target,p,contract_id
     def test_freeze_and_missing_exit(self):
-        at,target,p=self.fixture()
+        at,target,p,contract_id=self.fixture()
         with tempfile.TemporaryDirectory() as root:
             freeze(root,p,60,contract_id,at)
             self.assertEqual(evaluate(root,[],at)["rows"][0]["status"],"PENDING")
