@@ -96,10 +96,22 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
         raise ValueError("forecast symbol mismatch")
     market=bundle.get("market") or {}
     entry_spot=None
+    entry_quote_at=None
+    entry_source_id=None
+    entry_fingerprint=None
     try:
-        entry_spot=number(market["spot"])
-        if entry_spot<=0:entry_spot=None
-    except (KeyError,ValueError,TypeError):
+        quote_at=stamp(market["quote_at"])
+        captured_at=stamp(market["captured_at"])
+        candidate_spot=number(market["spot"])
+        if (candidate_spot>0 and market.get("symbol")==reasoning_report.get("symbol") and
+            market.get("quote_verified") is True and market.get("rights_cleared") is True and
+            market.get("source_id") and market.get("fingerprint") and
+            0<=(at-quote_at).total_seconds()<=5 and quote_at<=captured_at<=at):
+            entry_spot=candidate_spot
+            entry_quote_at=quote_at.isoformat()
+            entry_source_id=market["source_id"]
+            entry_fingerprint=market["fingerprint"]
+    except (KeyError,ValueError,TypeError,OverflowError):
         entry_spot=None
     models={}
     targets=set()
@@ -128,13 +140,18 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
         raise ValueError("no prospective forecast distribution to freeze")
     if len(targets)>len(models):
         raise ValueError("inconsistent forecast targets")
+    reasoning_hash=hashlib.sha256(raw(reasoning_report)).hexdigest()
+    for existing_id,existing in read_forecast_cases(root):
+        if existing.get("input_sha256")==expected and existing.get("reasoning_sha256")==reasoning_hash:
+            return existing_id
     case={
         "schema":"AMEIVA_FORECAST_FREEZE_R1","registered_at":at.isoformat(),
         "decision_at":decision.isoformat(),"symbol":reasoning_report["symbol"],
         "event_id":reasoning_report.get("event_id"),"data_kind":"PROSPECTIVE_RESEARCH",
         "horizon_basis":query.get("horizon_basis"),"entry_spot":entry_spot,
-        "entry_quote_at":market.get("quote_at"),"entry_source_id":market.get("source_id"),
-        "input_sha256":expected,"reasoning_sha256":hashlib.sha256(raw(reasoning_report)).hexdigest(),
+        "entry_quote_at":entry_quote_at,"entry_source_id":entry_source_id,
+        "entry_fingerprint":entry_fingerprint,
+        "input_sha256":expected,"reasoning_sha256":reasoning_hash,
         "models":models,"baseline_model":"unconditional",
         "status":"FROZEN_RESEARCH_NOT_A_TRADE","decision":"PASS",
         "independent_verification":False,"live_authorized":False,
