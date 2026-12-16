@@ -1,0 +1,218 @@
+"""NOESIS private research gateway. Localhost only; no trades or broker access."""
+import csv
+from noesis_tape_context import summarize
+from noesis_market_context import read_context, worker
+import importlib
+import json
+import math
+import os
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MODES = ("Pulse", "Deep Research", "Foresight", "Sentinel")
+ENGINE_CALLS = {
+    "historical": ("event_forecast", "forecast_curve"),
+    "catalyst_reasoning": ("noesis_reasoning", "reason"),
+    "volatility": ("volatility_intelligence", "forecast_variance"),
+    "contract_ev": ("empirical_contract", "research_rank"),
+    "valuation": ("catalyst_integration", "research_run"),
+}
+MAX_AGE = 120
+def utc(s):
+    t = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    if t.utcoffset() is None:
+        raise ValueError("timezone required")
+    return t.astimezone(timezone.utc)
+def finite(x):
+    v = float(x)
+    if not math.isfinite(v):
+        raise ValueError("nonfinite")
+    return v
+def json_safe(x):
+    if isinstance(x, dict): return {str(k):json_safe(v) for k,v in x.items()}
+    if isinstance(x, (list,tuple)): return [json_safe(v) for v in x]
+    if isinstance(x, float) and not math.isfinite(x): return None
+    return x
+def age(at, stamp):
+    return (at-utc(stamp)).total_seconds()
+def csv_rows(path):
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+def optional_number(value):
+    try:return finite(value)
+    except (TypeError,ValueError,OverflowError):return None
+
+def local_market(root, at):
+    path = root/"noesis_latest_scan.csv"
+    try:
+        rows = csv_rows(path)
+        out=[]
+        for r in rows:
+            try:
+                sec=age(at,r["Bar_Time_CT"])-60
+                fresh=0<=sec<=MAX_AGE and r.get("Status")=="RECENT_BAR"
+                out.append({"ticker":r["Ticker"],"sector":r["Sector"],"price":finite(r["Price"]),
+                            "change":finite(r["Change_%"]),"bar_at":r["Bar_Time_CT"],
+                            "age_seconds":round(sec),"fresh":fresh,"vwap_est":optional_number(r.get("VWAP_Est")),
+                            "signal":r.get("Signal") if fresh else "PASS_STALE"})
+            except (KeyError,ValueError,TypeError,OverflowError):
+                continue
+        return {"status":"RECENT_BARS_UNVERIFIED_FEED" if any(x["fresh"] for x in out) else "STALE_OR_MISSING",
+                "rows":out,"source":"local scanner / Yahoo minute bars","quote_verified":False}
+    except (OSError,csv.Error):
+        return {"status":"MISSING","rows":[],"quote_verified":False}
+def local_contracts(root,at=None):
+    at=at or datetime.now(timezone.utc)
+    try:
+        files=sorted(root.glob("noesis_contracts_*.csv"),key=lambda p:p.stat().st_mtime,reverse=True)
+        if not files:return {"status":"MISSING","rows":[]}
+        selected=files[0]
+        before=selected.stat()
+        written=datetime.fromtimestamp(before.st_mtime,timezone.utc)
+        report_age=(at-written).total_seconds()
+        recent=0<=report_age<=MAX_AGE
+        records=csv_rows(selected)
+        after=selected.stat()
+        if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
+            return {"status":"REPORT_CHANGED_DURING_READ","rows":[]}
+        out=[]
+        for r in records:
+            try:
+                bid,ask,k=map(finite,(r["bid"],r["ask"],r["strike"]))
+                side=r["side"]
+                if not 0<=bid<=ask or ask<=0 or k<=0 or side not in ("C","P"):continue
+                out.append({"ticker":r["ticker"],"side":side,"expiry":r["expiry"],"strike":k,
+                            "bid":bid,"ask":ask,"premium":100*ask,"spread_pct":100*(ask-bid)/((ask+bid)/2),
+                            "breakeven":k+ask if side=="C" else k-ask,
+                            "status":"RESEARCH_ONLY_UNVERIFIED_QUOTE"})
+            except (KeyError,ValueError,TypeError,OverflowError):continue
+        return {"status":"UNVERIFIED_QUOTES" if recent else "STALE_OR_FUTURE_REPORT",
+                "file":selected.name,"rows":out,"report_written_at":written.isoformat(),
+                "report_age_seconds":round(report_age),"report_recent":recent,
+                "quote_timestamp_verified":False,"execution_authorized":False}
+    except (OSError,csv.Error):
+        return {"status":"UNREADABLE","rows":[]}
+def invoke(name, *args, **kwargs):
+    module,fn=ENGINE_CALLS[name]
+    try:
+        value=getattr(importlib.import_module(module),fn)(*args,**kwargs)
+        return {"status":"RAN_RESEARCH_ONLY","result":value}
+    except Exception as exc:
+        return {"status":"BLOCKED","reason":type(exc).__name__+": "+str(exc)[:180]}
+def evidence(bundle,at):
+    """A supplied research bundle is not independent authentication."""
+    result={name:{"status":"MISSING_EVIDENCE"} for name in ENGINE_CALLS}
+    if not bundle:return result
+    try:
+        q=bundle["query"]
+        if not 0<=age(at,q["decision_at"])<=MAX_AGE:
+            raise ValueError("research decision stale or future")
+        from session_clock import EquitySessionClock
+        clock=EquitySessionClock()
+        if bundle.get("data_kind") and age(at,q["decision_at"])<=5:
+            result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
+        elif bundle.get("data_kind"):
+            result["catalyst_reasoning"]={"status":"BLOCKED","reason":"decision older than 5 seconds"}
+        rows=bundle.get("history")
+        if rows is not None:
+            result["historical"]=invoke("historical",rows,q,clock=clock)
+        if "variance_panel" in bundle:
+            result["volatility"]=invoke("volatility",bundle["variance_panel"],q["decision_at"],clock=clock)
+        if rows is not None and "market" in bundle and "contracts" in bundle:
+            # Recheck decision freshness at display time, not just historical decision time.
+            if age(at,q["decision_at"])>5:
+                result["contract_ev"]={"status":"BLOCKED","reason":"decision older than 5 seconds at report time"}
+            else:
+                result["contract_ev"]=invoke("contract_ev",rows,q,bundle["market"],bundle["contracts"],60,
+                                               clock=clock,pricing="american",max_age=5,max_skew=3)
+        if all(k in bundle for k in ("valuation_event","valuation_market","scenarios","valuation_contracts")):
+            if utc(bundle["valuation_market"]["decision_at"])!=utc(q["decision_at"]):
+                raise ValueError("valuation decision mismatch")
+            result["valuation"]=invoke("valuation",bundle["valuation_event"],bundle["valuation_market"],
+                                         bundle["scenarios"],bundle["valuation_contracts"])
+    except Exception as exc:
+        result["bundle"]={"status":"BLOCKED","reason":type(exc).__name__+": "+str(exc)[:180]}
+    return result
+def filing_context(root,at):
+    """SEC capture envelopes are local evidence, not certified dissemination times."""
+    from hashlib import sha256
+    out=[]
+    for p in sorted(root.glob("noesis_sec_*.json"))[-50:]:
+        try:
+            from point_in_time_sources import digest, sec_events
+            with p.open(encoding="utf-8") as f: saved=json.load(f)
+            capture=saved["capture"]
+            if digest(capture)!=saved["envelope_sha256"]:continue
+            received=utc(capture["received_at"])
+            if received>at:continue
+            normalized=sec_events(capture,at)
+            for item in normalized["records"]:
+                if at-timedelta(days=7)<=utc(item["accepted_at"])<=received:
+                    out.append(dict(item,captured_at=received.isoformat(),capture_age_seconds=round((at-received).total_seconds())))
+        except (OSError,ValueError,KeyError,TypeError,ImportError):continue
+    unique={ (x["cik"],x["accession"]):x for x in out }
+    return {"status":"SEC_CONTEXT_ONLY" if unique else "MISSING_SEC_CAPTURE",
+            "note":"Recent SEC filings only; no breaking-news or market-dissemination verification.",
+            "records":sorted(unique.values(),key=lambda x:x["accepted_at"],reverse=True)[:100]}
+def capture_sec_once(root,cik):
+    from point_in_time_sources import capture_sec, save_capture
+    root=Path(root)
+    data=capture_sec(cik)
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+    path=root/("noesis_sec_"+str(cik).zfill(10)+"_"+stamp+".json")
+    save_capture(path,data)
+    return path
+def report(root, at=None):
+    root=Path(root)
+    at=at or datetime.now(timezone.utc)
+    try:
+        with (root/"noesis_evidence_bundle.json").open(encoding="utf-8-sig") as f:bundle=json.load(f)
+    except (OSError,ValueError):bundle=None
+    market=local_market(root,at)
+    contracts=local_contracts(root,at)
+    context=read_context(root,at)
+    return json_safe({"tape":summarize(market,context,contracts,at),"asof":at.isoformat(),"brand":"NOESIS","modes":MODES,
+                      "market":market,"contracts":contracts,
+                      "research":evidence(bundle,at),
+                      "news":filing_context(root,at),
+                      "historical_context":context,
+                      "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
+                      "scope":"Private research. No independent data authentication or calibrated edge."})
+def serve(root,port=8766,collect_context=False):
+    root=Path(root)
+    page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.headers.get("Host","") not in ("127.0.0.1:"+str(port),"localhost:"+str(port)):
+                self.send_error(403);return
+            if self.path=="/":
+                content,kind=page,"text/html; charset=utf-8"
+            elif self.path=="/api/state":
+                content=json.dumps(report(root),allow_nan=False,default=str).encode()
+                kind="application/json"
+            else:
+                self.send_error(404);return
+            self.send_response(200);self.send_header("Content-Type",kind)
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
+    print("NOESIS private workspace: http://127.0.0.1:"+str(port),flush=True)
+    server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    from threading import Event, Thread
+    stop=Event()
+    if collect_context:
+        Thread(target=worker,args=(root,stop),daemon=True,name="context").start()
+    try:server.serve_forever()
+    finally:stop.set();server.server_close()
+if __name__=="__main__":
+    import argparse
+    p=argparse.ArgumentParser()
+    p.add_argument("--root",default=os.environ.get("USERPROFILE",str(Path.home())))
+    p.add_argument("--port",type=int,default=8766)
+    p.add_argument("--report",action="store_true")
+    p.add_argument("--collect-context",action="store_true",help="Opt-in Yahoo private context collector")
+    p.add_argument("--capture-sec",metavar="CIK",help="One official SEC capture; requires SEC_USER_AGENT")
+    a=p.parse_args()
+    if a.capture_sec:print(capture_sec_once(a.root,a.capture_sec))
+    elif a.report:print(json.dumps(report(a.root),indent=2,allow_nan=False,default=str))
+    else:serve(a.root,a.port,a.collect_context)
