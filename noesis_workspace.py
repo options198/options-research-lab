@@ -420,7 +420,7 @@ def serve(root,port=8766,collect_context=False):
                 content,kind=page,"text/html; charset=utf-8"
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
