@@ -69,3 +69,26 @@ def evaluate(root,observations,asof=None):
         except (KeyError,TypeError,ValueError):continue
     mature=[r for r in rows if r["status"]!="PENDING"];resolved=[r["net_hypothetical_pnl"] for r in mature if r["status"]=="RESOLVED_HYPOTHETICAL"]
     return {"status":"RESEARCH_ONLY","registered":len(rows),"mature":len(mature),"resolved":len(resolved),"unresolved":len(mature)-len(resolved),"mean_resolved_hypothetical_pnl":mean(resolved) if resolved else None,"independent_profitability_verified":False,"actual_fills":False,"rows":rows,"limitations":["No independent quote authentication or external timestamp attestation.","Resolved-only means may be biased; missing exits remain visible.","Exact target quote assumption, no fill or intraperiod path claim."]}
+
+def report(root,at):
+    p=Path(root)/"ameiva_validation_observations.json"
+    try:
+        if p.stat().st_size>20_000_000:raise ValueError("observation file too large")
+        observations=json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(observations,list):raise ValueError("invalid observation file")
+    except (OSError,ValueError):observations=[]
+    return evaluate(root,observations,at)
+
+if __name__=="__main__":
+    import argparse
+    p=argparse.ArgumentParser(description="Prospective research only, never a paper fill.")
+    p.add_argument("--root",required=True)
+    p.add_argument("--packet")
+    p.add_argument("--horizon")
+    p.add_argument("--contract")
+    a=p.parse_args()
+    if a.packet:
+        if not a.horizon or not a.contract:p.error("packet registration requires horizon and contract")
+        packet=json.loads(Path(a.packet).read_text(encoding="utf-8"))
+        print(freeze(a.root,packet,a.horizon,a.contract))
+    else:print(json.dumps(report(a.root,datetime.now(timezone.utc)),indent=2,allow_nan=False))
