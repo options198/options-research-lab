@@ -380,6 +380,8 @@ def forecast_freeze_worker(root,stop,interval=1.0):
                         FORECAST_FREEZE_STATUS["last_bundle"]=path.name
                         FORECAST_FREEZE_STATUS["last_error"]=None
                     seen[str(path)]=signature
+                except FileNotFoundError:
+                    continue
                 except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
                     FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
                     continue
