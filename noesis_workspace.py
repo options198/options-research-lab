@@ -15,7 +15,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODES = ("Assistant", "Flow", "Pulse", "Deep Research", "Foresight", "Sentinel", "Options", "Research Journal")
+MODES = ("Opportunity Desk", "Assistant", "Pulse", "Flow", "Options", "Deep Research", "Foresight", "Research Journal", "Sentinel")
 BRAND = "Ameiva Intelligence"
 PRODUCT = "Ameiva Terminal"
 RELEASE = "0.4.0-founder-rc4"
@@ -259,6 +259,7 @@ def serve(root,port=8766,collect_context=False):
                     self.send_json({"status":"deleted"})
                     return
                 answer=ask(body.get("question"),report(root),root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True)
+                answer["python_backend"]={"connected":True,"service":"ameiva-python-research","release":RELEASE}
                 self.send_json(answer)
             except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
             except Exception:self.send_json({"error":"Research temporarily unavailable; no decision authorized."},503)
@@ -269,9 +270,15 @@ def serve(root,port=8766,collect_context=False):
                 content,kind=page,"text/html; charset=utf-8"
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","noesis_reasoning","empirical_contract")
-                modules={name:bool(importlib.util.find_spec(name)) for name in required}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(modules.values()),"research_only":True}).encode()
+                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","noesis_reasoning","empirical_contract","volatility_intelligence","catalyst_integration")
+                modules={}
+                for name in required:
+                    try:importlib.import_module(name);modules[name]="loaded"
+                    except Exception as exc:modules[name]="unavailable:"+type(exc).__name__
+                inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
+                        "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
+                        "evidence_bundle":(root/"ameiva_evidence_bundle.json").is_file() or (root/"noesis_evidence_bundle.json").is_file() or bool(os.environ.get("AMEIVA_EVIDENCE_BUNDLE"))}
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 content=json.dumps(report(root),allow_nan=False,default=str).encode()
