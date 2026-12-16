@@ -1,6 +1,7 @@
-"""NOESIS private research gateway. Localhost only; no trades or broker access."""
+"""Ameiva private Python research gateway. Localhost only; no trades or broker access."""
 import csv
 from noesis_tape_context import summarize
+from ameiva_opportunities import build as build_opportunities
 from ameiva_validation import report as validation_report
 from ameiva_stream_status import read as read_stream
 from ameiva_flow import read as read_flow
@@ -51,7 +52,8 @@ def optional_number(value):
     except (TypeError,ValueError,OverflowError):return None
 
 def local_market(root, at):
-    path = root/"noesis_latest_scan.csv"
+    path = root/"ameiva_latest_scan.csv"
+    if not path.is_file():path = root/"noesis_latest_scan.csv"
     try:
         rows = csv_rows(path)
         out=[]
@@ -72,7 +74,7 @@ def local_market(root, at):
 def local_contracts(root,at=None):
     at=at or datetime.now(timezone.utc)
     try:
-        files=sorted(root.glob("noesis_contracts_*.csv"),key=lambda p:p.stat().st_mtime,reverse=True)
+        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),key=lambda p:p.stat().st_mtime,reverse=True)
         if not files:return {"status":"MISSING","rows":[]}
         selected=files[0]
         before=selected.stat()
@@ -201,16 +203,27 @@ def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
     try:
-        with (root/"noesis_evidence_bundle.json").open(encoding="utf-8-sig") as f:bundle=json.load(f)
+        configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
+        candidates=[Path(configured)] if configured else [root/"ameiva_evidence_bundle.json",root/"noesis_evidence_bundle.json"]
+        bundle=None
+        for candidate in candidates:
+            try:
+                with candidate.open(encoding="utf-8-sig") as f:bundle=json.load(f)
+                break
+            except (OSError,ValueError):continue
     except (OSError,ValueError):bundle=None
     market=local_market(root,at)
     contracts=local_contracts(root,at)
     context=read_context(root,at)
     latest_charts=read_chart_feed(root,at)
     if latest_charts is not None:context=dict(context,charts=latest_charts)
-    return json_safe({"tape":summarize(market,context,contracts,at),"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
-                      "market":market,"contracts":contracts,
-                      "research":evidence(bundle,at),
+    tape=summarize(market,context,contracts,at)
+    research_state=evidence(bundle,at)
+    opportunities=build_opportunities(market,tape,contracts,research_state)
+    return json_safe({"tape":tape,"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
+                      "python_backend":{"connected":True,"service":"ameiva-python-research","version":RELEASE},
+                      "market":market,"contracts":contracts,"opportunities":opportunities,
+                      "research":research_state,
                       "news":filing_context(root,at),
                       "historical_context":context,"journal":journal_summary(root),"flow":read_flow(root,at),"stream":read_stream(root,at),"validation":validation_report(root,at),
                       "readiness":{"verified_live_quotes":False,"independent_profitability":False,"client_access":False,"paid_billing":False},
@@ -255,7 +268,10 @@ def serve(root,port=8766,collect_context=False):
             if self.path=="/":
                 content,kind=page,"text/html; charset=utf-8"
             elif self.path=="/healthz":
-                content=json.dumps({"service":"ameiva-terminal","release":RELEASE,"status":"ok","research_only":True}).encode()
+                import sys,importlib.util
+                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","noesis_reasoning","empirical_contract")
+                modules={name:bool(importlib.util.find_spec(name)) for name in required}
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(modules.values()),"research_only":True}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 content=json.dumps(report(root),allow_nan=False,default=str).encode()
@@ -268,7 +284,7 @@ def serve(root,port=8766,collect_context=False):
             self.send_header("X-Frame-Options","DENY")
             self.send_header("Referrer-Policy","no-referrer")
             self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
-    print("Ameiva Terminal private workspace: http://127.0.0.1:"+str(port),flush=True)
+    print("AMEIVA INTELLIGENCE — Python research backend — http://127.0.0.1:"+str(port),flush=True)
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     from threading import Event, Thread
     stop=Event()
