@@ -176,12 +176,9 @@ def option_quote_integrity(row, asof, *, max_age_seconds=MAX_QUOTE_AGE_SECONDS,
         "ask_size": ask_size_value, "multiplier": multiplier_value,
     }
     missing.extend(name for name, value in required.items() if value in (None, ""))
-    if not _boolean(row.get("quote_verified")):
-        missing.append("quote_verified_attestation")
-    if not _boolean(row.get("rights_cleared")):
-        missing.append("rights_cleared_attestation")
-    if not _boolean(row.get("standard_deliverable")):
-        missing.append("standard_deliverable_attestation")
+    for key in ("quote_verified", "rights_cleared", "standard_deliverable"):
+        if not _boolean(row.get(key)):
+            missing.append(key + "_attestation")
 
     result = {
         "status": "MISSING_PROVENANCE",
@@ -197,60 +194,96 @@ def option_quote_integrity(row, asof, *, max_age_seconds=MAX_QUOTE_AGE_SECONDS,
         "contract_id": str(contract_id) if contract_id is not None else None,
         "source_id": str(source_id) if source_id is not None else None,
     }
-    if missing:
-        return result
 
-    try:
-        quote_at = stamp(quote_value)
-        captured_at = stamp(captured_value)
-        bid = _number(bid_value, "bid")
-        ask = _number(ask_value, "ask")
-        bid_size = _number(bid_size_value, "bid_size")
-        ask_size = _number(ask_size_value, "ask_size")
-        strike = _number(strike_value, "strike")
-        multiplier = _number(multiplier_value, "multiplier")
-        expiry = date.fromisoformat(str(expiry_value)[:10])
-        side = str(side_value).upper()
+    quote_at = captured_at = expiry = None
+    bid = ask = bid_size = ask_size = strike = multiplier = None
+    side = None
+    if quote_value not in (None, ""):
+        try:
+            quote_at = stamp(quote_value)
+        except (ValueError, TypeError, OverflowError):
+            invalid.append("invalid_quote_timestamp")
+    if captured_value not in (None, ""):
+        try:
+            captured_at = stamp(captured_value)
+        except (ValueError, TypeError, OverflowError):
+            invalid.append("invalid_capture_timestamp")
+    if expiry_value not in (None, ""):
+        try:
+            expiry = date.fromisoformat(str(expiry_value)[:10])
+        except (ValueError, TypeError):
+            invalid.append("invalid_expiry")
+    if side_value not in (None, ""):
+        side_text = str(side_value).upper()
+        side = "C" if side_text in ("C", "CALL") else "P" if side_text in ("P", "PUT") else side_text
+        if side not in ("C", "P"):
+            invalid.append("invalid_option_side")
+
+    for value, name in ((bid_value, "bid"), (ask_value, "ask"),
+                        (bid_size_value, "bid_size"), (ask_size_value, "ask_size"),
+                        (strike_value, "strike"), (multiplier_value, "multiplier")):
+        if value in (None, ""):
+            continue
+        try:
+            parsed = _number(value, name)
+            if name == "bid": bid = parsed
+            elif name == "ask": ask = parsed
+            elif name == "bid_size": bid_size = parsed
+            elif name == "ask_size": ask_size = parsed
+            elif name == "strike": strike = parsed
+            elif name == "multiplier": multiplier = parsed
+        except (ValueError, TypeError, OverflowError):
+            invalid.append("invalid_" + name)
+
+    if bid is not None and ask is not None:
+        if not (0 < bid <= ask):
+            invalid.append("invalid_bid_ask")
+        if bid + ask > 0:
+            spread_pct = 100.0 * (ask - bid) / ((ask + bid) / 2.0)
+            result["spread_pct"] = round(spread_pct, 4) if math.isfinite(spread_pct) else None
+            if not math.isfinite(spread_pct) or spread_pct < 0:
+                invalid.append("invalid_spread")
+            elif spread_pct > max_spread_pct:
+                invalid.append("spread_above_limit")
+    if bid_size is not None and bid_size < 1:
+        invalid.append("insufficient_bid_size")
+    if ask_size is not None and ask_size < 1:
+        invalid.append("insufficient_ask_size")
+    if strike is not None and strike <= 0:
+        invalid.append("invalid_strike")
+    if multiplier is not None and multiplier != 100:
+        invalid.append("unsupported_multiplier")
+
+    if contract_id not in (None, ""):
         occ = _occ_identity(contract_id)
         if occ is None:
             invalid.append("contract_id_not_standard_OCC")
         else:
-            if occ["underlying"] != str(underlying).upper().strip():
+            if underlying not in (None, "") and occ["underlying"] != str(underlying).upper().strip():
                 invalid.append("underlying_contract_id_mismatch")
-            if occ["expiry"] != expiry:
+            if expiry is not None and occ["expiry"] != expiry:
                 invalid.append("expiry_contract_id_mismatch")
-            if occ["side"] != side:
+            if side is not None and occ["side"] != side:
                 invalid.append("side_contract_id_mismatch")
-            if not math.isclose(occ["strike"], strike, abs_tol=0.0005):
+            if strike is not None and not math.isclose(occ["strike"], strike, abs_tol=0.0005):
                 invalid.append("strike_contract_id_mismatch")
-        if side not in ("C", "P"):
-            invalid.append("invalid_option_side")
-        if strike <= 0 or multiplier != 100:
-            invalid.append("unsupported_strike_or_multiplier")
-        if not (0 < bid <= ask):
-            invalid.append("invalid_bid_ask")
-        if bid_size < 1 or ask_size < 1:
-            invalid.append("insufficient_displayed_size")
-        if expiry <= quote_at.date():
-            invalid.append("expired_contract")
-        spread_pct = 100.0 * (ask - bid) / ((ask + bid) / 2.0) if ask + bid > 0 else math.inf
-        result["spread_pct"] = round(spread_pct, 4) if math.isfinite(spread_pct) else None
-        if not math.isfinite(spread_pct) or spread_pct > max_spread_pct:
-            invalid.append("spread_above_limit")
+
+    if quote_at is not None:
         age = (at - quote_at).total_seconds()
-        lag = (captured_at - quote_at).total_seconds()
         result["quote_age_seconds"] = round(age, 3)
-        result["capture_lag_seconds"] = round(lag, 3)
         if not 0 <= age <= max_age_seconds:
             invalid.append("stale_or_future_quote")
-        if not 0 <= lag <= max_capture_lag_seconds or captured_at > at:
-            invalid.append("invalid_capture_chronology")
         quote_session = session_class(quote_at, 0)
         result["session_class"] = quote_session
         if quote_session != "REGULAR" or session_class(at, 0) != "REGULAR":
             invalid.append("outside_regular_option_session")
-    except (ValueError, TypeError, OverflowError):
-        invalid.append("unparseable_or_invalid_quote_fields")
+        if expiry is not None and expiry <= quote_at.date():
+            invalid.append("expired_contract")
+    if quote_at is not None and captured_at is not None:
+        lag = (captured_at - quote_at).total_seconds()
+        result["capture_lag_seconds"] = round(lag, 3)
+        if not 0 <= lag <= max_capture_lag_seconds or captured_at > at:
+            invalid.append("invalid_capture_chronology")
 
     result["invalid_fields"] = sorted(set(invalid))
     result["metadata_valid"] = not result["missing_fields"] and not result["invalid_fields"]
