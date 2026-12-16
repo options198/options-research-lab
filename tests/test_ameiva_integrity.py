@@ -96,6 +96,21 @@ class OptionQuoteIntegrityTests(unittest.TestCase):
         result = option_quote_integrity(dict(self.row, bid="2.00", ask="2.60"), self.at)
         self.assertIn("spread_above_limit", result["invalid_fields"])
 
+    def test_crossed_market_is_rejected_even_when_provenance_is_missing(self):
+        result = option_quote_integrity({"ticker":"NVDA","side":"C","strike":120,
+                                         "expiry":"2026-12-18","bid":4,"ask":3}, self.at)
+        self.assertEqual(result["status"],"INVALID_QUOTE_METADATA")
+        self.assertIn("invalid_bid_ask",result["invalid_fields"])
+        self.assertTrue(result["missing_fields"])
+
+    def test_occ_class_share_root_is_normalized(self):
+        row = dict(self.row, contract_id="BRK B261218C00100000",
+                   underlying="BRK.B", strike="100")
+        result = option_quote_integrity(row, self.at)
+        self.assertTrue(result["metadata_valid"])
+        self.assertFalse(result["independently_authenticated"])
+
+
 
 if __name__ == "__main__":
     unittest.main()
