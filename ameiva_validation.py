@@ -51,7 +51,7 @@ def read_cases(root):
         except (OSError,ValueError):continue
     return result
 def evaluate(root,observations,asof=None):
-    """First eligible exact-target quote per registered contract, no midpoint or missing-exit omission."""
+    """Nearest regular-session quote within five seconds of target; missing exits remain visible."""
     at=stamp(asof or datetime.now(timezone.utc));rows=[]
     for key,c in read_cases(root):
         try:
@@ -83,7 +83,7 @@ def evaluate(root,observations,asof=None):
             rows.append(row)
         except (KeyError,TypeError,ValueError):continue
     mature=[r for r in rows if r["status"]!="PENDING"];resolved=[r["net_hypothetical_pnl"] for r in mature if r["status"]=="RESOLVED_HYPOTHETICAL"]
-    return {"status":"RESEARCH_ONLY","registered":len(rows),"mature":len(mature),"resolved":len(resolved),"unresolved":len(mature)-len(resolved),"mean_resolved_hypothetical_pnl":mean(resolved) if resolved else None,"independent_profitability_verified":False,"actual_fills":False,"rows":rows,"limitations":["No independent quote authentication or external timestamp attestation.","Resolved-only means may be biased; missing exits remain visible.","Exact target quote assumption, no fill or intraperiod path claim."]}
+    return {"status":"RESEARCH_ONLY","registered":len(rows),"mature":len(mature),"resolved":len(resolved),"unresolved":len(mature)-len(resolved),"mean_resolved_hypothetical_pnl":mean(resolved) if resolved else None,"independent_profitability_verified":False,"actual_fills":False,"rows":rows,"limitations":["No independent quote authentication or external timestamp attestation.","Resolved-only means may be biased; missing exits remain visible.","Nearest quote within five seconds of target is a hypothetical mark, not a fill or intraperiod path claim."]}
 
 def report(root,at):
     p=Path(root)/"ameiva_validation_observations.json"
