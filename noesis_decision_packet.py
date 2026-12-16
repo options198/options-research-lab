@@ -36,9 +36,15 @@ def contract_card(row,q,forecast):
     adverse=min(paths,key=lambda p:p["pnl"])
     favorable=max(paths,key=lambda p:p["pnl"])
     return {"contract_id":row["id"],"side":row["side"],"strike":k,"expires_at":q["expires_at"],
-            "quote":{"bid":bid,"ask":ask,"quote_at":q["quote_at"],"source_id":q.get("source_id"),
-                     "iv":q.get("iv"),"bid_size":q.get("bid_size"),"ask_size":q.get("ask_size"),
-                     "spread_cost_dollars":100*(ask-bid),"independently_authenticated":False},
+            "quote":{"contract_id":q["id"],"underlying":q["symbol"],"expiry":q["expires_at"],
+                     "side":q["side"],"strike":k,"multiplier":q.get("multiplier"),
+                     "standard_deliverable":q.get("standard_deliverable"),
+                     "quote_verified":q.get("quote_verified"),"rights_cleared":q.get("rights_cleared"),
+                     "bid":bid,"ask":ask,"quote_at":q["quote_at"],"captured_at":q.get("captured_at"),
+                     "source_id":q.get("source_id"),"fingerprint":q.get("fingerprint"),
+                     "bid_size":q.get("bid_size"),"ask_size":q.get("ask_size"),
+                     "iv":q.get("iv"),"spread_cost_dollars":100*(ask-bid),
+                     "independently_authenticated":False},
             "premium_dollars":100*ask,"full_premium_and_fees_at_risk":risk,
             "expiry_breakeven":k+ask if row["side"]=="C" else k-ask,
             "modeled_net_ev":ev,"modeled_return_on_entry":finite(row["empirical_return"]),
