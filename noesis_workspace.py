@@ -8,6 +8,7 @@ from ameiva_flow import read as read_flow
 from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
 from noesis_market_context import read_context, worker
 import importlib
+import importlib.util
 import json
 import math
 import os
