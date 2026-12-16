@@ -1,6 +1,7 @@
 """NOESIS private research gateway. Localhost only; no trades or broker access."""
 import csv
 from noesis_tape_context import summarize
+from ameiva_validation import report as validation_report
 from ameiva_stream_status import read as read_stream
 from ameiva_flow import read as read_flow
 from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
@@ -211,7 +212,7 @@ def report(root, at=None):
                       "market":market,"contracts":contracts,
                       "research":evidence(bundle,at),
                       "news":filing_context(root,at),
-                      "historical_context":context,"journal":journal_summary(root),"flow":read_flow(root,at),"stream":read_stream(root,at),
+                      "historical_context":context,"journal":journal_summary(root),"flow":read_flow(root,at),"stream":read_stream(root,at),"validation":validation_report(root,at),
                       "readiness":{"verified_live_quotes":False,"independent_profitability":False,"client_access":False,"paid_billing":False},
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. No independent data authentication or calibrated edge."})
