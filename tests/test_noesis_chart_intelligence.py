@@ -26,15 +26,15 @@ class ChartTests(unittest.TestCase):
                 return iter([(self.start+timedelta(minutes=5*i),dict(Open=100,High=101,Low=99,Close=100,Volume=1)) for i in range(6)])
         self.assertEqual(len(normalize(Frame(),self.at)),5)
     def test_contradiction_and_breadth(self):
-        a=dict(ticker="AMD",sector="SEMIS",fresh=True,bar_at="same",price=100,change=1,vwap_est=101,signal="BULLISH_WATCH")
-        b=dict(ticker="SMH",sector="MARKET",fresh=True,bar_at="same",price=100,change=2)
+        a=dict(ticker="AMD",sector="SEMIS",fresh=True,session_class="REGULAR",bar_at="same",bar_end_at=self.at.isoformat(),price=100,change=1,vwap_est=101,signal="BULLISH_WATCH")
+        b=dict(ticker="SMH",sector="MARKET",fresh=True,session_class="REGULAR",bar_at="same",bar_end_at=self.at.isoformat(),price=100,change=2)
         r=summarize({"rows":[a,b]}, {}, {}, self.at)
         t=r["theses"][0]
         self.assertEqual(t["relative_daily_pp"],-1)
         self.assertTrue(t["contradictions"]);self.assertEqual(t["decision"],"PASS")
         self.assertEqual(r["sector_breadth"][0]["above_vwap"],0)
     def test_no_asynchronous_relative_strength(self):
-        a=dict(ticker="AMD",sector="SEMIS",fresh=True,bar_at="a",price=100,change=1,signal="NEUTRAL")
-        b=dict(ticker="SMH",sector="MARKET",fresh=True,bar_at="b",price=100,change=2)
+        a=dict(ticker="AMD",sector="SEMIS",fresh=True,session_class="REGULAR",bar_at="a",bar_end_at=self.at.isoformat(),price=100,change=1,signal="NEUTRAL")
+        b=dict(ticker="SMH",sector="MARKET",fresh=True,session_class="REGULAR",bar_at="b",bar_end_at=(self.at-timedelta(minutes=5)).isoformat(),price=100,change=2)
         self.assertIsNone(summarize({"rows":[a,b]}, {}, {}, self.at)["theses"][0]["relative_daily_pp"])
 if __name__=="__main__":unittest.main()
