@@ -5,13 +5,11 @@ Brand: Ameiva Intelligence. Product: Ameiva Terminal. Planned domain: ameivainte
 - Pulse: local scanner, sector breadth, independently scheduled vendor OHLCV capture and chart analysis.
 - Options: symbol-filterable local chain report and canonical decision dossiers, with per-contract OCC identity, quote/capture timestamp, provenance, bid/ask, size, spread and standard-deliverable metadata gates. Metadata validity is not independent authentication.
 - Session integrity: XNYS calendar classification for regular, premarket, after-hours, closed and early-close sessions; only fresh regular-session bars can feed live screens.
-- Deep Research: auditable source inventory, point-in-time catalyst/expectation gates, mature analog availability, explicit blockers and deterministic opposing-thesis review.
+- Deep Research: daily historical metrics, reported headlines, SEC captures, catalyst reasoning, auditable source inventory, point-in-time catalyst/expectation gates, mature analog availability, explicit blockers and deterministic opposing-thesis review.
 - Research Journal: immutable canonical packet hashes, prospective forecast freezes, contract research cases and common-sample unconditional/price-only/catalyst benchmark scores. Outcome marks are hypothetical quote proxies, not fills.
-- Deep Research: daily historical metrics, reported headlines, SEC captures, catalyst reasoning and contradictions.
 - Foresight: existing historical scenario and volatility research engines, subject to input gates.
 - Sentinel: explicit market-session, quote metadata, forecast watcher and execution blocks. All research verdicts PASS pending independent validation.
 - Launcher: health-probed startup, browser only after response, avoids occupied 8766 using 8767. No local process is killed except a child started by this launcher. Windows health check is pinned to release 0.5.0-founder-rc1.
-- Launcher: health-probed startup, browser only after response, avoids occupied 8766 using 8767. No local process is killed except a child started by this launcher.
 
 ## Validation and release checklist
 1. Combined CI passes on exact head. Browser JS, Python regression suite and launcher health-identity tests; still perform a Windows 10/11 smoke test for scanner CSV schema, chart provider, log output, missing/stale data, and old-server port collision.
