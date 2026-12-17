@@ -359,7 +359,8 @@ def read_evidence_bundle(root):
                 return None,{"status":"TOO_LARGE","file":path.name}
             if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
                 return None,{"status":"CHANGED_DURING_READ","file":path.name}
-            bundle=json.loads(raw)
+            from ameiva_evidence_assembly import unique_object,reject_constant,finite_float
+            bundle=json.loads(raw,object_pairs_hook=unique_object,parse_constant=reject_constant,parse_float=finite_float)
             if not isinstance(bundle,dict) or not isinstance(bundle.get("query"),dict):
                 return None,{"status":"INVALID_SCHEMA","file":path.name}
             return bundle,{"status":"PARSED_UNVERIFIED","file":path.name}
@@ -422,65 +423,43 @@ def report(root, at=None):
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. Session-aware observations and quote metadata checks are not independent feed authentication or calibrated edge."})
 def forecast_freeze_worker(root,stop,interval=1.0):
-    """Watch for new prospective bundles and freeze their forecasts without waiting for the 30s UI poll."""
-    root=Path(root)
-    seen={}
+    """Track actual assembled content, not only manifest mtime; never rebase decisions."""
+    from noesis_reasoning import fingerprint
+    root=Path(root);last=None
     FORECAST_FREEZE_STATUS["active"]=True
     try:
         while not stop.wait(interval):
-            # Follow the same preferred input as the state reader; do not freeze a shadowed legacy file.
-            candidates=evidence_paths(root)
-            for path in candidates:
-                if not path.exists():continue
-                candidates=[path]
-                break
-            for path in candidates:
-                try:
-                    before=path.stat()
-                    if before.st_size>20_000_000:
-                        seen[str(path)]=(before.st_size,before.st_mtime_ns)
-                        continue
-                    signature=(before.st_size,before.st_mtime_ns)
-                    if seen.get(str(path))==signature:
-                        continue
-                    bundle,source_status=read_evidence_bundle(root)
-                    if bundle is None:
-                        FORECAST_FREEZE_STATUS["last_error"]=source_status["status"]
-                        continue
-                    after=path.stat()
-                    if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
-                        continue
-                    if not isinstance(bundle,dict) or bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
-                        seen[str(path)]=signature
-                        continue
-                    observed_at=datetime.now(timezone.utc)
-                    decision_at=bundle.get("query",{}).get("decision_at")
-                    if not decision_at or not 0<=age(observed_at,decision_at)<=5:
-                        seen[str(path)]=signature
-                        continue
-                    result=evidence(bundle,observed_at,root)
-                    from ameiva_desk_r12 import current_alerts
-                    from ameiva_supervisor import persist_alerts
-                    publish_at=datetime.now(timezone.utc)
-                    persist_alerts(root,current_alerts({"research":result},publish_at),publish_at)
-                    freeze=result.get("forecast_freeze") or {}
-                    if freeze.get("status")=="FROZEN":
-                        FORECAST_FREEZE_STATUS["last_case_id"]=freeze.get("case_id")
-                        FORECAST_FREEZE_STATUS["last_bundle"]=path.name
-                        FORECAST_FREEZE_STATUS["last_error"]=None
-                    elif freeze.get("status")=="BLOCKED":
-                        FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
-                    else:
-                        FORECAST_FREEZE_STATUS["last_error"]="No eligible forecast distribution returned"
-                    seen[str(path)]=signature
-                except FileNotFoundError:
+            try:
+                bundle,source_status=read_evidence_bundle(root)
+                if bundle is None:
+                    FORECAST_FREEZE_STATUS["last_error"]=source_status["status"]
                     continue
-                except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
-                    FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
-                    continue
+                signature=fingerprint(bundle)
+                if last==signature:continue
+                if bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
+                    last=signature;continue
+                observed_at=datetime.now(timezone.utc)
+                decision_at=bundle.get("query",{}).get("decision_at")
+                if not decision_at or not 0<=age(observed_at,decision_at)<=5:
+                    FORECAST_FREEZE_STATUS["last_error"]="Decision stale or future"
+                    last=signature;continue
+                result=evidence(bundle,observed_at,root)
+                from ameiva_desk_r12 import current_alerts
+                from ameiva_supervisor import persist_alerts
+                publish_at=datetime.now(timezone.utc)
+                persist_alerts(root,current_alerts({"research":result},publish_at),publish_at)
+                freeze=result.get("forecast_freeze") or {}
+                if freeze.get("status")=="FROZEN":
+                    FORECAST_FREEZE_STATUS.update(last_case_id=freeze.get("case_id"),last_bundle=source_status.get("file"),last_error=None)
+                elif freeze.get("status")=="BLOCKED":
+                    FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
+                else:
+                    FORECAST_FREEZE_STATUS["last_error"]="No eligible forecast distribution returned"
+                last=signature
+            except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
+                FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
     finally:
         FORECAST_FREEZE_STATUS["active"]=False
-
 
 
 def serve(root,port=8766,collect_context=False):
