@@ -1,5 +1,6 @@
 """Local descriptive evidence synthesis. Does not replace canonical catalyst reasoning."""
 from noesis_chart_intelligence import analyze
+from ameiva_trader_intelligence_r2 import analyze as trader_research
 from statistics import median
 import math
 
@@ -92,6 +93,7 @@ def summarize(market, context, contracts, at):
     return {
         "status": "DESCRIPTIVE_RESEARCH_ONLY",
         "sector_breadth": breadth, "charts": charts, "theses": theses,
+        "trader_intelligence": trader_research(market),
         "execution_authorized": False,
         "limitations": [
             "Breadth includes only scanner-universe rows with fresh regular-session timestamps.",
