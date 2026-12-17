@@ -52,7 +52,7 @@ def session_class(value, duration_seconds=0):
         return "CLOSED"
     opened, closed = bounds
     end = start + timedelta(seconds=duration)
-    if opened <= start and end <= closed:
+    if opened <= start < closed and end <= closed:
         return "REGULAR"
     if end <= opened:
         return "PREMARKET"
@@ -142,7 +142,10 @@ def _occ_identity(contract_id):
         return None
     root, ymd, side, strike = match.groups()
     year = 2000 + int(ymd[:2])
-    expiry = date(year, int(ymd[2:4]), int(ymd[4:6]))
+    try:
+        expiry = date(year, int(ymd[2:4]), int(ymd[4:6]))
+    except ValueError:
+        return None
     return {"underlying": re.sub(r"[\s.]", "", root.upper()), "expiry": expiry, "side": side, "strike": int(strike) / 1000.0}
 
 
