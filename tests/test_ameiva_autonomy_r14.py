@@ -39,6 +39,30 @@ class ShadowTests(unittest.TestCase):
             capture(d,inputs(),{},AT)
             capture(d,[],{"CRWV":{TARGET-timedelta(minutes=1):(100,101,99,101,1)}},TARGET)
             self.assertEqual(score(d,AT)["counts"].get("resolved_slots",0),0)
+    def test_future_label_is_unresolved_not_corrupt(self):
+        with tempfile.TemporaryDirectory() as d:
+            capture(d,inputs(),{},AT)
+            capture(d,[],{"CRWV":{TARGET-timedelta(minutes=1):(100,101,99,101,1)}},TARGET)
+            counts=score(d,AT)["counts"]
+            self.assertEqual(counts["unresolved_slots"],1)
+            self.assertEqual(counts.get("invalid_records",0),0)
+    def test_rehashed_wrong_horizon_rejected(self):
+        from ameiva_shadow_r14 import read,write_once
+        with tempfile.TemporaryDirectory() as d:
+            capture(d,inputs(),{},AT)
+            p=next((Path(d)/"ameiva_shadow_r14"/"cases").glob("*/*.json"))
+            c=read(p);p.unlink()
+            c["target_at"]=(TARGET+timedelta(minutes=1)).isoformat()
+            write_once(p,c)
+            self.assertEqual(score(d,AT)["counts"]["invalid_records"],1)
+    def test_atomic_record_no_overwrite(self):
+        from ameiva_shadow_r14 import read,write_once
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"record.json"
+            self.assertTrue(write_once(p,{"value":1}))
+            self.assertFalse(write_once(p,{"value":2}))
+            self.assertEqual(read(p),{"value":1})
+            self.assertEqual(list(Path(d).iterdir()),[p])
     def test_adaptive_selection_needs_prior_mature_days(self):
         days={}
         for i in range(21):
