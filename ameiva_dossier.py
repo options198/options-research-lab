@@ -1,6 +1,7 @@
 """Ameiva's auditable, multi-source research dossier and opposing-thesis inventory."""
 import hashlib
 import json
+from ameiva_news_relevance_r17 import mentions
 
 
 def _digest(value):
@@ -50,7 +51,8 @@ def build(state):
     headlines = []
     for symbol, item in (history.get("symbols") or {}).items():
         for headline in item.get("headlines", []):
-            headlines.append(dict(headline, ticker=symbol))
+            if isinstance(headline,dict) and mentions(headline.get("headline"),symbol):
+                headlines.append(dict(headline, ticker=symbol))
     headlines.sort(key=lambda x: x.get("published_at", ""), reverse=True)
 
     regular_rows = [r for r in rows if r.get("fresh") and r.get("session_class") == "REGULAR"]
@@ -150,7 +152,7 @@ def build(state):
         if headlines:
             related = [h for h in headlines if h.get("ticker") == symbol]
             if related:
-                unknowns.append(str(len(related)) + " reported headline(s) require point-in-time expectation and source verification.")
+                unknowns.append(str(len(related)) + " title-matched reported headline(s) require point-in-time expectation and source verification.")
         if not bull:
             bull.append("No current regular-session bullish evidence passed the local gates.")
         if not bear:
