@@ -2,6 +2,7 @@
 from noesis_chart_intelligence import analyze
 from ameiva_trader_intelligence_r2 import analyze as trader_research
 from statistics import median
+from ameiva_unified_r5 import snapshot as unified_snapshot
 import math
 
 
@@ -94,6 +95,7 @@ def summarize(market, context, contracts, at):
         "status": "DESCRIPTIVE_RESEARCH_ONLY",
         "sector_breadth": breadth, "charts": charts, "theses": theses,
         "trader_intelligence": trader_research(market),
+        "unified_market": unified_snapshot(market,at),
         "execution_authorized": False,
         "limitations": [
             "Breadth includes only scanner-universe rows with fresh regular-session timestamps.",
