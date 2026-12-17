@@ -24,6 +24,7 @@ def choose(question,state,last_symbol=None):
     if re.search(r"histor|compare|relative|regime|sector",q):routes+=["history","breadth"]
     if re.search(r"risk|status|health|fresh|data|integrity",q):routes+=["integrity"]
     if re.search(r"deep research|full (analysis|dossier)|comprehensive|dossier|countercase|challenge|thesis",q):routes+=["dossier"]
+    if re.search(r"trader|\\bsam\\b|smartertrader|shentrades|gap|distribution|relative strength|momentum",q):routes+=["trader_intelligence"]
     if not routes:routes=["charts","theses","history","news","dossier"] if symbols else ["breadth","integrity","dossier"]
     return symbols,list(dict.fromkeys(["market"]+routes+["integrity"]))
 
@@ -116,6 +117,15 @@ def research(question,state,last_symbol=None):
                          "blockers":dossier.get("blockers"),"next_research_actions":dossier.get("next_research_actions")}
             lines.append(f"Research dossier: {dossier.get('status')}; audit SHA-256 {dossier.get('audit',{}).get('sha256','unavailable')}; blockers {len(dossier.get('blockers',[]))}.")
             for blocker in dossier.get("blockers",[])[:8]:lines.append("Dossier blocker: "+blocker)
+        elif route=="trader_intelligence":
+            from ameiva_trader_intelligence_r2 import analyze, REGISTRY
+            report=tape.get("trader_intelligence") or analyze(market)
+            rows=[r for r in report.get("rows",[]) if keep(r)]
+            data[route]={**report,"rows":rows[:40],"hypothesis_registry":REGISTRY}
+            lines.append("Trader research: 14 hypothesis sources, zero independently validated trader models. Sam catalyst and premium residual research remain priority; no reported trades are training labels.")
+            for r in rows[:10]:
+                lines.append(f"{r['ticker']}: {r['hypothesis']}; vs {r['benchmark']} daily/5m/15m relative pp {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])}; missing {', '.join(r['missing']) or 'none in this descriptive screen'}. PASS.")
+            if not rows:lines.append("No fresh aligned regular-session trader hypotheses available.")
         elif route=="integrity":
             data[route]={"asof":state.get("asof"),"readiness":state.get("readiness"),"market_session":state.get("market_session",market.get("current_session")),
                          "quote_status_counts":contracts.get("quote_status_counts",{}),"forecast_validation":state.get("forecast_validation",{}),
