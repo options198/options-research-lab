@@ -33,7 +33,12 @@ def news_for(history,at):
             out.append(dict(title=title[:400],published_at=pub.isoformat(),publisher=r.get("publisher"),
                             url=url,category=catalyst_tag(title),status="UNVERIFIED_VENDOR_HEADLINE"))
         except (ValueError,TypeError,KeyError):continue
-    return sorted(out,key=lambda r:r["published_at"],reverse=True)[:12]
+    # Transparent relevance heuristic, not a learned impact or surprise estimate.
+    weights={"EARNINGS / GUIDANCE":4,"FINANCING":3,"REGULATORY":3,"BUSINESS DEVELOPMENT":2,"ANALYST UPDATE":1,"GENERAL NEWS":0}
+    for r in out:
+        hours=(at-stamp(r["published_at"])).total_seconds()/3600
+        r["research_priority"]=round(weights[r["category"]]+max(0,1-hours/24),3)
+    return sorted(out,key=lambda r:(r["research_priority"],r["published_at"]),reverse=True)[:12]
 
 def current_alerts(state,at):
     wrapper=(state.get("research") or {}).get("decision_packet") or {}
