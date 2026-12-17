@@ -79,4 +79,13 @@ class R4(unittest.TestCase):
         self.assertEqual(r["trigger"],"TIME_EXIT")
         self.assertEqual(r["pnl"],-5)
 
+    def test_learning_error_flags(self):
+        from ameiva_learning_r4 import review
+        r=forecast_row(date(2026,12,16),"failure",up=False)
+        r.update(q10=-.01,q50=.01,q90=.03,predicted_iv_change=.02)
+        r["outcome"].update(log_return=-.05,iv_change=-.01)
+        out=review([r],expected_ids=["failure"],observed_by="2026-12-17T00:00:00+00:00")
+        self.assertEqual(set(out["cases"][0]["tags"]),{"DIRECTION_MISS","BELOW_PREDICTED_INTERVAL","IV_DIRECTION_MISS"})
+        self.assertFalse(out["automatic_retraining_authorized"])
+
 if __name__=="__main__":unittest.main()
