@@ -61,8 +61,14 @@ def local_market(root, at):
     if not path.is_file():path = root/"noesis_latest_scan.csv"
     session = current_session(at)
     try:
+        before=path.stat()
         rows = csv_rows(path)
+        after=path.stat()
+        if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
+            return {"status":"SCANNER_CHANGED_DURING_READ","rows":[],"quote_verified":False,
+                    "current_session":session,"fresh_regular_count":0}
         out=[]
+        rejected=0
         for r in rows:
             try:
                 integrity = market_bar_integrity(r["Bar_Time_CT"], at, interval_seconds=60, max_age_seconds=MAX_AGE)
@@ -79,6 +85,7 @@ def local_market(root, at):
                     "signal":r.get("Signal") if fresh else "PASS_"+status,
                 })
             except (KeyError,ValueError,TypeError,OverflowError):
+                rejected+=1
                 continue
         if any(x["fresh"] for x in out):
             status = "REGULAR_SESSION_RECENT_BARS_UNVERIFIED"
@@ -90,8 +97,10 @@ def local_market(root, at):
             status = "STALE_OR_MISSING"
         return {"status":status,"rows":out,"source":"local scanner / Yahoo minute bars",
                 "quote_verified":False,"current_session":session,
-                "fresh_regular_count":sum(bool(x["fresh"]) for x in out)}
-    except (OSError,csv.Error):
+                "fresh_regular_count":sum(bool(x["fresh"]) for x in out),
+                "raw_row_count":len(rows),"rejected_row_count":rejected,
+                "file_written_at":datetime.fromtimestamp(before.st_mtime,timezone.utc).isoformat()}
+    except (OSError,csv.Error,UnicodeError):
         return {"status":"MISSING","rows":[],"quote_verified":False,"current_session":session,
                 "fresh_regular_count":0}
 
