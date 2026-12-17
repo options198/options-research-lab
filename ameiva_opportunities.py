@@ -1,4 +1,5 @@
 """Ameiva opportunity desk: separate canonical research candidates from watchlists and raw quotes."""
+import ameiva_lab
 from ameiva_integrity import option_quote_integrity
 
 
@@ -15,13 +16,14 @@ def build(market,tape,contracts,research,asof=None):
         packet_age=(current-decision).total_seconds()
     except (ValueError,TypeError):
         packet_age=None
-    packet_fresh=packet_age is not None and 0<=packet_age<=5
+    packet_fresh=ameiva_lab.packet_label(research.get("decision_packet"),asof_value)=="CURRENT_PROSPECTIVE_RESEARCH"
+    allowed=packet_fresh and not ameiva_lab.missing_evidence(packet)
     candidates=[]
     rejected=0
     for horizon,view in (packet.get("horizons") or {}).items():
         rejected+=len(view.get("rejected",[]))
         for c in view.get("contracts",[]):
-            if c.get("passes_provisional_model_filters") is not True or c.get("decision")!="PASS":
+            if not allowed or c.get("passes_provisional_model_filters") is not True or c.get("decision")!="PASS":
                 rejected+=1
                 continue
             q=c.get("quote") or {}
@@ -67,7 +69,7 @@ def build(market,tape,contracts,research,asof=None):
         "raw_contract_observations":contracts.get("rows",[]),
         "counts":{"candidates":len(candidates),"watchlist":len(watchlist),
                   "raw_contract_observations":len(contracts.get("rows",[])),"rejected_or_filtered":rejected},
-        "blockers":packet.get("blockers",[]) if packet else [
+        "blockers":sorted(set(packet.get("blockers",[])+ameiva_lab.missing_evidence(packet))) if packet else [
             "No current canonical decision dossier is available.",
             "A fresh point-in-time evidence bundle with market, history, catalyst and option-chain inputs is required.",
             "Raw scanner rows and unverified option observations cannot be promoted into contract candidates."

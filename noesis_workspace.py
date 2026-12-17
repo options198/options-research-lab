@@ -10,6 +10,8 @@ from ameiva_integrity import market_bar_integrity, current_session, option_quote
 from ameiva_dossier import build as build_dossier
 from ameiva_operational_status import build as operational_status
 from ameiva_build import BUILD_ID
+import ameiva_lab
+import ameiva_policy
 from noesis_market_context import read_context, worker
 import importlib
 import importlib.util
@@ -20,14 +22,14 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODES = ("Opportunity Desk", "Assistant", "Pulse", "Flow", "Options", "Deep Research", "Foresight", "Research Journal", "Sentinel")
+MODES = ("Strategy Lab", "Opportunity Desk", "Assistant", "Pulse", "Flow", "Options", "Deep Research", "Foresight", "Research Journal", "Sentinel")
 BRAND = "Ameiva Intelligence"
 PRODUCT = "Ameiva Terminal"
 RELEASE = "0.5.1-founder-rc1"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
     "catalyst_reasoning": ("noesis_reasoning", "reason"),
-    "volatility": ("volatility_intelligence", "forecast_variance"),
+    "volatility": ("ameiva_lab", "dated_variance"),
     "contract_ev": ("empirical_contract", "research_rank"),
     "valuation": ("catalyst_integration", "research_run"),
 }
@@ -183,6 +185,8 @@ def evidence(bundle,at,root=None):
             raise ValueError("research decision stale or future")
         from session_clock import EquitySessionClock
         clock=EquitySessionClock()
+        if bundle.get("variance_panel") and bundle.get("variance_history") and bundle["variance_panel"]!=bundle["variance_history"]:
+            raise ValueError("conflicting variance inputs")
         if bundle.get("data_kind"):
             if decision_age<=5:
                 result["catalyst_reasoning"]=invoke("catalyst_reasoning",bundle)
@@ -198,8 +202,11 @@ def evidence(bundle,at,root=None):
         rows=bundle.get("history")
         if rows is not None:
             result["historical"]=invoke("historical",rows,q,clock=clock)
-        if "variance_panel" in bundle:
-            result["volatility"]=invoke("volatility",bundle["variance_panel"],q["decision_at"],clock=clock)
+        engines = ((result["catalyst_reasoning"].get("result") or {}).get("engines") or {})
+        if engines.get("volatility",{}).get("invoked"):
+            result["volatility"] = {"status":"RAN_RESEARCH_ONLY","result":engines["volatility"]["result"]}
+        elif "variance_panel" in bundle:
+            result["volatility"]=invoke("volatility",bundle["variance_panel"],q["decision_at"],clock=clock,symbol=q.get("issuer"))
         if rows is not None and "market" in bundle and "contracts" in bundle:
             if decision_age>5:
                 result["contract_ev"]={"status":"BLOCKED","reason":"decision older than 5 seconds at report time"}
@@ -207,6 +214,10 @@ def evidence(bundle,at,root=None):
             else:
                 contract_results={}
                 for horizon in (60,390,780):
+                    existing = engines.get("empirical_contract",{}).get(str(horizon),{})
+                    if existing.get("invoked"):
+                        contract_results[str(horizon)]={"status":"RAN_RESEARCH_ONLY","result":existing["result"]}
+                        continue
                     contract_results[str(horizon)]=invoke("contract_ev",rows,q,bundle["market"],bundle["contracts"],horizon,
                                                            clock=clock,pricing="american",max_age=5,max_skew=3)
                 result["contract_ev_by_horizon"]=contract_results
@@ -226,11 +237,21 @@ def evidence(bundle,at,root=None):
                 engines=dict(packet_report.get("engines",{}))
                 engines["empirical_contract"]={h:{"result":v["result"]} for h,v in ready_contracts.items()}
                 packet_report["engines"]=engines
-                packet=build(packet_report,bundle)
+                packet=ameiva_lab.economics(build(packet_report,bundle))
+                chart=ameiva_policy.chart_at(bundle)
+                for key in ("opening_high","opening_low"):
+                    if key in chart:
+                        packet[key]=chart[key]
                 if root is not None:
                     save_packet(root,packet)
+                    if packet.get("data_kind")=="PROSPECTIVE_RESEARCH":
+                        try:
+                            n=ameiva_policy.register(root,packet,bundle,datetime.now(timezone.utc))
+                            result["policy_freeze"]={"status":"REGISTERED" if n else "NO_NEW_CASE","added":n}
+                        except Exception as err:
+                            result["policy_freeze"]={"status":"BLOCKED","reason":str(err)[:160]}
                 result["decision_packet"]={"status":"RESEARCH_ONLY","result":packet}
-            except (ValueError,KeyError,TypeError,OverflowError) as exc:
+            except (ValueError,KeyError,TypeError,OverflowError,AttributeError,IndexError) as exc:
                 result["decision_packet"]={"status":"BLOCKED","reason":str(exc)[:180]}
     except Exception as exc:
         result["bundle"]={"status":"BLOCKED","reason":type(exc).__name__+": "+str(exc)[:180]}
@@ -352,6 +373,7 @@ def read_evidence_bundle(root):
     return None,{"status":"MISSING","file":None}
 
 def report(root, at=None):
+    live_clock=at is None
     root=Path(root)
     at=at or datetime.now(timezone.utc)
     bundle,bundle_status=read_evidence_bundle(root)
@@ -374,7 +396,18 @@ def report(root, at=None):
             forecast_freeze={"status":"FROZEN","case_id":freeze_forecasts(root,reasoning_result,bundle,datetime.now(timezone.utc))}
         except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
             forecast_freeze={"status":"BLOCKED","reason":str(exc)[:180]}
-    opportunities=build_opportunities(market,tape,contracts,research_state,at)
+    wrapper=research_state.get("decision_packet") or {}
+    packet=wrapper.get("result") or {}
+    assessed=max(at,datetime.now(timezone.utc)) if live_clock else at
+    label=ameiva_lab.packet_label(wrapper,assessed)
+    wrapper["label"]=label
+    try:
+        strategies=ameiva_policy.report(root,assessed)
+    except Exception as err:
+        strategies={"status":"BLOCKED","error":type(err).__name__,"decision":"PASS","rows":[]}
+    opportunities=build_opportunities(market,tape,contracts,research_state,assessed)
+    thesis_checks=ameiva_lab.review_thesis(packet,tape,assessed)
+    at=assessed
     news=filing_context(root,at)
     stream=read_stream(root,at)
     flow=read_flow(root,at)
@@ -392,13 +425,14 @@ def report(root, at=None):
                       "research":research_state,"news":news,"historical_context":context,
                       "journal":journal_summary(root),"flow":flow,"stream":stream,"validation":validation,
                       "forecast_validation":forecast_validation,"forecast_freeze":forecast_freeze,
+                      "strategy_lab":strategies,"thesis_checks":thesis_checks,"packet_label":label,
                       "evidence_bundle_status":bundle_status,
                       "operational_status":operational_status(market,contracts,tape,research_state,forecast_validation,
                            bundle_present=bundle is not None,worker=FORECAST_FREEZE_STATUS),
                       "readiness":{"verified_live_quotes":False,"contract_quote_metadata_valid":contracts.get("quote_metadata_valid_count",0)>0,
                                    "regular_session_market_bars":market.get("fresh_regular_count",0)>0,
                                    "canonical_dossier":bool((research_state.get("decision_packet") or {}).get("result")),
-                                   "canonical_dossier_current":bool((research_state.get("decision_packet") or {}).get("result") and not (research_state.get("decision_packet") or {}).get("cached")),
+                                   "canonical_dossier_current":label=="CURRENT_PROSPECTIVE_RESEARCH",
                                    "deterministic_adversarial_review":True,"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),
                                    "prospective_forecasts_frozen":forecast_validation.get("registered",0)>0,
                                    "independent_profitability":False,
@@ -443,6 +477,7 @@ def forecast_freeze_worker(root,stop,interval=1.0):
                         seen[str(path)]=signature
                         continue
                     result=evidence(bundle,observed_at,root)
+                    FORECAST_FREEZE_STATUS["policy_freeze"]=result.get("policy_freeze",{})
                     freeze=result.get("forecast_freeze") or {}
                     if freeze.get("status")=="FROZEN":
                         FORECAST_FREEZE_STATUS["last_case_id"]=freeze.get("case_id")
@@ -481,13 +516,19 @@ def serve(root,port=8766,collect_context=False):
             host=self.headers.get("Host","")
             if host not in ("127.0.0.1:"+str(port),"localhost:"+str(port)) or self.headers.get("Origin")!="http://"+host:
                 self.send_error(403);return
-            if self.path not in ("/api/ask","/api/forget"):self.send_error(404);return
+            if self.path not in ("/api/ask","/api/forget","/api/lab","/api/trace"):self.send_error(404);return
             try:
                 if self.headers.get_content_type()!="application/json":raise ValueError("JSON required")
                 size=int(self.headers.get("Content-Length","0"))
                 if not 0<size<=8192:raise ValueError("invalid request size")
                 body=json.loads(self.rfile.read(size))
                 if not isinstance(body,dict):raise ValueError("invalid request")
+                if self.path=="/api/trace":
+                    self.send_json(ameiva_lab.trace(root,body))
+                    return
+                if self.path=="/api/lab":
+                    self.send_json(ameiva_lab.manual(body))
+                    return
                 from ameiva_agent import ask,forget
                 if self.path=="/api/forget":
                     forget(root,body.get("session"))
@@ -506,7 +547,7 @@ def serve(root,port=8766,collect_context=False):
             elif self.path=="/healthz":
                 import sys,importlib.util
                 from ameiva_agent import MODEL_CONNECTIVITY
-                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_lab","ameiva_policy","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"

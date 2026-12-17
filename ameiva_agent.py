@@ -1,4 +1,5 @@
 """Ameiva research agent. Bounded tool loop, local memory, no order tools."""
+import ameiva_lab
 import json,os,sqlite3,re,uuid
 from datetime import datetime,timezone
 from pathlib import Path
@@ -12,7 +13,7 @@ MAX_ROUNDS=4
 MAX_TOOLS=12
 VERSION="AMEIVA_AGENT_R1"
 MODEL_CONNECTIVITY={"verified":False,"last_success_at":None,"last_error_type":None}
-TOPICS={"market":"market data","chart":"chart momentum VWAP","catalyst":"news earnings guidance",
+TOPICS={"strategies":"strategy learning and thesis deterioration","market":"market data","chart":"chart momentum VWAP","catalyst":"news earnings guidance",
         "historical":"historical relative strength","contracts":"options contracts expected value",
         "forecast":"forecast volatility scenarios","risk":"risk integrity data","breadth":"sector regime",
         "flow":"options flow signed delta activity","stream":"stream quote freshness",
@@ -48,17 +49,20 @@ def shortlist(state,symbols):
     asof=state.get("asof") or p.get("decision_at")
     try:packet_age=(datetime.fromisoformat(str(asof).replace("Z","+00:00"))-datetime.fromisoformat(str(p["decision_at"]).replace("Z","+00:00"))).total_seconds() if p.get("decision_at") else None
     except (ValueError,TypeError):packet_age=None
-    packet_fresh=packet_age is not None and 0<=packet_age<=5
+    label=ameiva_lab.packet_label(state["research"]["decision_packet"],asof)
+    if label!="CURRENT_PROSPECTIVE_RESEARCH" or ameiva_lab.missing_evidence(p):
+        return dict(status="INCOMPLETE_EVIDENCE" if label=="CURRENT_PROSPECTIVE_RESEARCH" else label,
+                    decision="PASS",candidates=[],blockers=ameiva_lab.missing_evidence(p),live_authorized=False)
     cards=[]
     for h,v in p.get("horizons",{}).items():
         for c in v.get("contracts",[]):
             if c.get("passes_provisional_model_filters") is True and c.get("decision")=="PASS":
                 quote=c.get("quote") or {}
                 quote_gate=option_quote_integrity(quote,asof) if quote and asof else {"status":"MISSING_QUOTE_CONTEXT","metadata_valid":False,"independently_authenticated":False}
-                if packet_fresh and not quote_gate.get("metadata_valid"):
+                if not quote_gate.get("metadata_valid"):
                     continue
-                cards.append({"symbol":p["symbol"],"horizon":h,"contract_id":c["contract_id"],"quote":quote,"quote_metadata_status":quote_gate.get("status"),"quote_metadata_valid":quote_gate.get("metadata_valid",False),"quote_authenticated":False,"packet_age_seconds":packet_age,"candidate_type":("PROSPECTIVE_RESEARCH" if packet_fresh else "CACHED_STALE_RESEARCH") if packet_kind=="PROSPECTIVE_RESEARCH" else "HISTORICAL_OR_SYNTHETIC_RESEARCH","premium_dollars":c["premium_dollars"],"modeled_net_ev":c["modeled_net_ev"],"joint_stress_ev":c["joint_stress_ev"],"risk_dollars":c["full_premium_and_fees_at_risk"],"positive_scenario_weight":c["positive_scenario_weight"],"probability_calibrated":False,"data_kind":packet_kind,"decision_at":p.get("decision_at"),"status":"HYPOTHETICAL_RESEARCH_CANDIDATE_NOT_BUY"})
-    return {"status":("RESEARCH_ONLY" if packet_fresh else "CACHED_STALE_RESEARCH") if cards else "NO_ELIGIBLE_CANDIDATES","decision":"PASS","candidates":cards[:30],"blockers":p.get("blockers",[]),"live_authorized":False,"client_recommendation_authorized":False}
+                cards.append({"symbol":p["symbol"],"horizon":h,"contract_id":c["contract_id"],"quote":quote,"quote_metadata_status":quote_gate.get("status"),"quote_metadata_valid":quote_gate.get("metadata_valid",False),"quote_authenticated":False,"packet_age_seconds":packet_age,"candidate_type":packet_kind,"premium_dollars":c["premium_dollars"],"modeled_net_ev":c["modeled_net_ev"],"joint_stress_ev":c["joint_stress_ev"],"risk_dollars":c["full_premium_and_fees_at_risk"],"stress_zero_ev_premium":c.get("stress_zero_ev_premium"),"positive_scenario_weight":c["positive_scenario_weight"],"probability_calibrated":False,"data_kind":packet_kind,"decision_at":p.get("decision_at"),"status":"HYPOTHETICAL_RESEARCH_CANDIDATE_NOT_BUY"})
+    return {"status":"RESEARCH_ONLY" if cards else "NO_ELIGIBLE_CANDIDATES","decision":"PASS","candidates":cards[:30],"blockers":p.get("blockers",[]),"live_authorized":False,"client_recommendation_authorized":False}
 def tool_schema():
     symbol_args={"type":"object","properties":{"symbols":{"type":"array","items":{"type":"string"}}},"required":["symbols"],"additionalProperties":False}
     return [{"type":"function","name":"research_python","description":"Read current local Python research evidence for one topic and up to five ticker symbols.","strict":True,"parameters":{"type":"object","properties":{"topic":{"type":"string","enum":list(TOPICS)},"symbols":{"type":"array","items":{"type":"string"}}},"required":["topic","symbols"],"additionalProperties":False}},
@@ -77,6 +81,8 @@ def dispatch(name,args,state):
     if name=="challenge_thesis":
         local={"symbols":syms,"tools":["market","charts","history","news","contracts","integrity"]}
         return adversarial_review("Challenge the thesis for "+", ".join(syms),local,dossier)
+    if name=="research_python" and args.get("topic")=="strategies":
+        return {"comparison":state.get("strategy_lab",{}),"thesis":state.get("thesis_checks",[]),"decision":"PASS"}
     if name=="research_python" and args.get("topic")=="stream":
         f=state.get("stream",{"status":"MISSING_STREAM","quotes":[]})
         return dict(f,quotes=[r for r in f.get("quotes",[]) if not syms or any(r["contract_id"].startswith(s) for s in syms)])

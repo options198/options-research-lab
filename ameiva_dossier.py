@@ -1,4 +1,5 @@
 """Ameiva's auditable, multi-source research dossier and opposing-thesis inventory."""
+import ameiva_lab
 import hashlib
 import json
 
@@ -42,7 +43,8 @@ def build(state):
                           datetime.fromisoformat(str(packet["decision_at"]).replace("Z","+00:00"))).total_seconds()
         except (ValueError,TypeError):
             packet_age = None
-    canonical_fresh = bool(packet and not packet_wrapper.get("cached") and packet_age is not None and 0 <= packet_age <= 5)
+    label = ameiva_lab.packet_label(packet_wrapper,at)
+    canonical_fresh = label == "CURRENT_PROSPECTIVE_RESEARCH"
     forecast_engine = research.get("catalyst_reasoning") or {}
     forecast_result = forecast_engine.get("result") or {}
     volatility = research.get("volatility") or {}
@@ -62,7 +64,7 @@ def build(state):
         1 for horizon in (packet.get("horizons", {}) or {}).values()
         for candidate in horizon.get("contracts", [])
         if candidate.get("passes_provisional_model_filters") is True
-    ) if packet else 0
+    ) if packet and canonical_fresh and not ameiva_lab.missing_evidence(packet) else 0
     history_available = history.get("status") == "DESCRIPTIVE_UNVERIFIED" and bool(history.get("symbols"))
     catalyst_available = bool(headlines or news.get("records"))
     catalyst_questions = forecast_result.get("questions") or (packet or {}).get("questions", {})
@@ -93,6 +95,8 @@ def build(state):
         blockers.append("No option row passed quote metadata checks; missing provenance is not treated as a valid quote.")
     if not canonical_available:
         blockers.append("No canonical model decision packet is available.")
+    elif packet.get("data_kind") != "PROSPECTIVE_RESEARCH":
+        blockers.append("Simulation, historical or unknown evidence. Excluded from prospective research.")
     elif not canonical_fresh:
         blockers.append("The latest canonical packet is cached or stale; it is historical research context, not a current candidate.")
     if canonical_available and not canonical_candidate_count:
@@ -215,7 +219,7 @@ def build(state):
         "flow": {"status": flow.get("status", "MISSING_FLOW"),
                  "rows": len(flow.get("rows", [])),
                  "institutional_identity_verified": False},
-        "canonical_model": {"status": ("CACHED_STALE_RESEARCH_PACKET" if not canonical_fresh else ("AVAILABLE_RESEARCH_ONLY" if canonical_candidate_count else "NO_ELIGIBLE_CONTRACTS")) if canonical_available else "MISSING",
+        "canonical_model": {"status": ((label if label!="CACHED_STALE_RESEARCH" else "CACHED_STALE_RESEARCH_PACKET") if not canonical_fresh else ("AVAILABLE_RESEARCH_ONLY" if canonical_candidate_count else "NO_ELIGIBLE_CONTRACTS")) if canonical_available else "MISSING",
                             "candidate_count": canonical_candidate_count,
                             "age_seconds": packet_age,
                             "data_kind": packet.get("data_kind") if packet else None,
