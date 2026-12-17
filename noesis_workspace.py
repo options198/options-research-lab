@@ -82,6 +82,10 @@ def local_market(root, at):
                     "current_session":integrity["current_session"],"freshness_status":status,
                     "session_open_at":integrity["session_open_at"],"session_close_at":integrity["session_close_at"],
                     "vwap_est":optional_number(r.get("VWAP_Est")),
+                    "momentum_5m_pct":optional_number(r.get("5m_%")),
+                    "momentum_15m_pct":optional_number(r.get("15m_%")),
+                    "opening_high":optional_number(r.get("OR_High")),
+                    "opening_low":optional_number(r.get("OR_Low")),
                     "signal":r.get("Signal") if fresh else "PASS_"+status,
                 })
             except (KeyError,ValueError,TypeError,OverflowError):
