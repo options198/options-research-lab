@@ -1,7 +1,7 @@
 import tempfile,unittest
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
-from ameiva_shadow_r14 import capture,score,cohorts
+from ameiva_shadow_r14 import capture,score,cohorts,adaptive_diagnostic,MODELS
 from ameiva_option_stream_r14 import configuration
 
 END=datetime(2026,12,16,15,0,tzinfo=timezone.utc)
@@ -39,6 +39,38 @@ class ShadowTests(unittest.TestCase):
             capture(d,inputs(),{},AT)
             capture(d,[],{"CRWV":{TARGET-timedelta(minutes=1):(100,101,99,101,1)}},TARGET)
             self.assertEqual(score(d,AT)["counts"].get("resolved_slots",0),0)
+    def test_adaptive_selection_needs_prior_mature_days(self):
+        days={}
+        for i in range(21):
+            day=END+timedelta(days=i)
+            days[day.date().isoformat()]={"complete":True,"first_freeze":day,
+                "last_label":day+timedelta(hours=1),"losses":{m:.1 if m=="momentum" else .25 for m in MODELS}}
+        r=adaptive_diagnostic(days)
+        self.assertEqual(r["evaluated_days"],1)
+        self.assertEqual(r["rows"][0]["selected"],"momentum")
+        self.assertFalse(r["promotion_authorized"])
+        next(iter(days.values()))["last_label"]=END+timedelta(days=30)
+        self.assertEqual(adaptive_diagnostic(days)["evaluated_days"],0)
+    def test_descriptive_dossier_is_not_canonical_bundle(self):
+        from ameiva_autodossier_r14 import collect,read_status
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(collect(d)["canonical_bundle_created"])
+            self.assertFalse((Path(d)/"ameiva_evidence_bundle.json").exists())
+            self.assertEqual(read_status(d,datetime.now(timezone.utc))["status"],"DESCRIPTIVE_ONLY")
+    def test_moomoo_hash_and_non_authentication(self):
+        import json,hashlib
+        from ameiva_moomoo_observations_r14 import read
+        with tempfile.TemporaryDirectory() as d:
+            folder=Path(d)/"ameiva_raw";folder.mkdir()
+            p=folder/"moomoo_test.jsonl"
+            row={"code":"US.CRWV","received_at":AT.isoformat(),"bid":100,"ask":101,"flags":[]}
+            p.write_text(json.dumps(row)+"\n",encoding="utf-8")
+            manifest={"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"start_at":END.isoformat(),
+                      "end_at":AT.isoformat(),"callbacks":{"US.CRWV":1},"errors":[]}
+            p.with_suffix(".jsonl.manifest.json").write_text(json.dumps(manifest))
+            r=read(d,AT);self.assertEqual(len(r["quotes"]),1);self.assertFalse(r["authenticated"])
+            p.write_text("{}")
+            self.assertEqual(read(d,AT)["status"],"INVALID_RAW_CAPTURE")
     def test_stream_opt_in_and_identity(self):
         self.assertIsNone(configuration({},AT))
         e={"AMEIVA_ENABLE_OPTION_STREAM":"1","AMEIVA_OPTION_STREAM_EXISTING_RIGHTS":"1",
