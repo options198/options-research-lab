@@ -5,6 +5,8 @@ from event_forecast import event, stamp, forecast
 from empirical_contract import research_rank
 from session_clock import EquitySessionClock
 from volatility_intelligence import forecast_variance
+from ameiva_unified_r5 import disagreement,stock_fundamentals,catalyst_propagation
+from ameiva_alpha_r3 import catalyst_discrepancy,premium_residual
 
 VERSION = "NOESIS_REASONING_R1"
 CATEGORIES = ("historical_price", "intraday", "catalyst_history", "market_regime",
@@ -94,8 +96,44 @@ def reason(bundle):
     report["engines"]["historical_forecast"]=forecasts
     report["engines"]["empirical_contract"]=ranks
     rv=bundle.get("variance_history",[])
-    report["engines"]["volatility"]=(invoke(forecast_variance,rv,at,clock=clock) if rv else
-                    {"invoked":False,"result":{"status":"PASS","reason":"missing_variance_history"}})
+    # Next-session variance is a pre-open forecast, not a fresh intraday estimate.
+    # An explicit pre-open vintage can be displayed only for today's target session.
+    def variance_context():
+        if not rv or not bundle.get("variance_decision_at"):
+            return {"invoked":False,"result":{"status":"PASS","reason":"missing_variance_history_or_preopen_vintage"}}
+        vintage=stamp(bundle["variance_decision_at"])
+        if vintage>at:raise ValueError("future variance vintage")
+        result=forecast_variance(rv,vintage,clock=clock)
+        from zoneinfo import ZoneInfo
+        if result["symbol"]!=query["issuer"] or result["target_session"]!=at.astimezone(ZoneInfo("America/New_York")).date().isoformat():
+            raise ValueError("variance target or symbol mismatch")
+        return result
+    report["engines"]["volatility"]=invoke(variance_context) if rv and bundle.get("variance_decision_at") else variance_context()
+    report["engines"]["model_disagreement"]=disagreement(forecasts)
+    for h,d in report["engines"]["model_disagreement"].items():
+        if d["status"]=="DISAGREEMENT":report["blockers"].append("model_disagreement:"+h)
+    extra=bundle.get("stock_intelligence") or {}
+    issuer=query["issuer"]
+    def optional(name,fn):
+        return invoke(fn) if name in extra else {"invoked":False,"result":{"status":"PASS","reason":"missing_"+name}}
+    def discrepancy():
+        x=extra["expectation_discrepancy"]
+        if x["actual"]["issuer"]!=issuer or stamp(x["market"]["decision_at"])!=at:raise ValueError("catalyst identity mismatch")
+        return catalyst_discrepancy(x["expectation"],x["actual"],x["market"])
+    def premiums():
+        x=extra["premium_references"]
+        if len(x)>100:raise ValueError("too many references")
+        result=[]
+        for row in x:
+            if row["quote"].get("underlying")!=issuer:raise ValueError("premium issuer mismatch")
+            result.append({"contract_id":row["quote"]["contract_id"],**invoke(premium_residual,row["quote"],row["forecast"],at.isoformat())})
+        return result
+    report["engines"]["stock_intelligence"]={
+        "fundamentals":optional("fundamentals",lambda:stock_fundamentals(extra["fundamentals"],issuer,at.isoformat())),
+        "expectation_discrepancy":optional("expectation_discrepancy",discrepancy),
+        "peer_reaction":optional("peer_reaction",lambda:catalyst_propagation(extra["peer_reaction"]["event"],extra["peer_reaction"]["peers"],issuer,at.isoformat())),
+        "premium_references":optional("premium_references",premiums)}
+    report["stock_intelligence_version"]="AMEIVA_UNIFIED_R5"
     dist={h:r["catalyst"]["result"] for h,r in forecasts.items()}
     ready={h:r for h,r in dist.items() if r.get("status")=="RESEARCH_DISTRIBUTION"}
     ranked={h:r["result"] for h,r in ranks.items() if r["result"].get("ranked")}

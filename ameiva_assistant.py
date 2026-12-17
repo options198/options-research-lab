@@ -25,6 +25,7 @@ def choose(question,state,last_symbol=None):
     if re.search(r"risk|status|health|fresh|data|integrity",q):routes+=["integrity"]
     if re.search(r"deep research|full (analysis|dossier)|comprehensive|dossier|countercase|challenge|thesis",q):routes+=["dossier"]
     if re.search(r"trader|\\bsam\\b|smartertrader|shentrades|gap|distribution|relative strength|momentum",q):routes+=["trader_intelligence"]
+    if re.search(r"breakdown|unified|market regime|priced in|expectation|valuation|full analysis|stock intelligence|fundamental|relative strength|exhaustion|disagreement",q):routes+=["unified_intelligence"]
     if not routes:routes=["charts","theses","history","news","dossier"] if symbols else ["breadth","integrity","dossier"]
     return symbols,list(dict.fromkeys(["market"]+routes+["integrity"]))
 
@@ -126,6 +127,28 @@ def research(question,state,last_symbol=None):
             for r in rows[:10]:
                 lines.append(f"{r['ticker']}: {r['hypothesis']}; vs {r['benchmark']} daily/5m/15m relative pp {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])}; missing {', '.join(r['missing']) or 'none in this descriptive screen'}. PASS.")
             if not rows:lines.append("No fresh aligned regular-session trader hypotheses available.")
+        elif route=="unified_intelligence":
+            from ameiva_unified_r5 import snapshot
+            try: report=snapshot(market,state["asof"])
+            except (ValueError,TypeError,KeyError,AttributeError):report={"status":"MISSING_OR_INVALID","rows":[],"decision":"PASS"}
+            selected=[r for r in report.get("rows",[]) if keep(r)]
+            data[route]={**report,"rows":selected[:40]}
+            lines.append("Unified market intelligence: "+str(report.get("status"))+"; tape regime "+str(report.get("market_regime"))+"; not a predicted regime.")
+            for r in selected[:10]:
+                lines.append(f"{r['symbol']}: {r['momentum_state']}; relative daily/5m/15m {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])} pp; sector 15m percentile {fmt(r['sector_15m_percentile'])}; descriptive only.")
+            wrapper=research.get("catalyst_reasoning") or {}; canonical=wrapper.get("result") or {}
+            if canonical and (not symbols or canonical.get("symbol") in symbols):
+                try:
+                    from ameiva_integrity import stamp
+                    age=(stamp(state["asof"])-stamp(canonical["decision_at"])).total_seconds()
+                    fresh=not wrapper.get("cached") and 0<=age<=5
+                except (ValueError,TypeError,KeyError):fresh=False
+                engines=canonical.get("engines") or {}
+                data[route]["canonical_stock_research"]={"status":"CURRENT_RESEARCH" if fresh else "CACHED_OR_STALE_RESEARCH","symbol":canonical.get("symbol"),"decision_at":canonical.get("decision_at"),"stock_intelligence":engines.get("stock_intelligence"),"model_disagreement":engines.get("model_disagreement")}
+                lines.append("Canonical business, catalyst, premium and model disagreement context: "+data[route]["canonical_stock_research"]["status"]+". Missing inputs are not inferred.")
+                for h,r in (engines.get("model_disagreement") or {}).items():
+                    lines.append(f"{h} trading-minute models: {r['status']}; uncalibrated up-weight spread {fmt(r.get('spread'))}.")
+            else:lines.append("No matching canonical business/catalyst/options evidence bundle.")
         elif route=="integrity":
             data[route]={"asof":state.get("asof"),"readiness":state.get("readiness"),"market_session":state.get("market_session",market.get("current_session")),
                          "quote_status_counts":contracts.get("quote_status_counts",{}),"forecast_validation":state.get("forecast_validation",{}),
