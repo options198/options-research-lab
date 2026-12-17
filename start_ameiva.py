@@ -14,7 +14,7 @@ def health(port):
     except (OSError,ValueError,URLError):return {}
 def ready(port):
     data=health(port)
-    return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.5.1-founder-rc1" and data.get("desk_revision")=="R13" and data.get("python_backend")=="connected" and data.get("modules_ready") is True
+    return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.5.1-founder-rc1" and data.get("desk_revision")=="R14" and data.get("python_backend")=="connected" and data.get("modules_ready") is True
 
 def available(port):
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
