@@ -616,12 +616,23 @@ def serve(root,port=8766,collect_context=False):
                 finally:
                     self.close_connection=True;stream_slots.release()
                 return
+            elif self.path=="/api/alert-review" or self.path.startswith("/api/alert-review?"):
+                try:
+                    from urllib.parse import urlsplit,parse_qs
+                    from ameiva_alert_history_r22 import final_two_hours
+                    args=parse_qs(urlsplit(self.path).query,strict_parsing=True)
+                    if set(args)-{"date","offset"} or any(len(v)!=1 for v in args.values()):raise ValueError("invalid query")
+                    result=final_two_hours(root,datetime.now(timezone.utc),args.get("date",[None])[0],
+                                           offset=int(args.get("offset",["0"])[0]))
+                    self.send_json(result)
+                except (ValueError,TypeError,OverflowError):self.send_json({"error":"Invalid or unfinished session date; no decision authorized.","decision":"PASS"},400)
+                return
             elif self.path=="/api/alert-history":
                 self.send_json({"rows":alert_history(root,datetime.now(timezone.utc)),"decision":"PASS","execution_authorized":False})
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_build","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_build","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
