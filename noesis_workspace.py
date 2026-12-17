@@ -296,19 +296,42 @@ def load_latest_decision_packet(root):
     return None
 
 
+def evidence_paths(root):
+    configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
+    return [Path(configured)] if configured else [
+        Path(root)/"ameiva_evidence_bundle.json",Path(root)/"noesis_evidence_bundle.json"]
+
+def read_evidence_bundle(root):
+    """Prefer the canonical file. Never silently fall back from an invalid existing file."""
+    for path in evidence_paths(root):
+        try:
+            before=path.stat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return None,{"status":"UNREADABLE","file":path.name}
+        try:
+            if before.st_size>20_000_000:
+                return None,{"status":"TOO_LARGE","file":path.name}
+            with path.open(encoding="utf-8-sig") as handle:
+                raw=handle.read(20_000_001)
+            after=path.stat()
+            if len(raw)>20_000_000:
+                return None,{"status":"TOO_LARGE","file":path.name}
+            if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
+                return None,{"status":"CHANGED_DURING_READ","file":path.name}
+            bundle=json.loads(raw)
+            if not isinstance(bundle,dict) or not isinstance(bundle.get("query"),dict):
+                return None,{"status":"INVALID_SCHEMA","file":path.name}
+            return bundle,{"status":"PARSED_UNVERIFIED","file":path.name}
+        except (OSError,ValueError,TypeError):
+            return None,{"status":"INVALID_OR_UNREADABLE","file":path.name}
+    return None,{"status":"MISSING","file":None}
+
 def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
-    try:
-        configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
-        candidates=[Path(configured)] if configured else [root/"ameiva_evidence_bundle.json",root/"noesis_evidence_bundle.json"]
-        bundle=None
-        for candidate in candidates:
-            try:
-                with candidate.open(encoding="utf-8-sig") as f:bundle=json.load(f)
-                break
-            except (OSError,ValueError):continue
-    except (OSError,ValueError):bundle=None
+    bundle,bundle_status=read_evidence_bundle(root)
     market=local_market(root,at)
     contracts=local_contracts(root,at)
     context=read_context(root,at)
@@ -346,6 +369,7 @@ def report(root, at=None):
                       "research":research_state,"news":news,"historical_context":context,
                       "journal":journal_summary(root),"flow":flow,"stream":stream,"validation":validation,
                       "forecast_validation":forecast_validation,"forecast_freeze":forecast_freeze,
+                      "evidence_bundle_status":bundle_status,
                       "operational_status":operational_status(market,contracts,tape,research_state,forecast_validation,
                            bundle_present=bundle is not None,worker=FORECAST_FREEZE_STATUS),
                       "readiness":{"verified_live_quotes":False,"contract_quote_metadata_valid":contracts.get("quote_metadata_valid_count",0)>0,
@@ -365,8 +389,12 @@ def forecast_freeze_worker(root,stop,interval=1.0):
     FORECAST_FREEZE_STATUS["active"]=True
     try:
         while not stop.wait(interval):
-            configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
-            candidates=[Path(configured)] if configured else [root/"ameiva_evidence_bundle.json",root/"noesis_evidence_bundle.json"]
+            # Follow the same preferred input as the state reader; do not freeze a shadowed legacy file.
+            candidates=evidence_paths(root)
+            for path in candidates:
+                if not path.exists():continue
+                candidates=[path]
+                break
             for path in candidates:
                 try:
                     before=path.stat()
@@ -456,12 +484,17 @@ def serve(root,port=8766,collect_context=False):
                     except Exception as exc:modules[name]="unavailable:"+type(exc).__name__
                 inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
-                        "evidence_bundle":(root/"ameiva_evidence_bundle.json").is_file() or (root/"noesis_evidence_bundle.json").is_file() or bool(os.environ.get("AMEIVA_EVIDENCE_BUNDLE"))}
+                        "evidence_bundle":any(p.is_file() for p in evidence_paths(root))}
                 content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS)}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
-                content=json.dumps(report(root),allow_nan=False,default=str).encode()
-                kind="application/json"
+                try:
+                    content=json.dumps(report(root),allow_nan=False,default=str).encode()
+                    kind="application/json"
+                except Exception as exc:
+                    print("Ameiva state unavailable:",type(exc).__name__,flush=True)
+                    self.send_json({"error":"Research snapshot unavailable; no decision authorized.","decision":"PASS"},503)
+                    return
             else:
                 self.send_error(404);return
             self.send_response(200);self.send_header("Content-Type",kind)
