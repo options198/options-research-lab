@@ -65,11 +65,12 @@ def collect(root,provider=None,now=lambda:datetime.now(timezone.utc)):
         def provider(symbols):
             frame=yf.download(list(symbols),period="5d",interval="1m",auto_adjust=False,prepost=False,group_by="ticker",threads=True,progress=False,timeout=10)
             return {s:frame[s] for s in symbols if s in frame.columns.get_level_values(0)}
-    frames=provider(tuple(UNIVERSE));at=now();rows=[];errors={}
+    frames=provider(tuple(UNIVERSE));at=now();rows=[];errors={};normalized={}
     for sym,frame in frames.items():
         if sym not in UNIVERSE:continue
         try:
-            r=row(sym,normalize(frame,at),at)
+            normalized[sym]=normalize(frame,at)
+            r=row(sym,normalized[sym],at)
             if r:rows.append(r)
         except (ValueError,TypeError,KeyError,OverflowError) as e:errors[sym]=type(e).__name__
     # Descriptive screens only, with exactly aligned benchmark observations.
@@ -89,4 +90,6 @@ def collect(root,provider=None,now=lambda:datetime.now(timezone.utc)):
         tmp=Path(f.name);w=csv.DictWriter(f,fieldnames=FIELDS);w.writeheader();w.writerows(rows)
     try:os.replace(tmp,path)
     finally:tmp.unlink(missing_ok=True)
-    return dict(status="DESCRIPTIVE_UNVERIFIED" if rows else "NO_USABLE_BARS",rows=len(rows),universe=len(UNIVERSE),errors=errors,authenticated=False)
+    from ameiva_shadow_r14 import capture
+    shadow=capture(root,rows,normalized,now())
+    return dict(status="DESCRIPTIVE_UNVERIFIED" if rows else "NO_USABLE_BARS",rows=len(rows),universe=len(UNIVERSE),errors=errors,authenticated=False,shadow=shadow)

@@ -7,7 +7,7 @@ from noesis_workspace import RELEASE
 
 
 class LauncherHealthTests(unittest.TestCase):
-    def response(self, release, revision="R13"):
+    def response(self, release, revision="R14"):
         payload = {
             "service": "ameiva-terminal",
             "status": "ok",
@@ -32,7 +32,7 @@ class LauncherHealthTests(unittest.TestCase):
 
     def test_same_release_old_desk_is_not_current(self):
         with patch("start_ameiva.build_opener") as opener:
-            opener.return_value.open.return_value=self.response(RELEASE,"R12")
+            opener.return_value.open.return_value=self.response(RELEASE,"R13")
             self.assertFalse(ready(8766))
 
     def test_port_selection_skips_both_default_ports(self):

@@ -12,7 +12,8 @@ def number(x):
     return float(x)
 def read(root,at):
     at=stamp(at)
-    path=Path(os.environ.get("NOESIS_LEDGER",str(Path(root)/"noesis_stream.sqlite3")))
+    managed=Path(root)/"ameiva_supervised_stream.sqlite3"
+    path=Path(os.environ.get("NOESIS_LEDGER",str(managed if os.environ.get("AMEIVA_ENABLE_OPTION_STREAM")=="1" else Path(root)/"noesis_stream.sqlite3")))
     base={"status":"MISSING_STREAM","feeds":[],"quotes":[],"independent_verification":False,"execution_authorized":False,"decision":"PASS"}
     if not path.is_file():return base
     try:
@@ -31,7 +32,7 @@ def read(root,at):
                     r=json.loads(raw);bid,ask,bs,az=map(number,(r["bp"],r["ap"],r["bs"],r["as"]))
                     age=(at-stamp(exchange)).total_seconds();lag=(stamp(received)-stamp(exchange)).total_seconds()
                     if not 0<bid<=ask or min(bs,az)<=0:continue
-                    recent=status.get(feed,{}).get("recent_activity",False) and 0<=lag<=5 and 0<=age<=5 and stamp(received)<=at
+                    recent=status.get(feed,{}).get("recent_activity",False) and 0<=lag<=5 and 0<=age<=5 and stamp(received)<=at and stamp(received)>=stamp(status[feed]["last_health_at"])
                     quotes.append({"contract_id":symbol,"feed":feed,"bid":bid,"ask":ask,"bid_size":bs,"ask_size":az,"exchange_at":exchange,"received_at":received,"age_seconds":age,"delivery_lag_seconds":lag,"status":"RECENT_REPORTED_OPRA_UNVERIFIED" if recent and feed=="opra" else "INDICATIVE_NOT_EXECUTABLE" if feed=="indicative" else "STALE_OR_DISCONNECTED","independently_verified":False})
                 except (ValueError,TypeError,KeyError,OverflowError):continue
         return dict(base,status="LOCAL_LEDGER_CONTEXT_ONLY",feeds=list(status.values()),quotes=quotes)

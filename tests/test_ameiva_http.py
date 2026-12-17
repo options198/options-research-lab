@@ -31,6 +31,13 @@ class AmeivaHTTPTests(unittest.TestCase):
                 self.assertEqual(desk_state["schema"],"AMEIVA_DESK_R12")
                 self.assertEqual(desk_state["alerts"],[])
                 self.assertFalse(desk_state["execution_authorized"])
+                self.assertFalse(desk_state["shadow_validation"]["adaptive_selection_authorized"])
+                with opener.open(base+"/api/alert-events",timeout=5) as f:
+                    self.assertIn("text/event-stream",f.headers["Content-Type"])
+                    self.assertEqual(f.readline().decode().strip(),"event: receipts")
+                    payload=json.loads(f.readline().decode().removeprefix("data: "))
+                    self.assertFalse(payload["execution_authorized"])
+                    self.assertEqual(payload["rows"],[])
                 with opener.open(base+"/classic",timeout=2) as f:page=f.read().decode()
                 self.assertIn("Research",page)
                 self.assertIn("Markets",page)

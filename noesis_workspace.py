@@ -488,9 +488,9 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_source_worker import STATUS as SOURCE_STATUS, worker as source_worker
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
-    from threading import Event, Thread
+    from threading import Event, Thread, BoundedSemaphore
     from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
-    stop=Event();supervisor=Supervisor(root,stop)
+    stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
     class Handler(BaseHTTPRequestHandler):
         def send_json(self,value,status=200):
             content=json.dumps(json_safe(value),allow_nan=False,default=str).encode()
@@ -538,17 +538,52 @@ def serve(root,port=8766,collect_context=False):
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
                     desk["supervisor"]=supervisor.status()
+                    from ameiva_shadow_r14 import score
+                    desk["shadow_validation"]=score(root,at)
+                    desk["stream"]=read_stream(root,at)
+                    from ameiva_autodossier_r14 import read_status
+                    from ameiva_moomoo_observations_r14 import read as read_moomoo
+                    desk["auto_dossiers"]=read_status(root,at)
+                    desk["moomoo_raw"]=read_moomoo(root,at)
                     self.send_json(desk)
                 except Exception as exc:
                     print("Desk snapshot unavailable:",type(exc).__name__,flush=True)
                     self.send_json({"error":"Desk snapshot unavailable","decision":"PASS"},503)
+                return
+            elif self.path=="/api/alert-events":
+                # Bounded, read-only SSE. Receipts are historical even if just recorded.
+                if not stream_slots.acquire(blocking=False):
+                    self.send_json({"error":"Too many local stream clients"},503);return
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type","text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Connection","close")
+                    self.end_headers()
+                    self.connection.settimeout(3)
+                    previous=None
+                    for _ in range(25):
+                        if stop.is_set():break
+                        receipts=alert_history(root,datetime.now(timezone.utc))
+                        token=tuple(r["journal_id"] for r in receipts)
+                        if token!=previous:
+                            payload=json.dumps(json_safe({"rows":receipts,"decision":"PASS","execution_authorized":False}),allow_nan=False)
+                            self.wfile.write(("event: receipts\ndata: "+payload+"\n\n").encode())
+                            previous=token
+                        else:self.wfile.write(b": heartbeat\n\n")
+                        self.wfile.flush()
+                        if stop.wait(1):break
+                except (OSError,ValueError):pass
+                finally:
+                    self.close_connection=True;stream_slots.release()
                 return
             elif self.path=="/api/alert-history":
                 self.send_json({"rows":alert_history(root,datetime.now(timezone.utc)),"decision":"PASS","execution_authorized":False})
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_supervisor","ameiva_managed_scanner","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -556,7 +591,7 @@ def serve(root,port=8766,collect_context=False):
                 inputs={"scanner":any((root/name).is_file() for name in ("ameiva_latest_scan.csv","noesis_latest_scan.csv","ameiva_managed_scan.csv")),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":any(p.is_file() for p in evidence_paths(root))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":"R13","model_connectivity_verified":False}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":"R14","model_connectivity_verified":False}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 try:
@@ -578,6 +613,8 @@ def serve(root,port=8766,collect_context=False):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
     if collect_context:
+        from ameiva_autodossier_r14 import collect as collect_dossiers
+        supervisor.start("dossiers",lambda:collect_dossiers(root),30)
         from noesis_market_context import collect as collect_context_once
         from ameiva_chart_feed import collect as collect_charts
         from ameiva_managed_scanner import collect as collect_scan
@@ -586,6 +623,9 @@ def serve(root,port=8766,collect_context=False):
         supervisor.start("charts",lambda:{"symbols":len(collect_charts(root)["charts"])},300,max_backoff=1800)
     if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
         supervisor.start("moomoo_raw",lambda:moomoo_cycle(root),5)
+    if os.environ.get("AMEIVA_ENABLE_OPTION_STREAM")=="1":
+        from ameiva_option_stream_r14 import run as run_option_stream
+        supervisor.start("option_stream",lambda:run_option_stream(root,stop),5,max_backoff=300)
     if os.environ.get("AMEIVA_ENABLE_SOURCE_COLLECTION")=="1":
         from ameiva_source_worker import cycle as source_cycle
         supervisor.start("sources",lambda:source_cycle(root),300,max_backoff=1800)
