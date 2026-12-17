@@ -1,0 +1,28 @@
+{
+  "schema": "AMEIVA_VIX_LEVEL_R1",
+  "source": "https://github.com/datasets/finance-vix/blob/main/data/vix-daily.csv",
+  "source_blob_sha": "2826faff608aae1c4d7cd2f8552df98ecea8c98f",
+  "source_rows": 9338,
+  "off_calendar_excluded": 23,
+  "test_slots": 751,
+  "first_signal": "2023-01-03",
+  "last_target": "2025-12-31",
+  "metrics": {
+    "persistence": {
+      "mae": 0.9794540612516635,
+      "rmse": 1.7850533827389317
+    },
+    "mean20": {
+      "mae": 2.011113182423433,
+      "rmse": 3.22408488002129
+    },
+    "shrink20": {
+      "mae": 0.9753391478029297,
+      "rmse": 1.7524010129247996
+    }
+  },
+  "calculation": "JavaScript reproduction of Python formulas, XNYS calendar holiday exclusions verified against exchange_calendars 4.13.1. Public mirror unverified; closed-session anomalies undermine source confidence. Historical exploratory replay, not independent holdout.",
+  "independent_validation": false,
+  "option_contract_validation": false,
+  "decision": "PASS"
+}

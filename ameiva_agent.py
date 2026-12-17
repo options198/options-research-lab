@@ -11,6 +11,7 @@ from ameiva_integrity import option_quote_integrity
 MAX_ROUNDS=4
 MAX_TOOLS=12
 VERSION="AMEIVA_AGENT_R1"
+MODEL_CONNECTIVITY={"verified":False,"last_success_at":None,"last_error_type":None}
 TOPICS={"market":"market data","chart":"chart momentum VWAP","catalyst":"news earnings guidance",
         "historical":"historical relative strength","contracts":"options contracts expected value",
         "forecast":"forecast volatility scenarios","risk":"risk integrity data","breadth":"sector regime",
@@ -108,6 +109,7 @@ def model_agent(question,state,local,history,transport=None):
     key=os.environ.get("OPENAI_API_KEY")
     model=os.environ.get("AMEIVA_OPENAI_MODEL")
     if os.environ.get("AMEIVA_ENABLE_LLM")!="1" or not key or not model:return dict(local,llm_status="agent not configured")
+    real_transport=transport is None
     transport=transport or api
     tools=tool_schema()
     web=os.environ.get("AMEIVA_ENABLE_WEB")=="1"
@@ -141,6 +143,8 @@ def model_agent(question,state,local,history,transport=None):
                 if not texts or response.get("status")=="incomplete":raise ValueError("incomplete model response")
                 if local_tools_completed==0:
                     raise ValueError("no successful local evidence tool")
+                if real_transport:
+                    MODEL_CONNECTIVITY.update(verified=True,last_success_at=now(),last_error_type=None)
                 # Keep generated narration separate from numeric output; no model may alter gate or shortlist.
                 return dict(local,mode="MODEL_RESEARCH_AGENT",answer="\n".join(texts)+"\n\nCanonical verdict: PASS. Model narrative is not verified trade authorization.",local_answer=local["answer"],agent_trace=trace,sources=sources)
             inputs.extend(output)
@@ -155,7 +159,10 @@ def model_agent(question,state,local,history,transport=None):
                 trace.append({"tool":call["name"],"status":tool_status,"arguments":call.get("arguments")})
                 inputs.append({"type":"function_call_output","call_id":call["call_id"],"output":encode(result)})
         raise ValueError("round budget exceeded")
-    except Exception as exc:return dict(local,llm_status="agent unavailable: "+type(exc).__name__,agent_trace=trace,sources=sources)
+    except Exception as exc:
+        if real_transport:
+            MODEL_CONNECTIVITY.update(verified=False,last_error_type=type(exc).__name__)
+        return dict(local,llm_status="agent unavailable: "+type(exc).__name__,agent_trace=trace,sources=sources)
 def ask(question,state,root,session=None,last_symbol=None,external=False,remember_turn=False):
     session=session_id(session) if session else uuid.uuid4().hex
     history=recall(root,session) if remember_turn else []

@@ -1,5 +1,6 @@
 """Double-click launcher: checks exact local service identity before opening browser."""
 import json,sys,subprocess,time,webbrowser,os,socket
+from ameiva_build import BUILD_ID
 from pathlib import Path
 from urllib.request import build_opener,ProxyHandler
 from urllib.error import URLError
@@ -10,7 +11,7 @@ def ready(port):
     try:
         with build_opener(ProxyHandler({})).open(url(port)+"healthz",timeout=1) as response:
             data=json.load(response)
-            return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.5.1-founder-rc1" and data.get("python_backend")=="connected" and data.get("modules_ready") is True
+            return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.5.1-founder-rc1" and data.get("build_id")==BUILD_ID and data.get("python_backend")=="connected" and data.get("modules_ready") is True
     except (OSError,ValueError,URLError):return False
 def available(port):
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:

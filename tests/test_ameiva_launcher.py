@@ -4,14 +4,16 @@ from io import BytesIO
 from unittest.mock import patch, MagicMock
 from start_ameiva import ready, select_port, WORKSPACE_PORTS
 from noesis_workspace import RELEASE
+from ameiva_build import BUILD_ID
 
 
 class LauncherHealthTests(unittest.TestCase):
-    def response(self, release):
+    def response(self, release, build=BUILD_ID):
         payload = {
             "service": "ameiva-terminal",
             "status": "ok",
             "release": release,
+            "build_id": build,
             "python_backend": "connected",
             "modules_ready": True,
         }
@@ -27,6 +29,11 @@ class LauncherHealthTests(unittest.TestCase):
     def test_old_release_is_not_mistaken_for_current_service(self):
         with patch("start_ameiva.build_opener") as opener:
             opener.return_value.open.return_value = self.response("0.4.0-founder-rc4")
+            self.assertFalse(ready(8766))
+
+    def test_same_release_old_build_is_rejected(self):
+        with patch("start_ameiva.build_opener") as opener:
+            opener.return_value.open.return_value = self.response(RELEASE, None)
             self.assertFalse(ready(8766))
 
     def test_port_selection_skips_both_default_ports(self):

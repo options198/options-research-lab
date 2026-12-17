@@ -1,7 +1,7 @@
 import json,os,tempfile,unittest
 from datetime import datetime,timezone,timedelta
 from unittest.mock import patch
-from ameiva_agent import ask,recall,forget,model_agent,shortlist,dispatch
+from ameiva_agent import ask,recall,forget,model_agent,shortlist,dispatch,MODEL_CONNECTIVITY
 from ameiva_flow import analyze
 from ameiva_stream_status import read
 
@@ -33,6 +33,7 @@ class AgentTests(unittest.TestCase):
             r=model_agent("NVDA options",self.state,local,[],transport)
             self.assertEqual(r["mode"],"MODEL_RESEARCH_AGENT");self.assertEqual(r["decision"],"PASS")
             self.assertEqual(len(calls),2);self.assertNotIn({"type":"web_search"},calls[0]["tools"])
+            self.assertFalse(MODEL_CONNECTIVITY["verified"])
     def test_hosted_narration_without_local_tool_is_not_promoted(self):
         def transport(payload,key):
             self.assertEqual(payload["tool_choice"],"required")
