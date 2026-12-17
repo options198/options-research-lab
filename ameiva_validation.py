@@ -1,4 +1,5 @@
 """Prospective research ledger: freeze hypotheses before exits; no executed or verified P&L claims."""
+import ameiva_lab
 import hashlib,json,math,os,sqlite3
 from pathlib import Path
 from datetime import datetime,timezone
@@ -25,6 +26,8 @@ def freeze(root,packet,horizon,contract_id,registered_at=None,fee_per_side=.65,s
     """Only prospective research dossiers, before their target. Never paper fill."""
     at=stamp(registered_at or datetime.now(timezone.utc));decision=stamp(packet["decision_at"])
     if packet.get("data_kind")!="PROSPECTIVE_RESEARCH" or packet.get("decision")!="PASS" or not 0<=(at-decision).total_seconds()<=5:raise ValueError("not a fresh prospective packet")
+    if ameiva_lab.missing_evidence(packet):
+        raise ValueError("incomplete research evidence")
     h=packet["horizons"][str(horizon)];target=stamp(h["target_at"])
     if at>=target:raise ValueError("target already reached")
     c=next((c for c in h["contracts"] if c["contract_id"]==contract_id),None)

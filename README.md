@@ -3,6 +3,10 @@
 
 Release candidate 0.5.1-founder-rc1. Existing research module names, data paths and experiment IDs are intentionally retained for reproducibility. This does not assert domain registration or trademark clearance.
 
+## Strategy Lab R4
+
+Open **Strategy Lab** for the [scenario calculator, report lookup and prospective policy comparison](AMEIVA_STRATEGY_LAB.md). The calculator works offline. Learning requires new observations. All results remain research only.
+
 ## Founder quick start (Windows)
 1. Download the complete repository ZIP while signed in to GitHub (this repository is private).
 2. In File Explorer, right-click the downloaded ZIP and choose **Extract All...**. Do not run the launcher from inside the compressed-folder preview.

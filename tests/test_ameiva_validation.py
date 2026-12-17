@@ -14,6 +14,7 @@ class ValidationTests(unittest.TestCase):
                     "bid":1.9,"ask":2,"bid_size":10,"ask_size":10},
            "modeled_net_ev":10,"joint_stress_ev":1}
         p={"data_kind":"PROSPECTIVE_RESEARCH","decision":"PASS","decision_at":at.isoformat(),"symbol":"NVDA","horizons":{"60":{"target_at":target.isoformat(),"contracts":[c]}}}
+        p["questions"]={k:{"status":"METADATA_ACCEPTED"} for k in ("event","expectations","outlook","priced_in")}
         return at,target,p,contract_id
     def test_freeze_and_missing_exit(self):
         at,target,p,contract_id=self.fixture()

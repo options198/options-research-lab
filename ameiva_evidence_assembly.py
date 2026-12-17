@@ -13,7 +13,7 @@ from noesis_reasoning import REQUIRED, evidence_status
 MAX_BYTES=20_000_000
 COMPONENTS={"query":dict,"catalyst":dict,"evidence":dict,"history":list,
             "market":dict,"contracts":list,"variance_history":list,
-            "variance_panel":list,"valuation_event":dict,"valuation_market":dict,
+            "variance_panel":list,"chart_snapshot":dict,"valuation_event":dict,"valuation_market":dict,
             "scenarios":list,"valuation_contracts":list}
 REQUIRED_COMPONENTS=("query","catalyst","evidence","history","market","contracts")
 

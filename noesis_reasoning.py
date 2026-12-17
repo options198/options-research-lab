@@ -4,7 +4,7 @@ import json
 from event_forecast import event, stamp, forecast
 from empirical_contract import research_rank
 from session_clock import EquitySessionClock
-from volatility_intelligence import forecast_variance
+from ameiva_lab import dated_variance
 
 VERSION = "NOESIS_REASONING_R1"
 CATEGORIES = ("historical_price", "intraday", "catalyst_history", "market_regime",
@@ -93,8 +93,8 @@ def reason(bundle):
                         {"invoked":False,"result":{"status":"PASS","reason":"missing_market_or_contracts"}})
     report["engines"]["historical_forecast"]=forecasts
     report["engines"]["empirical_contract"]=ranks
-    rv=bundle.get("variance_history",[])
-    report["engines"]["volatility"]=(invoke(forecast_variance,rv,at,clock=clock) if rv else
+    rv=bundle.get("variance_panel") or bundle.get("variance_history",[])
+    report["engines"]["volatility"]=(invoke(dated_variance,rv,at,clock=clock,symbol=query["issuer"]) if rv else
                     {"invoked":False,"result":{"status":"PASS","reason":"missing_variance_history"}})
     dist={h:r["catalyst"]["result"] for h,r in forecasts.items()}
     ready={h:r for h,r in dist.items() if r.get("status")=="RESEARCH_DISTRIBUTION"}

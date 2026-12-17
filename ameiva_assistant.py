@@ -1,16 +1,19 @@
 """Ameiva conversational research: deterministic read-only tool routing, optional model narration."""
+import ameiva_lab
 import json,os,re
 from ameiva_dossier import build as build_dossier
 from ameiva_adversarial import review as adversarial_review
 from urllib.request import Request,urlopen
 
-ALIASES={"NVIDIA":"NVDA","TESLA":"TSLA","MICRON":"MU","APPLE":"AAPL","MICROSOFT":"MSFT","NASDAQ":"QQQ","BROADCOM":"AVGO","AMAZON":"AMZN","GOOGLE":"GOOGL"}
+ALIASES={"COREWEAVE":"CRWV","NVIDIA":"NVDA","TESLA":"TSLA","MICRON":"MU","APPLE":"AAPL","MICROSOFT":"MSFT","NASDAQ":"QQQ","BROADCOM":"AVGO","AMAZON":"AMZN","GOOGLE":"GOOGL"}
 def fmt(x):
     return "unavailable" if x is None else str(round(x,3)) if isinstance(x,(float,int)) else str(x)
 
 def choose(question,state,last_symbol=None):
     market=state.get("market",{});ctx=state.get("historical_context",{})
     universe=set(ctx.get("symbols",{}))|{r["ticker"] for r in market.get("rows",[])}|set(state.get("tape",{}).get("charts",{}))|set(ALIASES.values())|{"SPY","IWM","SMH","AMD","META","DIA","SOXX","XLK","ORCL"}
+    packet=(state.get("research",{}).get("decision_packet") or {}).get("result") or {}
+    if packet.get("symbol"):universe.add(packet["symbol"])
     tokens=re.findall(r"[A-Za-z][A-Za-z0-9]*",question.upper())
     symbols=list(dict.fromkeys(ALIASES.get(t,t) for t in tokens if ALIASES.get(t,t) in universe))
     if not symbols and last_symbol in universe and re.search(r"\b(it|its|that|this|those|same)\b",question,re.I):symbols=[last_symbol]
@@ -24,6 +27,8 @@ def choose(question,state,last_symbol=None):
     if re.search(r"histor|compare|relative|regime|sector",q):routes+=["history","breadth"]
     if re.search(r"risk|status|health|fresh|data|integrity",q):routes+=["integrity"]
     if re.search(r"deep research|full (analysis|dossier)|comprehensive|dossier|countercase|challenge|thesis",q):routes+=["dossier"]
+    if re.search(r"strateg|learning|deteriorat|invalidat|underpric|deadline|timing|overpric|edge",q):
+        routes+=["dossiers","strategies"]
     if not routes:routes=["charts","theses","history","news","dossier"] if symbols else ["breadth","integrity","dossier"]
     return symbols,list(dict.fromkeys(["market"]+routes+["integrity"]))
 
@@ -75,6 +80,13 @@ def research(question,state,last_symbol=None):
             for r in rows[:10]:
                 integrity=r.get("quote_integrity",{})
                 lines.append(f"{r['ticker']} {r['expiry']} {r['strike']}{r['side']}: reported bid/ask {fmt(r['bid'])}/{fmt(r['ask'])}; premium {fmt(r['premium'])}; expiry breakeven {fmt(r['breakeven'])}; quote gate {integrity.get('status',r.get('status','UNASSESSED'))}; age {fmt(integrity.get('quote_age_seconds'))} seconds; spread {fmt(integrity.get('spread_pct'))}%.")
+        elif route=="strategies":
+            board=state.get("strategy_lab") or {}
+            checks=[v for v in state.get("thesis_checks",[]) if not symbols or any(v["contract"].startswith(t) for t in symbols)]
+            data[route]={"comparison":board,"thesis":checks}
+            lines.append(f'All-symbol strategy research: {board.get("registered",0)} frozen cases, {board.get("unresolved",0)} unresolved. Outcomes are quote proxies only.')
+            for check in checks[:6]:
+                lines.append(f'{check["contract"]} / {check["horizon"]} min: {check["status"]} '+", ".join(check["reasons"]))
         elif route=="dossiers":
             packet_wrapper=research.get("decision_packet",{})
             p=packet_wrapper.get("result") or {}
@@ -84,17 +96,19 @@ def research(question,state,last_symbol=None):
                 packet_age=(datetime.fromisoformat(str(state.get("asof")).replace("Z","+00:00"))-datetime.fromisoformat(str(p.get("decision_at")).replace("Z","+00:00"))).total_seconds()
             except (ValueError,TypeError):
                 packet_age=None
-            packet_current=not packet_wrapper.get("cached") and packet_age is not None and 0<=packet_age<=5
-            packet_label="CURRENT PROSPECTIVE RESEARCH" if packet_current else "CACHED / STALE RESEARCH — NOT CURRENT"
+            packet_label=ameiva_lab.packet_label(packet_wrapper,state.get("asof"))
+            packet_current=packet_label=="CURRENT_PROSPECTIVE_RESEARCH" and not ameiva_lab.missing_evidence(p)
             ds={h:{"target_at":v.get("target_at"),"contracts":[{a:b for a,b in c.items() if a not in ("adverse_observed_analog","favorable_observed_analog")} for c in v.get("contracts",[])[:10]]} for h,v in p.get("horizons",{}).items()}
             data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"packet_age_seconds":packet_age,"status":packet_label,"horizons":ds,"blockers":p.get("blockers")}
             lines.append("Contract packet status: "+packet_label+".")
             for h,v in ds.items():
                 for c in v["contracts"][:3]:
-                    if c.get("passes_provisional_model_filters") is True:
+                    if c.get("stress_zero_ev_premium") is not None:
+                        lines.append(f'{c["contract_id"]} / {h} min: {c.get("assessment")}. Modeled stressed zero-EV premium {fmt(c["stress_zero_ev_premium"])} per share, holding exit assumptions fixed. Research only.')
+                    if packet_current and c.get("passes_provisional_model_filters") is True:
                         lines.append(f"{p['symbol']} {h} trading-minute research: {c['contract_id']}; modeled net EV {fmt(c['modeled_net_ev'])}, stressed EV {fmt(c['joint_stress_ev'])}, full risk {fmt(c['full_premium_and_fees_at_risk'])}; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; weights uncalibrated.")
                     else:
-                        lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; provisional gates not passed.")
+                        lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; check evidence type, missing inputs and numerical filters.")
         elif route=="forecasts":
             packet_wrapper=research.get("decision_packet",{})
             p=packet_wrapper.get("result") or {}
@@ -105,7 +119,7 @@ def research(question,state,last_symbol=None):
                     packet_age=(datetime.fromisoformat(str(state.get("asof")).replace("Z","+00:00"))-datetime.fromisoformat(str(p.get("decision_at")).replace("Z","+00:00"))).total_seconds()
                 except (ValueError,TypeError):
                     packet_age=None
-                packet_status="CURRENT_PROSPECTIVE_RESEARCH" if not packet_wrapper.get("cached") and packet_age is not None and 0<=packet_age<=5 else "CACHED_STALE_RESEARCH"
+                packet_status=ameiva_lab.packet_label(packet_wrapper,state.get("asof"))
                 data[route]={"symbol":p.get("symbol"),"decision_at":p.get("decision_at"),"packet_age_seconds":packet_age,"packet_status":packet_status,"horizons":{h:{"target_at":v.get("target_at"),"quantiles":v.get("log_return_quantiles"),"status":v.get("forecast_status")} for h,v in p.get("horizons",{}).items()}}
                 lines.append("Canonical historical quantiles: "+packet_status+"; uncalibrated scenario estimates, not a price target or trade authorization.")
         elif route=="dossier":
