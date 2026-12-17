@@ -306,12 +306,25 @@ def load_latest_decision_packet(root):
 
 
 def evidence_paths(root):
+    manifest=os.environ.get("AMEIVA_EVIDENCE_MANIFEST")
+    if manifest:return [Path(manifest)]
     configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
     return [Path(configured)] if configured else [
         Path(root)/"ameiva_evidence_bundle.json",Path(root)/"noesis_evidence_bundle.json"]
 
 def read_evidence_bundle(root):
     """Prefer the canonical file. Never silently fall back from an invalid existing file."""
+    manifest=os.environ.get("AMEIVA_EVIDENCE_MANIFEST")
+    if manifest:
+        if os.environ.get("AMEIVA_EVIDENCE_BUNDLE"):
+            return None,{"status":"CONFLICTING_EVIDENCE_INPUTS","file":None}
+        try:
+            from ameiva_evidence_assembly import assemble
+            return assemble(manifest),{"status":"ASSEMBLED_UNVERIFIED","file":Path(manifest).name}
+        except FileNotFoundError:
+            return None,{"status":"MISSING_MANIFEST_OR_COMPONENT","file":Path(manifest).name}
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError) as exc:
+            return None,{"status":"ASSEMBLY_BLOCKED","file":Path(manifest).name,"reason":str(exc)[:180]}
     for path in evidence_paths(root):
         try:
             before=path.stat()
@@ -413,8 +426,10 @@ def forecast_freeze_worker(root,stop,interval=1.0):
                     signature=(before.st_size,before.st_mtime_ns)
                     if seen.get(str(path))==signature:
                         continue
-                    with path.open(encoding="utf-8-sig") as f:
-                        bundle=json.load(f)
+                    bundle,source_status=read_evidence_bundle(root)
+                    if bundle is None:
+                        FORECAST_FREEZE_STATUS["last_error"]=source_status["status"]
+                        continue
                     after=path.stat()
                     if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
                         continue
@@ -434,6 +449,8 @@ def forecast_freeze_worker(root,stop,interval=1.0):
                         FORECAST_FREEZE_STATUS["last_error"]=None
                     elif freeze.get("status")=="BLOCKED":
                         FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
+                    else:
+                        FORECAST_FREEZE_STATUS["last_error"]="No eligible forecast distribution returned"
                     seen[str(path)]=signature
                 except FileNotFoundError:
                     continue
