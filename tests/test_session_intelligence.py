@@ -57,6 +57,18 @@ class PassageTests(unittest.TestCase):
         self.bars[1]['low']=97; self.assertEqual(self.run_path()['status'],'STOP')
     def test_both(self):
         self.bars[1].update(high=103,low=97);self.assertEqual(self.run_path()['status'],'AMBIGUOUS')
+    def test_open_barrier_precedence(self):
+        for direction,opening,expected in [('up',103,'TARGET'),('up',97,'STOP'),('down',97,'TARGET'),('down',103,'STOP')]:
+            with self.subTest(direction=direction,opening=opening):
+                self.bars[1].update(open=opening,high=104,low=96)
+                r=classify(self.clock,self.at,3,100,.02,.02,self.bars,observed_by=self.ends[-1].isoformat(),symbol="XYZ",direction=direction)
+                self.assertEqual(r['status'],expected)
+                self.assertFalse(r['live_authorized'])
+                self.assertFalse(r['exact_touch_time_known'])
+    def test_invalid_path_horizon(self):
+        for minutes in (0,-1,True,10001,1.5):
+            with self.subTest(minutes=minutes), self.assertRaises(ValueError):
+                classify(self.clock,self.at,minutes,100,.02,.02,self.bars,observed_by=self.ends[-1].isoformat(),symbol="XYZ")
     def test_gap(self):
         self.bars[2]['high']=103; self.bars.pop(1); self.assertEqual(self.run_path()['status'],'UNRESOLVED')
     def test_unavailable(self):
