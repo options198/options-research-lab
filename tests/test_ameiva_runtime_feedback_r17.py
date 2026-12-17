@@ -39,4 +39,19 @@ class RuntimeFeedbackTests(unittest.TestCase):
             r=dict(row("CRWV",gap_pct=2,intraday_pct=100*(103/102-1)),**override)
             enrich(d,{"rows":[r]},AT)
             self.assertNotIn("gap_pct",d["symbols"]["CRWV"]["market"])
+    def test_vendor_chain_is_not_executable_and_uses_no_trade_time(self):
+        from types import SimpleNamespace
+        from ameiva_vendor_chain_r17 import normalize
+        import pandas as pd
+        base={"contractSymbol":"CRWV261218C00047000","strike":47,"bid":4.6,"ask":4.8,
+              "lastTradeDate":AT,"impliedVolatility":1.4}
+        chain=SimpleNamespace(calls=pd.DataFrame([base,dict(base,contractSymbol="NVDA261218C00047000"),
+            dict(base,contractSymbol="CRWV261218C00048000",strike=48,bid=5,ask=4)]),puts=pd.DataFrame())
+        rows=normalize("CRWV","2026-12-18",chain,51.56,AT)
+        self.assertEqual(len(rows),1)
+        self.assertIsNone(rows[0]["quote_at"])
+        self.assertFalse(rows[0]["metadata_valid"])
+        self.assertFalse(rows[0]["execution_authorized"])
+        chain.calls=pd.DataFrame([base,base])
+        self.assertEqual(normalize("CRWV","2026-12-18",chain,51.56,AT),[])
 if __name__=="__main__":unittest.main()
