@@ -84,4 +84,32 @@ class P0Tests(unittest.TestCase):
             (p/"history.json").write_text("[1]")
             self.assertIsNone(read_evidence_bundle(d)[0])
             self.assertEqual(read_evidence_bundle(d)[1]["status"],"PRODUCER_OR_COMPONENT_REJECTED")
+    def test_discovered_universe_is_bounded_and_rejects_conflicts(self):
+        from ameiva_managed_scanner import discover_universe,UNIVERSE
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"noesis_latest_scan.csv"
+            p.write_text("Ticker,Sector\nALAB,AI_INFRA\nCRDO,AI_INFRA\nTEST,TECH\nTEST,SEMIS\nBTC-USD,AI_INFRA\n")
+            r=discover_universe(d)
+            self.assertEqual(r["ALAB"],"AI_INFRA")
+            self.assertEqual(r["CRDO"],"AI_INFRA")
+            self.assertNotIn("TEST",r)
+            self.assertNotIn("BTC-USD",r)
+            self.assertTrue(set(UNIVERSE)<=set(r))
+    def test_history_inventory_quarantines_conflicting_endpoints(self):
+        from ameiva_history_audit_r21 import audit
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"noesis_market_history.csv"
+            p.write_text("Ticker,Bar_Time_CT,Price\nCRWV,2026-12-16T14:30:00Z,50\nCRWV,2026-12-16T14:30:00Z,50\nCRWV,2026-12-16T14:45:00Z,51\nCRWV,2026-12-16T14:45:00Z,52\nNVDA,2026-12-16T14:30:00Z,120\nNVDA,2026-12-16T14:45:00Z,121\n")
+            r=audit(p,AT)
+            self.assertEqual(r["counts"]["rows"],6)
+            self.assertEqual(r["conflicting_keys"],1)
+            self.assertEqual(r["usable_price_keys"],3)
+            self.assertEqual(r["exact_endpoint_pairs"]["15"],1)
+            self.assertFalse(r["training_authorized"])
+    def test_dependency_profile_changes_for_stream(self):
+        from setup_ameiva import profile
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);(p/"requirements.txt").write_text("numpy==2.3.5")
+            (p/"requirements-stream.txt").write_text("websockets>=15,<16")
+            self.assertNotEqual(profile(p,{})[1],profile(p,{"AMEIVA_ENABLE_OPTION_STREAM":"1"})[1])
 if __name__=="__main__":unittest.main()
