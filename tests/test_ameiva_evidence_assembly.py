@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,6 +41,15 @@ class AssemblyTests(unittest.TestCase):
             self.assertEqual(bundle["history"],[])
             self.assertFalse(bundle["assembly"]["independent_authentication"])
             self.assertEqual(bundle["data_kind"],"SYNTHETIC")
+    def test_gateway_reads_assembled_bundle(self):
+        from noesis_workspace import read_evidence_bundle
+        with tempfile.TemporaryDirectory() as directory:
+            path,_,_=self.fixture(Path(directory))
+            with patch.dict(os.environ, {"AMEIVA_EVIDENCE_MANIFEST":str(path)},clear=True):
+                bundle,status=read_evidence_bundle(directory)
+            self.assertEqual(status["status"],"ASSEMBLED_UNVERIFIED")
+            self.assertEqual(bundle["query"]["issuer"],"NVDA")
+
     def test_modified_component_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);path,_,_=self.fixture(root)
