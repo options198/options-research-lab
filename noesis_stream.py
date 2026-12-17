@@ -42,7 +42,8 @@ def canonical(value):
 
 
 class Ledger:
-    def __init__(self, path):
+    def __init__(self, path, *, legacy_signals=True):
+        self.legacy_signals=legacy_signals
         self.db = sqlite3.connect(path)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
@@ -91,7 +92,7 @@ class Ledger:
                 return None
             seq = cur.lastrowid
             # Evaluate only completed vendor minute bars; every trade/quote is still recorded.
-            if kind == "b" and symbol in CANDIDATES and feed in ("iex", "sip"):
+            if self.legacy_signals and kind == "b" and symbol in CANDIDATES and feed in ("iex", "sip"):
                 self.evaluate(seq, symbol, feed, received, exchange)
         return seq
 
@@ -151,14 +152,15 @@ class Ledger:
                         (seq, symbol, contract, "SIGNAL_ONLY" if qualifies else "PASS", canonical(detail)))
 
 
-async def stream(ledger, feed, key, secret):
+async def stream(ledger, feed, key, secret, *, contract_ids=None):
     import websockets
     import msgpack
     options = feed in ("indicative", "opra")
     url = ("wss://stream.data.alpaca.markets/v1beta1/" if options
            else "wss://stream.data.alpaca.markets/v2/") + feed
-    subscription = ({"action": "subscribe", "quotes": [c[0] for c in CANDIDATES.values()],
-                     "trades": [c[0] for c in CANDIDATES.values()]} if options
+    selected=list(contract_ids) if contract_ids is not None else [c[0] for c in CANDIDATES.values()]
+    subscription = ({"action": "subscribe", "quotes": selected,
+                     "trades": selected} if options
                     else {"action": "subscribe", "trades": list(STOCKS), "quotes": list(STOCKS),
                           "bars": list(STOCKS), "updatedBars": list(STOCKS)})
     encode = msgpack.packb if options else json.dumps
@@ -190,6 +192,7 @@ async def stream(ledger, feed, key, secret):
                             ledger.health(feed, "subscribed", received)
                             delay = 1
                         elif subscribed:
+                            if options and event.get("S") not in selected:continue
                             ledger.record(feed, event, received)
         except asyncio.CancelledError:
             ledger.health(feed, "stopped")
