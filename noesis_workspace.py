@@ -56,9 +56,7 @@ def optional_number(value):
     try:return finite(value)
     except (TypeError,ValueError,OverflowError):return None
 
-def local_market(root, at):
-    path = root/"ameiva_latest_scan.csv"
-    if not path.is_file():path = root/"noesis_latest_scan.csv"
+def _read_market(path, at):
     session = current_session(at)
     try:
         before=path.stat()
@@ -108,6 +106,19 @@ def local_market(root, at):
         return {"status":"MISSING","rows":[],"quote_verified":False,"current_session":session,
                 "fresh_regular_count":0}
 
+
+def local_market(root,at):
+    root=Path(root)
+    external=root/"ameiva_latest_scan.csv"
+    if not external.is_file():external=root/"noesis_latest_scan.csv"
+    observed=_read_market(external,at)
+    if observed.get("fresh_regular_count",0)>0:return dict(observed,scanner_path=external.name)
+    managed=root/"ameiva_managed_scan.csv"
+    if managed.is_file():
+        candidate=_read_market(managed,at)
+        if candidate.get("fresh_regular_count",0)>0 or not observed.get("rows"):
+            return dict(candidate,scanner_path=managed.name)
+    return dict(observed,scanner_path=external.name)
 
 def local_contracts(root,at=None):
     at=at or datetime.now(timezone.utc)
@@ -471,6 +482,9 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_source_worker import STATUS as SOURCE_STATUS, worker as source_worker
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
+    from threading import Event, Thread
+    from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
+    stop=Event();supervisor=Supervisor(root,stop)
     class Handler(BaseHTTPRequestHandler):
         def send_json(self,value,status=200):
             content=json.dumps(json_safe(value),allow_nan=False,default=str).encode()
@@ -513,10 +527,18 @@ def serve(root,port=8766,collect_context=False):
                 try:
                     from ameiva_desk_r12 import build as build_desk
                     snapshot=report(root)
-                    self.send_json(build_desk(snapshot,datetime.now(timezone.utc)))
+                    at=datetime.now(timezone.utc)
+                    desk=build_desk(snapshot,at)
+                    persist_alerts(root,desk["alerts"],at)
+                    desk["alert_history"]=alert_history(root,at)
+                    desk["supervisor"]=supervisor.status()
+                    self.send_json(desk)
                 except Exception as exc:
                     print("Desk snapshot unavailable:",type(exc).__name__,flush=True)
                     self.send_json({"error":"Desk snapshot unavailable","decision":"PASS"},503)
+                return
+            elif self.path=="/api/alert-history":
+                self.send_json({"rows":alert_history(root,datetime.now(timezone.utc)),"decision":"PASS","execution_authorized":False})
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
@@ -528,7 +550,7 @@ def serve(root,port=8766,collect_context=False):
                 inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":any(p.is_file() for p in evidence_paths(root))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"model_connectivity_verified":False}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":"R13","model_connectivity_verified":False}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 try:
@@ -548,12 +570,27 @@ def serve(root,port=8766,collect_context=False):
             self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
     print("AMEIVA INTELLIGENCE — Python research backend — http://127.0.0.1:"+str(port),flush=True)
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
-    from threading import Event, Thread
-    stop=Event()
     Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
     if collect_context:
-        Thread(target=worker,args=(root,stop),daemon=True,name="context").start()
-        Thread(target=chart_worker,args=(root,stop),daemon=True,name="charts").start()
+        from noesis_market_context import collect as collect_context_once
+        from ameiva_chart_feed import collect as collect_charts
+        from ameiva_managed_scanner import collect as collect_scan
+        supervisor.start("market",lambda:collect_scan(root),60)
+        supervisor.start("context",lambda:{"snapshot":str(collect_context_once(root).name)},900,max_backoff=3600)
+        supervisor.start("charts",lambda:{"symbols":len(collect_charts(root)["charts"])},300,max_backoff=1800)
+    if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
+        supervisor.start("moomoo_raw",lambda:moomoo_cycle(root),5)
+    def journal_cycle():
+        # Avoid running expensive models against stale or absent evidence.
+        from ameiva_desk_r12 import current_alerts
+        b,_=read_evidence_bundle(root)
+        at=datetime.now(timezone.utc)
+        if not b or not b.get("query",{}).get("decision_at") or not 0<=age(at,b["query"]["decision_at"])<=5:
+            return {"status":"WAITING_FOR_FRESH_BUNDLE"}
+        research=evidence(b,at,root)
+        published=datetime.now(timezone.utc)
+        return {"status":"RESEARCH_ONLY","new_receipts":persist_alerts(root,current_alerts({"research":research},published),published)}
+    supervisor.start("alert_journal",journal_cycle,1,max_backoff=60)
     if os.environ.get("AMEIVA_ENABLE_SOURCE_COLLECTION")=="1":
         Thread(target=source_worker,args=(root,stop),daemon=True,name="sources").start()
     try:server.serve_forever()
