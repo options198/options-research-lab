@@ -28,6 +28,10 @@ class MarketSessionIntegrityTests(unittest.TestCase):
         self.assertEqual(session_class("2026-12-16T13:00:00+00:00"), "PREMARKET")
         self.assertEqual(session_class("2026-12-19T15:00:00+00:00"), "CLOSED")
 
+    def test_exact_close_is_not_a_live_instant(self):
+        self.assertEqual(session_class("2026-12-16T21:00:00+00:00"), "AFTER_HOURS")
+        self.assertEqual(session_class("2026-12-16T20:55:00+00:00", 300), "REGULAR")
+
     def test_early_close_uses_exchange_calendar(self):
         # 2026-11-27 is the US post-Thanksgiving early-close session.
         self.assertEqual(session_class("2026-11-27T18:05:00+00:00"), "AFTER_HOURS")
@@ -67,6 +71,11 @@ class OptionQuoteIntegrityTests(unittest.TestCase):
         self.assertFalse(result["independently_authenticated"])
         self.assertFalse(result["execution_authorized"])
         self.assertAlmostEqual(result["spread_pct"], 4.878, places=2)
+
+    def test_impossible_occ_expiry_is_rejected_without_raising(self):
+        result = option_quote_integrity(dict(self.row, contract_id="NVDA261399C00120000"), self.at)
+        self.assertFalse(result["metadata_valid"])
+        self.assertIn("contract_id_not_standard_OCC", result["invalid_fields"])
 
     def test_occ_identity_mismatch_is_rejected(self):
         result = option_quote_integrity(dict(self.row, strike="121"), self.at)

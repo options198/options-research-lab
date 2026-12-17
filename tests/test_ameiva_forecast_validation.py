@@ -56,6 +56,13 @@ class ForecastValidationTests(unittest.TestCase):
             self.assertEqual(result["registered"], 1)
             self.assertEqual(result["resolved"], 0)
 
+    def test_mismatched_horizon_target_rejected(self):
+        decision,target,bundle,report=self.fixture()
+        report["engines"]["historical_forecast"]["60"]["catalyst"]["result"]["target_at"]=(target+timedelta(minutes=1)).isoformat()
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(ValueError,"exchange clock"):
+                freeze_forecasts(root,report,bundle,decision)
+
     def test_forecasts_compare_to_unconditional_baseline(self):
         decision, target, bundle, report = self.fixture()
         with tempfile.TemporaryDirectory() as root:

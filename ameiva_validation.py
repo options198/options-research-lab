@@ -136,8 +136,14 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
     except (KeyError,ValueError,TypeError,OverflowError):
         entry_spot=None
     models={}
-    targets=set()
+    from session_clock import EquitySessionClock
+    clock=EquitySessionClock()
+    if query.get("horizon_basis")!=clock.basis:
+        raise ValueError("forecast horizon basis mismatch")
     for horizon,by_mode in reasoning_report.get("engines",{}).get("historical_forecast",{}).items():
+        if str(horizon) not in {str(h) for h in clock.horizons}:
+            raise ValueError("unsupported forecast horizon")
+        expected_target=clock.end(decision,int(horizon))
         for mode in ("unconditional","price_only","catalyst"):
             wrapped=by_mode.get(mode,{})
             result=wrapped.get("result") or {}
@@ -146,7 +152,10 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
                 target_at=stamp(target)
                 if target_at<=at:
                     raise ValueError("forecast target already reached")
-                targets.add(target_at)
+                if target_at!=expected_target:
+                    raise ValueError("forecast target does not match exchange clock")
+            elif result.get("status")=="RESEARCH_DISTRIBUTION":
+                raise ValueError("forecast distribution missing target")
             models.setdefault(str(horizon),{})[mode]={
                 "status":result.get("status","MISSING"),
                 "reason":result.get("reason"),
@@ -160,8 +169,6 @@ def freeze_forecasts(root,reasoning_report,bundle,registered_at=None):
             }
     if not any(m.get("status")=="RESEARCH_DISTRIBUTION" for by_mode in models.values() for m in by_mode.values()):
         raise ValueError("no prospective forecast distribution to freeze")
-    if len(targets)>len(models):
-        raise ValueError("inconsistent forecast targets")
     reasoning_hash=hashlib.sha256(raw(reasoning_report)).hexdigest()
     for existing_id,existing in read_forecast_cases(root):
         if existing.get("input_sha256")==expected and existing.get("reasoning_sha256")==reasoning_hash:
