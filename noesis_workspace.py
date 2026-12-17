@@ -496,6 +496,7 @@ def forecast_freeze_worker(root,stop,interval=1.0):
 def serve(root,port=8766,collect_context=False):
     root=Path(root)
     from ameiva_source_worker import STATUS as SOURCE_STATUS, worker as source_worker
+    from ameiva_build import DESK_REVISION
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
     from threading import Event, Thread, BoundedSemaphore
@@ -612,7 +613,7 @@ def serve(root,port=8766,collect_context=False):
                 inputs={"scanner":any((root/name).is_file() for name in ("ameiva_latest_scan.csv","noesis_latest_scan.csv","ameiva_managed_scan.csv")),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":any(p.is_file() for p in evidence_paths(root))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":"R14","model_connectivity_verified":False}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":DESK_REVISION,"model_connectivity_verified":False}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 try:
