@@ -553,6 +553,9 @@ def serve(root,port=8766,collect_context=False):
                     from ameiva_moomoo_observations_r14 import read as read_moomoo
                     desk["auto_dossiers"]=read_status(root,at)
                     desk["moomoo_raw"]=read_moomoo(root,at)
+                    from ameiva_vendor_chain_r17 import read as read_vendor_chain
+                    for sym,item in desk["symbols"].items():
+                        item["vendor_chain"]=read_vendor_chain(root,sym,at)
                     self.send_json(desk)
                 except Exception as exc:
                     print("Desk snapshot unavailable:",type(exc).__name__,flush=True)
@@ -627,6 +630,15 @@ def serve(root,port=8766,collect_context=False):
         from ameiva_chart_feed import collect as collect_charts
         from ameiva_managed_scanner import collect as collect_scan
         supervisor.start("market",lambda:collect_scan(root),60)
+        from itertools import cycle as repeat_pairs
+        from ameiva_vendor_chain_r17 import collect as collect_vendor_chain,SYMBOLS
+        pairs=repeat_pairs(tuple(SYMBOLS[i:i+2] for i in range(0,len(SYMBOLS),2)))
+        def vendor_cycle():
+            at=datetime.now(timezone.utc)
+            symbols=next(pairs)
+            spots={r["ticker"]:r["price"] for r in local_market(root,at)["rows"] if r.get("fresh") is True and r.get("session_class")=="REGULAR"}
+            return collect_vendor_chain(root,symbols,spots)
+        supervisor.start("vendor_chain",vendor_cycle,300,max_backoff=1800)
         supervisor.start("context",lambda:{"snapshot":str(collect_context_once(root).name)},900,max_backoff=3600)
         supervisor.start("charts",lambda:{"symbols":len(collect_charts(root)["charts"])},300,max_backoff=1800)
     if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
