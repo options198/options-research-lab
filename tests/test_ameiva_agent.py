@@ -33,6 +33,17 @@ class AgentTests(unittest.TestCase):
             r=model_agent("NVDA options",self.state,local,[],transport)
             self.assertEqual(r["mode"],"MODEL_RESEARCH_AGENT");self.assertEqual(r["decision"],"PASS")
             self.assertEqual(len(calls),2);self.assertNotIn({"type":"web_search"},calls[0]["tools"])
+    def test_hosted_narration_without_local_tool_is_not_promoted(self):
+        def transport(payload,key):
+            self.assertEqual(payload["tool_choice"],"required")
+            return {"output":[{"type":"message","content":[{"type":"output_text","text":"Unsupported thesis"}]}]}
+        with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{"AMEIVA_ENABLE_LLM":"1","OPENAI_API_KEY":"synthetic-test-key","AMEIVA_OPENAI_MODEL":"mock","AMEIVA_ENABLE_WEB":"0"}):
+            local=ask("NVDA options",self.state,root)
+            r=model_agent("NVDA options",self.state,local,[],transport)
+            self.assertEqual(r["mode"],"LOCAL_RESEARCH_ROUTER")
+            self.assertEqual(r["answer"],local["answer"])
+            self.assertIn("agent unavailable",r["llm_status"])
+
     def test_unknown_tool(self):
         with self.assertRaises(ValueError):dispatch("place_order",{"symbols":["NVDA"]},self.state)
     def test_missing_stream(self):
