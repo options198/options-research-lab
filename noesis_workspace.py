@@ -470,6 +470,7 @@ def serve(root,port=8766,collect_context=False):
     root=Path(root)
     from ameiva_source_worker import STATUS as SOURCE_STATUS, worker as source_worker
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
+    desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
     class Handler(BaseHTTPRequestHandler):
         def send_json(self,value,status=200):
             content=json.dumps(json_safe(value),allow_nan=False,default=str).encode()
@@ -504,8 +505,19 @@ def serve(root,port=8766,collect_context=False):
         def do_GET(self):
             if self.headers.get("Host","") not in ("127.0.0.1:"+str(port),"localhost:"+str(port)):
                 self.send_error(403);return
-            if self.path=="/":
+            if self.path in ("/","/desk"):
+                content,kind=desk_page,"text/html; charset=utf-8"
+            elif self.path=="/classic":
                 content,kind=page,"text/html; charset=utf-8"
+            elif self.path=="/api/desk":
+                try:
+                    from ameiva_desk_r12 import build as build_desk
+                    snapshot=report(root)
+                    self.send_json(build_desk(snapshot,datetime.now(timezone.utc)))
+                except Exception as exc:
+                    print("Desk snapshot unavailable:",type(exc).__name__,flush=True)
+                    self.send_json({"error":"Desk snapshot unavailable","decision":"PASS"},503)
+                return
             elif self.path=="/healthz":
                 import sys,importlib.util
                 required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
