@@ -3,13 +3,13 @@ import csv,os,math,json,tempfile
 from collections import Counter
 from datetime import timedelta,datetime,timezone
 from pathlib import Path
-from ameiva_integrity import stamp,session_class,ET
+from ameiva_integrity import stamp,session_bounds,ET
 
 def audit(path,at):
     path=Path(path);at=stamp(at)
     before=path.stat()
     if before.st_size>64*1024*1024:return {"status":"FILE_ABOVE_AUDIT_LIMIT"}
-    counts=Counter();unique={};conflicts=set();sessions=set();symbols=set()
+    counts=Counter();unique={};conflicts=set();sessions=set();symbols=set();bounds_by_day={}
     with path.open(encoding="utf-8-sig",newline="") as f:
         reader=csv.DictReader(f)
         fields=reader.fieldnames or []
@@ -20,7 +20,10 @@ def audit(path,at):
             try:
                 t=stamp(r["Bar_Time_CT"]);p=float(r["Price"]);symbol=r["Ticker"]
                 if not symbol or not math.isfinite(p) or p<=0 or t+timedelta(minutes=1)>at or t.second or t.microsecond:raise ValueError("invalid row")
-                if session_class(t,60)!="REGULAR":counts["outside_regular"]+=1;continue
+                day=t.astimezone(ET).date()
+                if day not in bounds_by_day:bounds_by_day[day]=session_bounds(day)
+                bounds=bounds_by_day[day]
+                if not bounds or not bounds[0]<=t<t+timedelta(minutes=1)<=bounds[1]:counts["outside_regular"]+=1;continue
                 key=(symbol,t)
                 if key in unique:
                     if unique[key]==p:counts["repeated_same_price"]+=1
