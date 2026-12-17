@@ -70,11 +70,21 @@ def read(root,symbol,at):
         r=json.loads(path.read_text(encoding="utf-8"))
         now=stamp(at);cap=stamp(r["captured_at"]);age=(now-cap).total_seconds()
         if r["schema"]!="VENDOR_CHAIN_R17" or r["symbol"]!=symbol or age<0 or r["execution_authorized"] is not False:raise ValueError("invalid receipt")
-        rows=[]
+        if r.get("quote_timestamps_available") is not False or r.get("independently_authenticated") is not False:raise ValueError("invalid provenance")
+        if session_class(cap)!="REGULAR":raise ValueError("invalid capture session")
+        if not isinstance(r["rows"],list) or len(r["rows"])>40:raise ValueError("invalid row count")
+        rows=[];seen=set()
         for v in r["rows"]:
             sym,ex,side,k=identity(v["contract_id"])
             if sym!=symbol or ex!=v["expiry"] or side!=v["side"] or k!=v["strike"] or ex<now.astimezone(ET).date().isoformat():continue
             if v["quote_at"] is not None or v["metadata_valid"] is not False or v["execution_authorized"] is not False:raise ValueError("invalid quote status")
+            if v.get("underlying")!=symbol or v.get("source")!="YAHOO_VENDOR_CHAIN" or v.get("status")!="UNTIMED_VENDOR_OBSERVATION" or stamp(v["captured_at"])!=cap:raise ValueError("invalid row provenance")
+            if v["contract_id"] in seen:raise ValueError("duplicate contract")
+            seen.add(v["contract_id"])
+            bid,ask=positive(v["bid"]),positive(v["ask"])
+            if bid is None or ask is None or bid>ask or not all(isinstance(v[x],(int,float)) for x in ("bid","ask")):raise ValueError("invalid prices")
+            iv=v.get("implied_volatility_reported")
+            if iv is not None and (not isinstance(iv,(int,float)) or positive(iv) is None):raise ValueError("invalid IV")
             rows.append(v)
-        return dict(r,rows=rows,age_seconds=age,status="UNTIMED_VENDOR_CONTEXT" if age<=1200 else "STALE_UNTIMED_VENDOR_CONTEXT")
-    except (OSError,ValueError,KeyError,TypeError,AttributeError):return None
+        return dict(r,rows=rows,age_seconds=age,status="UNTIMED_VENDOR_CONTEXT" if age<=1200 and session_class(now)=="REGULAR" and now.astimezone(ET).date()==cap.astimezone(ET).date() else "STALE_UNTIMED_VENDOR_CONTEXT")
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,OverflowError):return None
