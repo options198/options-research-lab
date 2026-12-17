@@ -1,8 +1,8 @@
 """Historical research receipt lookup independent of live quote freshness or browser state."""
 import hashlib,json
-from datetime import datetime,timedelta,timezone
+from datetime import date,datetime,timedelta,timezone
 from pathlib import Path
-from ameiva_integrity import stamp,ET
+from ameiva_integrity import stamp,ET,session_bounds
 
 def window(root,start,end,at,*,limit=500,offset=0):
     start,end,at=map(stamp,(start,end,at))
@@ -33,3 +33,18 @@ def window(root,start,end,at,*,limit=500,offset=0):
                 scanned_files=scanned,invalid_files=invalid,next_offset=offset+limit if offset+limit<len(rows) else None,
                 complete_alert_capture_verified=False,decision="PASS",execution_authorized=False,
                 limitation="Missing receipts do not prove no alerts were generated. Legacy records lack exact display time.")
+
+def final_two_hours(root,at,day=None,*,limit=500,offset=0):
+    at=stamp(at)
+    selected=date.fromisoformat(day) if day else at.astimezone(ET).date()
+    bounds=session_bounds(selected)
+    if day:
+        if not bounds or bounds[1]>at:raise ValueError("requested session is not completed")
+    else:
+        for _ in range(10):
+            if bounds and bounds[1]<=at:break
+            selected-=timedelta(days=1);bounds=session_bounds(selected)
+        else:raise ValueError("no completed session found")
+    opened,closed=bounds
+    result=window(root,max(opened,closed-timedelta(hours=2)),closed,at,limit=limit,offset=offset)
+    return dict(result,session_date=selected.isoformat(),session_timezone="America/New_York")
