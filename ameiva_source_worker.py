@@ -12,8 +12,8 @@ def configured():
     tickers=sorted({x.strip().upper() for x in symbols if x.strip()})
     if len(ciks)>10 or any(not re.fullmatch(r"[0-9]{1,10}",x) for x in ciks):
         raise ValueError("invalid SEC CIK configuration")
-    if len(tickers)>1 or any(not re.fullmatch(r"[A-Z][A-Z0-9.]{0,9}",x) for x in tickers):
-        raise ValueError("configure at most one OPRA symbol until multi-chain aggregation is implemented")
+    if len(tickers)>4 or any(not re.fullmatch(r"[A-Z][A-Z0-9.]{0,9}",x) for x in tickers):
+        raise ValueError("configure at most four OPRA symbols per explicitly approved collection cycle")
     return ciks,tickers
 
 def cycle(root, *, sec_capture=None, chain_capture=None, export_snapshot=None, regular_session=None):
