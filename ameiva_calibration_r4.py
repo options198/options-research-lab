@@ -26,6 +26,8 @@ def row_times(r):
     d,f,t=map(stamp,(r["decision_at"],r["frozen_at"],r["target_at"]))
     if not d<=f<t or r.get("data_kind")!="PROSPECTIVE_RESEARCH" or not r.get("forecast_fingerprint"):
         raise ValueError("not a frozen prospective forecast")
+    from ameiva_integrity import session_class
+    if session_class(d.isoformat())!="REGULAR":raise ValueError("decision outside regular session")
     return d,f,t
 
 def label(r):
