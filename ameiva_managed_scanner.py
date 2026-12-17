@@ -1,5 +1,5 @@
 """Managed vendor minute scanner. Descriptive private research, never execution data."""
-import csv,math,os,tempfile
+import csv,math,os,tempfile,re
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from ameiva_integrity import stamp,session_bounds,session_class,ET
@@ -13,6 +13,29 @@ GROUPS={
 }
 UNIVERSE={s:g for g,items in GROUPS.items() for s in items.split()}
 FIELDS=("Ticker","Sector","Price","Change_%","Bar_Time_CT","VWAP_Est","5m_%","15m_%","OR_High","OR_Low","Signal","Gap_%","Intraday_%")
+
+def discover_universe(root):
+    """Retain core benchmarks, add bounded equity symbols from existing scanner inventory."""
+    result=dict(UNIVERSE)
+    allowed={"MAG7","SEMIS","SEMI_EQUIPMENT","AI_INFRA","TECH"}
+    for name in ("ameiva_latest_scan.csv","noesis_latest_scan.csv"):
+        try:
+            p=Path(root)/name;before=p.stat()
+            if before.st_size>512_000:continue
+            with p.open(encoding="utf-8-sig",newline="") as f:rows=list(csv.DictReader(f))
+            after=p.stat()
+            if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):continue
+            candidates={}
+            for r in rows:
+                sym=r.get("Ticker","");sector=r.get("Sector","")
+                if sym in UNIVERSE or not re.fullmatch(r"[A-Z][A-Z0-9]{0,5}",sym) or sector not in allowed:continue
+                candidates.setdefault(sym,set()).add(sector)
+            for sym,sectors in sorted(candidates.items()):
+                if len(result)>=len(UNIVERSE)+20:break
+                if len(sectors)==1:result[sym]=next(iter(sectors))
+            break
+        except (OSError,UnicodeError,csv.Error):continue
+    return result
 
 def normalize(frame,at):
     at=stamp(at);out={}
@@ -28,7 +51,7 @@ def normalize(frame,at):
         out[t]=vals
     return out
 
-def row(symbol,bars,at):
+def row(symbol,bars,at,sector=None):
     at=stamp(at)
     if session_class(at)!="REGULAR":return None
     day=at.astimezone(ET).date();opened,_=session_bounds(day)
@@ -50,7 +73,7 @@ def row(symbol,bars,at):
         t=end-timedelta(minutes=n)
         return 100*(p/bars[t][3]-1) if t>=opened and all(t+timedelta(minutes=i) in bars for i in range(n+1)) else None
     opening=today[:15] if contiguous and len(today)>=15 else []
-    return dict(zip(FIELDS,(symbol,UNIVERSE[symbol],p,100*(p/pc-1),end.isoformat(),vwap,mom(5),mom(15),
+    return dict(zip(FIELDS,(symbol,sector or UNIVERSE[symbol],p,100*(p/pc-1),end.isoformat(),vwap,mom(5),mom(15),
                             max(bars[t][1] for t in opening) if opening else None,
                             min(bars[t][2] for t in opening) if opening else None,"PASS",
                             100*(bars[opened][0]/pc-1) if opened in bars else None,
@@ -65,12 +88,13 @@ def collect(root,provider=None,now=lambda:datetime.now(timezone.utc)):
         def provider(symbols):
             frame=yf.download(list(symbols),period="5d",interval="1m",auto_adjust=False,prepost=False,group_by="ticker",threads=True,progress=False,timeout=10)
             return {s:frame[s] for s in symbols if s in frame.columns.get_level_values(0)}
-    frames=provider(tuple(UNIVERSE));at=now();rows=[];errors={};normalized={}
+    universe=discover_universe(root)
+    frames=provider(tuple(universe));at=now();rows=[];errors={};normalized={}
     for sym,frame in frames.items():
-        if sym not in UNIVERSE:continue
+        if sym not in universe:continue
         try:
             normalized[sym]=normalize(frame,at)
-            r=row(sym,normalized[sym],at)
+            r=row(sym,normalized[sym],at,sector=universe[sym])
             if r:rows.append(r)
         except (ValueError,TypeError,KeyError,OverflowError) as e:errors[sym]=type(e).__name__
     # Descriptive screens only, with exactly aligned benchmark observations.
@@ -92,4 +116,4 @@ def collect(root,provider=None,now=lambda:datetime.now(timezone.utc)):
     finally:tmp.unlink(missing_ok=True)
     from ameiva_shadow_r14 import capture
     shadow=capture(root,rows,normalized,now())
-    return dict(status="DESCRIPTIVE_UNVERIFIED" if rows else "NO_USABLE_BARS",rows=len(rows),universe=len(UNIVERSE),errors=errors,authenticated=False,shadow=shadow)
+    return dict(status="DESCRIPTIVE_UNVERIFIED" if rows else "NO_USABLE_BARS",rows=len(rows),universe=len(universe),errors=errors,authenticated=False,shadow=shadow)
