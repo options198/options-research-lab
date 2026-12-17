@@ -74,3 +74,25 @@ class AssemblyTests(unittest.TestCase):
             manifest["components"]["history"]["file"]="../history.json"
             path.write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError,"outside"):assemble(path)
+
+    def test_hash_pinned_ambiguous_json_rejected(self):
+        for raw in (b'{"symbol":"WRONG","symbol":"NVDA"}',
+                    b'{"symbol":"NVDA","value":NaN}',
+                    b'{"symbol":"NVDA","value":Infinity}',
+                    b'{"symbol":"NVDA","value":1e999}',
+                    b'{"symbol":"NVDA","nested":{"a":1,"a":2}}'):
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);path,manifest,_=self.fixture(root)
+                (root/"market.json").write_bytes(raw)
+                manifest["components"]["market"]["sha256"]=hashlib.sha256(raw).hexdigest()
+                path.write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError,"duplicate JSON key|nonfinite JSON"):
+                    assemble(path)
+
+    def test_duplicate_manifest_key_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path,_,_=self.fixture(Path(directory))
+            raw=path.read_text()
+            path.write_text(raw[:-1]+',"data_kind":"PROSPECTIVE_RESEARCH"}')
+            with self.assertRaisesRegex(ValueError,"duplicate JSON key"):
+                assemble(path)
