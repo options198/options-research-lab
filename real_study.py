@@ -19,7 +19,12 @@ def load(archive):
         for e in sorted(entries,key=lambda e:e['name']):
             b=z.read('day_by_date/'+e['name']); day=e['name'][:10]
             if len(b)!=e['bytes'] or hashlib.sha256(b).hexdigest()!=e['sha256']: raise ValueError('checksum mismatch '+day)
-            df=pd.read_csv(io.BytesIO(b),usecols=COLS,dtype=str,keep_default_na=False)
+            header=pd.read_csv(io.BytesIO(b),nrows=0).columns
+            # V4 replaces quote_time with iv_surface. Never infer quote time from the date.
+            required=[col for col in COLS if col!='quote_time']
+            if not set(required).issubset(header): raise ValueError('unsupported archive columns '+day)
+            df=pd.read_csv(io.BytesIO(b),usecols=[col for col in COLS if col in header],dtype=str,keep_default_na=False)
+            if 'quote_time' not in df: df['quote_time']=''
             if len(df)!=e['rows'] or not df.quote_date.eq(day).all(): raise ValueError('row/date mismatch '+day)
             counts.update(df.underlying.value_counts().to_dict()); quality['blank_quote_time']+=int(df.quote_time.eq('').sum())
             if df.duplicated(['contract','quote_date']).any(): raise ValueError('duplicate contract/date '+day)
