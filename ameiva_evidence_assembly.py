@@ -18,12 +18,31 @@ COMPONENTS={"query":dict,"catalyst":dict,"evidence":dict,"history":list,
             "stock_intelligence":dict,"variance_decision_at":str}
 REQUIRED_COMPONENTS=("query","catalyst","evidence","history","market","contracts")
 
+def unique_object(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key: "+key)
+        result[key]=value
+    return result
+
+def reject_constant(value):
+    raise ValueError("nonfinite JSON constant: "+value)
+
+def finite_float(value):
+    import math
+    number=float(value)
+    if not math.isfinite(number):
+        raise ValueError("nonfinite JSON number")
+    return number
+
 def read_json(path):
     with Path(path).open("rb") as handle:
         raw=handle.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES:
         raise ValueError("component exceeds size limit")
-    return json.loads(raw.decode("utf-8-sig")),hashlib.sha256(raw).hexdigest(),len(raw)
+    return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_object,
+                      parse_constant=reject_constant, parse_float=finite_float),hashlib.sha256(raw).hexdigest(),len(raw)
 
 def assemble(manifest_path):
     path=Path(manifest_path).resolve()
