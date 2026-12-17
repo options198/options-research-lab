@@ -116,10 +116,12 @@ def model_agent(question,state,local,history,transport=None):
     initial={"question":question,"past_conversation":history,"current_local_summary":local["answer"],
              "asof":state.get("asof"),"canonical_candidates":local["candidate_dossiers"],
              "research_dossier":state.get("dossier"),"deterministic_reasoning_review":local.get("reasoning_review")}
-    inputs=[{"role":"user","content":encode(initial)}];trace=[];sources=[];count=0
+    inputs=[{"role":"user","content":encode(initial)}];trace=[];sources=[];local_tools_completed=0
     try:
-        for _ in range(MAX_ROUNDS):
+        for round_index in range(MAX_ROUNDS):
             payload={"model":model,"instructions":INSTRUCTIONS,"input":inputs,"tools":tools,"store":False,"max_output_tokens":1600,"max_tool_calls":3,"include":["reasoning.encrypted_content"]}
+            if round_index==0:
+                payload["tool_choice"]="required"
             if len(encode(payload))>180000:raise ValueError("agent context limit")
             response=transport(payload,key)
             if response.get("status") in ("incomplete","failed","cancelled"):raise ValueError("incomplete model response")
@@ -137,13 +139,20 @@ def model_agent(question,state,local,history,transport=None):
             if not calls:
                 texts=[p["text"] for i in output if i.get("type")=="message" for p in i.get("content",[]) if p.get("type")=="output_text"]
                 if not texts or response.get("status")=="incomplete":raise ValueError("incomplete model response")
+                if local_tools_completed==0:
+                    raise ValueError("no successful local evidence tool")
                 # Keep generated narration separate from numeric output; no model may alter gate or shortlist.
                 return dict(local,mode="MODEL_RESEARCH_AGENT",answer="\n".join(texts)+"\n\nCanonical verdict: PASS. Model narrative is not verified trade authorization.",local_answer=local["answer"],agent_trace=trace,sources=sources)
             inputs.extend(output)
             for call in calls:
-                try:result=dispatch(call["name"],json.loads(call["arguments"]),state)
-                except (ValueError,KeyError,TypeError):result={"error":"invalid tool request"}
-                trace.append({"tool":call["name"],"status":"returned","arguments":call.get("arguments")})
+                try:
+                    result=dispatch(call["name"],json.loads(call["arguments"]),state)
+                    local_tools_completed+=1
+                    tool_status="returned"
+                except (ValueError,KeyError,TypeError,AttributeError):
+                    result={"error":"invalid tool request"}
+                    tool_status="rejected"
+                trace.append({"tool":call["name"],"status":tool_status,"arguments":call.get("arguments")})
                 inputs.append({"type":"function_call_output","call_id":call["call_id"],"output":encode(result)})
         raise ValueError("round budget exceeded")
     except Exception as exc:return dict(local,llm_status="agent unavailable: "+type(exc).__name__,agent_trace=trace,sources=sources)
