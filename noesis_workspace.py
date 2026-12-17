@@ -8,6 +8,7 @@ from ameiva_flow import read as read_flow
 from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
 from ameiva_integrity import market_bar_integrity, current_session, option_quote_integrity
 from ameiva_dossier import build as build_dossier
+from ameiva_operational_status import build as operational_status
 from noesis_market_context import read_context, worker
 import importlib
 import importlib.util
@@ -345,6 +346,8 @@ def report(root, at=None):
                       "research":research_state,"news":news,"historical_context":context,
                       "journal":journal_summary(root),"flow":flow,"stream":stream,"validation":validation,
                       "forecast_validation":forecast_validation,"forecast_freeze":forecast_freeze,
+                      "operational_status":operational_status(market,contracts,tape,research_state,forecast_validation,
+                           bundle_present=bundle is not None,worker=FORECAST_FREEZE_STATUS),
                       "readiness":{"verified_live_quotes":False,"contract_quote_metadata_valid":contracts.get("quote_metadata_valid_count",0)>0,
                                    "regular_session_market_bars":market.get("fresh_regular_count",0)>0,
                                    "canonical_dossier":bool((research_state.get("decision_packet") or {}).get("result")),
