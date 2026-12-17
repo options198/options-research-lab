@@ -51,6 +51,38 @@ def normalize(options,underlying,year):
     return out,days,{"accepted":len(out),"rejected":dict(rejects),"sessions_with_options":len({q.day for q in out}),
                      "source":"Dubach preservation mirror; research only","independent_authentication":False}
 
+def download(year,directory,*,rights_confirmed=False,opener=None):
+    """Fetch only the two public mirror files; keep raw data out of Git."""
+    if not rights_confirmed:raise ValueError("review source data rights before acquisition")
+    if year not in range(2023,2026):raise ValueError("supported holdout years 2023-2025")
+    import os,tempfile
+    from urllib.request import Request,urlopen
+    opener=opener or urlopen
+    directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
+    base="https://raw.githubusercontent.com/anahatsingh-ui/options-dataset-hist/main/spy/"
+    results=[]
+    for filename in (f"options_{year}.parquet","underlying_prices.parquet"):
+        target=directory/filename
+        if target.exists():raise FileExistsError("existing data preserved: "+filename)
+        temporary=None
+        try:
+            with tempfile.NamedTemporaryFile(dir=directory,delete=False) as out:
+                temporary=Path(out.name);total=0
+                with opener(Request(base+filename,headers={"User-Agent":"Ameiva-Private-Research/1.0"}),timeout=60) as response:
+                    while chunk:=response.read(1024*1024):
+                        total+=len(chunk)
+                        if total>200_000_000:raise ValueError("file exceeds acquisition limit")
+                        out.write(chunk)
+            with temporary.open("rb") as raw:
+                if raw.read(4)!=b"PAR1":raise ValueError("not a parquet file")
+                raw.seek(-4,2)
+                if raw.read(4)!=b"PAR1":raise ValueError("incomplete parquet file")
+            os.link(temporary,target)
+            results.append({"file":filename,"bytes":total,"sha256":digest(target),"source":base+filename})
+        finally:
+            if temporary is not None:temporary.unlink(missing_ok=True)
+    return {"files":results,"independent_authentication":False}
+
 def load(options_file,underlying_file,year):
     rows,days,audit=normalize(pd.read_parquet(options_file),pd.read_parquet(underlying_file),year)
     audit.update(options_sha256=digest(options_file),underlying_sha256=digest(underlying_file))
