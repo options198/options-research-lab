@@ -535,12 +535,20 @@ def serve(root,port=8766,collect_context=False):
                     snapshot=report(root)
                     at=datetime.now(timezone.utc)
                     desk=build_desk(snapshot,at)
+                    from ameiva_desk_enrichment_r17 import enrich
+                    desk=enrich(desk,_read_market(root/"ameiva_managed_scan.csv",at),at)
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
                     desk["supervisor"]=supervisor.status()
                     from ameiva_shadow_r14 import score
                     desk["shadow_validation"]=score(root,at)
                     desk["stream"]=read_stream(root,at)
+                    from ameiva_snapshot_adapter import identity
+                    for q in desk["stream"].get("quotes",[]):
+                        try:
+                            sym,expiry,side,strike=identity(q["contract_id"])
+                            if sym in desk["symbols"]:desk["symbols"][sym].setdefault("stream_observations",[]).append(dict(q,expiry=expiry,side=side,strike=strike))
+                        except (ValueError,TypeError,KeyError):continue
                     from ameiva_autodossier_r14 import read_status
                     from ameiva_moomoo_observations_r14 import read as read_moomoo
                     desk["auto_dossiers"]=read_status(root,at)
