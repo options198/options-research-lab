@@ -357,7 +357,10 @@ def evidence_paths(root):
     manifest=os.environ.get("AMEIVA_EVIDENCE_MANIFEST")
     if manifest:return [Path(manifest)]
     configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
-    return [Path(configured)] if configured else [
+    if configured:return [Path(configured)]
+    inbox=Path(root)/"ameiva_evidence_inbox"
+    if (inbox/"producer.json").exists() or (inbox/"current_manifest.json").exists():return [inbox/"current_manifest.json"]
+    return [
         Path(root)/"ameiva_evidence_bundle.json",Path(root)/"noesis_evidence_bundle.json"]
 
 def read_evidence_bundle(root):
@@ -373,6 +376,17 @@ def read_evidence_bundle(root):
             return None,{"status":"MISSING_MANIFEST_OR_COMPONENT","file":Path(manifest).name}
         except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError) as exc:
             return None,{"status":"ASSEMBLY_BLOCKED","file":Path(manifest).name,"reason":str(exc)[:180]}
+    inbox=Path(root)/"ameiva_evidence_inbox"
+    if not os.environ.get("AMEIVA_EVIDENCE_BUNDLE") and ((inbox/"producer.json").exists() or (inbox/"current_manifest.json").exists()):
+        try:
+            from ameiva_evidence_inbox_r21 import prepare
+            from ameiva_evidence_assembly import assemble
+            status=prepare(inbox)
+            if status["status"] not in ("ASSEMBLED_UNVERIFIED","UNCHANGED_ASSEMBLED_UNVERIFIED"):
+                return None,dict(status,file="producer.json")
+            return assemble(inbox/"current_manifest.json"),dict(status,file="current_manifest.json")
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            return None,{"status":"PRODUCER_OR_COMPONENT_REJECTED","file":"producer.json"}
     for path in evidence_paths(root):
         try:
             before=path.stat()
@@ -551,6 +565,8 @@ def serve(root,port=8766,collect_context=False):
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
                     desk["supervisor"]=supervisor.status()
+                    desk["evidence_ingestion"]=snapshot["evidence_bundle_status"]
+                    desk["operational_status"]=snapshot["operational_status"]
                     from ameiva_shadow_r14 import score
                     desk["shadow_validation"]=score(root,at)
                     desk["stream"]=read_stream(root,at)
@@ -605,7 +621,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_build","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
