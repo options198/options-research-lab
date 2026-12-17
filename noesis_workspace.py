@@ -122,14 +122,8 @@ def local_market(root,at):
             return dict(candidate,scanner_path=managed.name)
     return dict(observed,scanner_path=external.name)
 
-def local_contracts(root,at=None):
-    at=at or datetime.now(timezone.utc)
+def _read_contract_report(selected,at):
     try:
-        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),
-                     key=lambda p:p.stat().st_mtime,reverse=True)
-        if not files:
-            return {"status":"MISSING","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
-        selected=files[0]
         before=selected.stat()
         written=datetime.fromtimestamp(before.st_mtime,timezone.utc)
         report_age=(at-written).total_seconds()
@@ -165,7 +159,7 @@ def local_contracts(root,at=None):
                 "quote_age_seconds":integrity.get("quote_age_seconds"),
                 "quote_integrity":integrity,"status":status,
             })
-        valid=sum(1 for x in out if x["quote_integrity"]["metadata_valid"])
+        valid=sum(1 for x in out if recent and x["quote_integrity"]["metadata_valid"])
         return {
             "status":"UNVERIFIED_QUOTES" if recent else "STALE_OR_FUTURE_REPORT",
             "file":selected.name,"rows":out,"report_written_at":written.isoformat(),
@@ -181,6 +175,43 @@ def local_contracts(root,at=None):
         }
     except (OSError,csv.Error):
         return {"status":"UNREADABLE","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
+def local_contracts(root,at=None):
+    """Latest report per explicitly named issuer, plus latest legacy report for others."""
+    import re
+    from collections import Counter
+    root=Path(root);at=at or datetime.now(timezone.utc)
+    empty={"status":"MISSING","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
+    try:
+        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),
+                     key=lambda p:(p.stat().st_mtime_ns,p.name),reverse=True)
+        if not files:return empty
+        named={};legacy=None
+        for p in files:
+            m=re.fullmatch(r"ameiva_contracts_([A-Z][A-Z0-9.]{0,9})_\d{8}T\d{6}_\d{6}Z\.csv",p.name)
+            if m:named.setdefault(m.group(1),p)
+            elif legacy is None:legacy=p
+        if not named:return _read_contract_report(legacy,at)
+        if len(named)>64:return dict(empty,status="TOO_MANY_REPORT_ISSUERS")
+        selected=[];rows=[];bad=[];claimed=set(named)
+        for issuer,p in named.items():
+            report=_read_contract_report(p,at)
+            selected.append(dict(issuer=issuer,file=p.name,status=report["status"]))
+            if any(r.get("ticker")!=issuer for r in report["rows"]):
+                bad.append(issuer);continue
+            rows.extend(dict(r,report_file=p.name,report_recent=report.get("report_recent",False)) for r in report["rows"])
+        if legacy:
+            report=_read_contract_report(legacy,at)
+            selected.append(dict(issuer=None,file=legacy.name,status=report["status"]))
+            rows.extend(dict(r,report_file=legacy.name,report_recent=report.get("report_recent",False)) for r in report["rows"] if r.get("ticker") not in claimed)
+        duplicates=Counter(r["contract_id"] for r in rows if r.get("contract_id"))
+        rows=[r for r in rows if not r.get("contract_id") or duplicates[r["contract_id"]]==1]
+        counts=Counter(r["status"] for r in rows)
+        return dict(empty,status="MULTI_ISSUER_OBSERVATIONS_UNVERIFIED",rows=rows,quote_status_counts=dict(counts),
+                    quote_metadata_valid_count=sum(bool(r["report_recent"] and r["quote_integrity"]["metadata_valid"]) for r in rows),
+                    reports=selected,issuer_mismatch_reports=bad,quote_timestamp_verified=False,
+                    independent_quote_authentication=False,execution_authorized=False)
+    except OSError:return dict(empty,status="UNREADABLE")
+
 def invoke(name, *args, **kwargs):
     module,fn=ENGINE_CALLS[name]
     try:
@@ -326,7 +357,10 @@ def evidence_paths(root):
     manifest=os.environ.get("AMEIVA_EVIDENCE_MANIFEST")
     if manifest:return [Path(manifest)]
     configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
-    return [Path(configured)] if configured else [
+    if configured:return [Path(configured)]
+    inbox=Path(root)/"ameiva_evidence_inbox"
+    if (inbox/"producer.json").exists() or (inbox/"current_manifest.json").exists():return [inbox/"current_manifest.json"]
+    return [
         Path(root)/"ameiva_evidence_bundle.json",Path(root)/"noesis_evidence_bundle.json"]
 
 def read_evidence_bundle(root):
@@ -342,6 +376,17 @@ def read_evidence_bundle(root):
             return None,{"status":"MISSING_MANIFEST_OR_COMPONENT","file":Path(manifest).name}
         except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError) as exc:
             return None,{"status":"ASSEMBLY_BLOCKED","file":Path(manifest).name,"reason":str(exc)[:180]}
+    inbox=Path(root)/"ameiva_evidence_inbox"
+    if not os.environ.get("AMEIVA_EVIDENCE_BUNDLE") and ((inbox/"producer.json").exists() or (inbox/"current_manifest.json").exists()):
+        try:
+            from ameiva_evidence_inbox_r21 import prepare
+            from ameiva_evidence_assembly import assemble
+            status=prepare(inbox)
+            if status["status"] not in ("ASSEMBLED_UNVERIFIED","UNCHANGED_ASSEMBLED_UNVERIFIED"):
+                return None,dict(status,file="producer.json")
+            return assemble(inbox/"current_manifest.json"),dict(status,file="current_manifest.json")
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            return None,{"status":"PRODUCER_OR_COMPONENT_REJECTED","file":"producer.json"}
     for path in evidence_paths(root):
         try:
             before=path.stat()
@@ -359,7 +404,8 @@ def read_evidence_bundle(root):
                 return None,{"status":"TOO_LARGE","file":path.name}
             if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
                 return None,{"status":"CHANGED_DURING_READ","file":path.name}
-            bundle=json.loads(raw)
+            from ameiva_evidence_assembly import unique_object,reject_constant,finite_float
+            bundle=json.loads(raw,object_pairs_hook=unique_object,parse_constant=reject_constant,parse_float=finite_float)
             if not isinstance(bundle,dict) or not isinstance(bundle.get("query"),dict):
                 return None,{"status":"INVALID_SCHEMA","file":path.name}
             return bundle,{"status":"PARSED_UNVERIFIED","file":path.name}
@@ -422,70 +468,49 @@ def report(root, at=None):
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. Session-aware observations and quote metadata checks are not independent feed authentication or calibrated edge."})
 def forecast_freeze_worker(root,stop,interval=1.0):
-    """Watch for new prospective bundles and freeze their forecasts without waiting for the 30s UI poll."""
-    root=Path(root)
-    seen={}
+    """Track actual assembled content, not only manifest mtime; never rebase decisions."""
+    from noesis_reasoning import fingerprint
+    root=Path(root);last=None
     FORECAST_FREEZE_STATUS["active"]=True
     try:
         while not stop.wait(interval):
-            # Follow the same preferred input as the state reader; do not freeze a shadowed legacy file.
-            candidates=evidence_paths(root)
-            for path in candidates:
-                if not path.exists():continue
-                candidates=[path]
-                break
-            for path in candidates:
-                try:
-                    before=path.stat()
-                    if before.st_size>20_000_000:
-                        seen[str(path)]=(before.st_size,before.st_mtime_ns)
-                        continue
-                    signature=(before.st_size,before.st_mtime_ns)
-                    if seen.get(str(path))==signature:
-                        continue
-                    bundle,source_status=read_evidence_bundle(root)
-                    if bundle is None:
-                        FORECAST_FREEZE_STATUS["last_error"]=source_status["status"]
-                        continue
-                    after=path.stat()
-                    if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
-                        continue
-                    if not isinstance(bundle,dict) or bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
-                        seen[str(path)]=signature
-                        continue
-                    observed_at=datetime.now(timezone.utc)
-                    decision_at=bundle.get("query",{}).get("decision_at")
-                    if not decision_at or not 0<=age(observed_at,decision_at)<=5:
-                        seen[str(path)]=signature
-                        continue
-                    result=evidence(bundle,observed_at,root)
-                    from ameiva_desk_r12 import current_alerts
-                    from ameiva_supervisor import persist_alerts
-                    publish_at=datetime.now(timezone.utc)
-                    persist_alerts(root,current_alerts({"research":result},publish_at),publish_at)
-                    freeze=result.get("forecast_freeze") or {}
-                    if freeze.get("status")=="FROZEN":
-                        FORECAST_FREEZE_STATUS["last_case_id"]=freeze.get("case_id")
-                        FORECAST_FREEZE_STATUS["last_bundle"]=path.name
-                        FORECAST_FREEZE_STATUS["last_error"]=None
-                    elif freeze.get("status")=="BLOCKED":
-                        FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
-                    else:
-                        FORECAST_FREEZE_STATUS["last_error"]="No eligible forecast distribution returned"
-                    seen[str(path)]=signature
-                except FileNotFoundError:
+            try:
+                bundle,source_status=read_evidence_bundle(root)
+                if bundle is None:
+                    FORECAST_FREEZE_STATUS["last_error"]=source_status["status"]
                     continue
-                except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
-                    FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
-                    continue
+                signature=fingerprint(bundle)
+                if last==signature:continue
+                if bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
+                    last=signature;continue
+                observed_at=datetime.now(timezone.utc)
+                decision_at=bundle.get("query",{}).get("decision_at")
+                if not decision_at or not 0<=age(observed_at,decision_at)<=5:
+                    FORECAST_FREEZE_STATUS["last_error"]="Decision stale or future"
+                    last=signature;continue
+                result=evidence(bundle,observed_at,root)
+                from ameiva_desk_r12 import current_alerts
+                from ameiva_supervisor import persist_alerts
+                publish_at=datetime.now(timezone.utc)
+                persist_alerts(root,current_alerts({"research":result},publish_at),publish_at)
+                freeze=result.get("forecast_freeze") or {}
+                if freeze.get("status")=="FROZEN":
+                    FORECAST_FREEZE_STATUS.update(last_case_id=freeze.get("case_id"),last_bundle=source_status.get("file"),last_error=None)
+                elif freeze.get("status")=="BLOCKED":
+                    FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
+                else:
+                    FORECAST_FREEZE_STATUS["last_error"]="No eligible forecast distribution returned"
+                last=signature
+            except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
+                FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
     finally:
         FORECAST_FREEZE_STATUS["active"]=False
-
 
 
 def serve(root,port=8766,collect_context=False):
     root=Path(root)
     from ameiva_source_worker import STATUS as SOURCE_STATUS, worker as source_worker
+    from ameiva_build import DESK_REVISION
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
     desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
     from threading import Event, Thread, BoundedSemaphore
@@ -540,6 +565,8 @@ def serve(root,port=8766,collect_context=False):
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
                     desk["supervisor"]=supervisor.status()
+                    desk["evidence_ingestion"]=snapshot["evidence_bundle_status"]
+                    desk["operational_status"]=snapshot["operational_status"]
                     from ameiva_shadow_r14 import score
                     desk["shadow_validation"]=score(root,at)
                     desk["stream"]=read_stream(root,at)
@@ -594,7 +621,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_build","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -602,7 +629,7 @@ def serve(root,port=8766,collect_context=False):
                 inputs={"scanner":any((root/name).is_file() for name in ("ameiva_latest_scan.csv","noesis_latest_scan.csv","ameiva_managed_scan.csv")),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":any(p.is_file() for p in evidence_paths(root))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":"R14","model_connectivity_verified":False}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":DESK_REVISION,"model_connectivity_verified":False}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 try:
@@ -630,6 +657,8 @@ def serve(root,port=8766,collect_context=False):
         from ameiva_chart_feed import collect as collect_charts
         from ameiva_managed_scanner import collect as collect_scan
         supervisor.start("market",lambda:collect_scan(root),60)
+        from ameiva_history_audit_r21 import cycle as audit_history
+        supervisor.start("history_audit",lambda:audit_history(root),900,max_backoff=3600)
         from itertools import cycle as repeat_pairs
         from ameiva_vendor_chain_r17 import collect as collect_vendor_chain,SYMBOLS
         pairs=repeat_pairs(tuple(SYMBOLS[i:i+2] for i in range(0,len(SYMBOLS),2)))

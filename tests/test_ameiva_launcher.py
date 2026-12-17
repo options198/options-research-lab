@@ -2,12 +2,13 @@ import json
 import unittest
 from io import BytesIO
 from unittest.mock import patch, MagicMock
+from ameiva_build import DESK_REVISION
 from start_ameiva import ready, select_port, WORKSPACE_PORTS
 from noesis_workspace import RELEASE
 
 
 class LauncherHealthTests(unittest.TestCase):
-    def response(self, release, revision="R14"):
+    def response(self, release, revision=DESK_REVISION):
         payload = {
             "service": "ameiva-terminal",
             "status": "ok",
@@ -32,7 +33,7 @@ class LauncherHealthTests(unittest.TestCase):
 
     def test_same_release_old_desk_is_not_current(self):
         with patch("start_ameiva.build_opener") as opener:
-            opener.return_value.open.return_value=self.response(RELEASE,"R13")
+            opener.return_value.open.return_value=self.response(RELEASE,"R14")
             self.assertFalse(ready(8766))
 
     def test_port_selection_skips_both_default_ports(self):
