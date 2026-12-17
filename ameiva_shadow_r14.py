@@ -3,7 +3,7 @@
 Fixed heuristics, no fitted probabilities, no fills, no promotion. Every frozen cohort retains
 missing target observations; the later vendor capture is not independent authentication.
 """
-import hashlib,json,math
+import hashlib,json,math,os,tempfile
 from collections import Counter,defaultdict
 from datetime import timedelta
 from pathlib import Path
@@ -25,10 +25,15 @@ def digest(x):
 def write_once(path,payload):
     path.parent.mkdir(parents=True,exist_ok=True)
     envelope={"payload":payload,"sha256":digest(payload)}
+    tmp=None
     try:
-        with path.open("x",encoding="utf-8") as f:json.dump(envelope,f,allow_nan=False)
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:
+            tmp=Path(f.name);json.dump(envelope,f,allow_nan=False);f.flush();os.fsync(f.fileno())
+        os.link(tmp,path)
         return True
     except FileExistsError:return False
+    finally:
+        if tmp is not None:tmp.unlink(missing_ok=True)
 
 def read(path):
     if path.stat().st_size>2_000_000:raise ValueError("oversized experiment record")
@@ -127,11 +132,21 @@ def score(root,at):
     """Day-balanced comparison on identical resolved slots, with unresolved cohorts counted."""
     at=stamp(at);root=Path(root)/"ameiva_shadow_r14"
     groups=defaultdict(lambda:defaultdict(list));counts=Counter();meta={};bad_days=set()
-    for path in sorted((root/"cases").glob("*/*.json"))[-2000:]:
+    paths=sorted((root/"cases").glob("*/*.json"))
+    # Never include a partial oldest day in the adaptive training window.
+    if len(paths)>2000:
+        boundary=paths[-2000].parent
+        paths=[p for p in paths[-2000:] if p.parent!=boundary]
+    for path in paths:
         try:
             c=read(path)
             if c["schema"]!="VENDOR_SHADOW_R14" or not stamp(c["bar_end_at"])<=stamp(c["frozen_at"])<stamp(c["target_at"]):raise ValueError("bad chronology")
-            if stamp(c["frozen_at"])>at:continue
+            end=stamp(c["bar_end_at"]);frozen_at=stamp(c["frozen_at"]);target=stamp(c["target_at"])
+            bounds=session_bounds(end.astimezone(ET).date())
+            if (target!=end+timedelta(minutes=HORIZON) or end.minute%15 or end.second or end.microsecond
+                or not 0<=(frozen_at-end).total_seconds()<=120 or not bounds or not bounds[0]<end<target<=bounds[1]
+                or path.stem!=end.strftime("%Y%m%dT%H%M%SZ") or not c["slots"]):raise ValueError("invalid cohort identity")
+            if frozen_at>at:continue
             day=path.parent.name
             if stamp(c["bar_end_at"]).astimezone(ET).date().isoformat()!=day:raise ValueError("session mismatch")
             frozen=stamp(c["frozen_at"])
@@ -141,7 +156,9 @@ def score(root,at):
             out=root/"outcomes"/path.parent.name/path.name
             if not out.exists():counts["unresolved_slots"]+=len(slots);bad_days.add(day);continue
             o=read(out)
-            if o["case_sha256"]!=digest(c) or o["target_at"]!=c["target_at"] or not stamp(c["target_at"])<=stamp(o["captured_at"])<=at:raise ValueError("unmatched outcome")
+            if o["case_sha256"]!=digest(c) or o["target_at"]!=c["target_at"] or not target<=stamp(o["captured_at"]):raise ValueError("unmatched outcome")
+            if stamp(o["captured_at"])>at:
+                counts["unresolved_slots"]+=len(slots);bad_days.add(day);continue
             daymeta["last_label"]=max(daymeta["last_label"],stamp(o["captured_at"]))
             actual={r["symbol"]:r["target_price"] for r in o["results"]}
             if len(actual)!=len(o["results"]) or len({r["symbol"] for r in slots})!=len(slots) or set(actual)!={r["symbol"] for r in slots}:raise ValueError("incomplete cohort")
