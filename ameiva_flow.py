@@ -39,7 +39,7 @@ def analyze(envelope,at):
             d_at=stamp(t["delta_at"]);s_at=stamp(t["spot_at"])
             if not (0<=(tick-d_at).total_seconds()<=60 and 0<=(tick-s_at).total_seconds()<=5):raise ValueError("stale risk inputs")
             premium=price*qty*100
-            notional=qty*100*spot*delta
+            notional=qty*(spot*delta)*100
             if not math.isfinite(premium) or not math.isfinite(notional):raise ValueError("overflowing trade exposure")
             g=groups.get(symbol,{"symbol":symbol,"observed":0,"classified":0,"unknown":0,"premium_dollars":0.0,"estimated_signed_delta_notional":0.0,"unclassified_premium_dollars":0.0})
             direction=1 if price==ask else -1 if price==bid else 0

@@ -35,3 +35,13 @@ class FlowIntegrity(unittest.TestCase):
         self.assertEqual(x["invalid"],0)
         self.assertEqual(x["rows"][0]["estimated_signed_delta_notional"],0)
         self.assertEqual(x["rows"][0]["observed"],2)
+
+    def test_true_delta_overflow_still_rejected(self):
+        x=run([trade(spot=2e306,delta=1)])
+        self.assertEqual(x["invalid"],1)
+        self.assertEqual(x["rows"],[])
+
+    def test_zero_delta_large_spot(self):
+        x=run([trade(spot=1e308,delta=0)])
+        self.assertEqual(x["invalid"],0)
+        self.assertEqual(x["rows"][0]["estimated_signed_delta_notional"],0)
