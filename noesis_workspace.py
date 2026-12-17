@@ -9,6 +9,7 @@ from ameiva_chart_feed import read as read_chart_feed, worker as chart_worker
 from ameiva_integrity import market_bar_integrity, current_session, option_quote_integrity
 from ameiva_dossier import build as build_dossier
 from ameiva_operational_status import build as operational_status
+from ameiva_build import BUILD_ID
 from noesis_market_context import read_context, worker
 import importlib
 import importlib.util
@@ -384,7 +385,7 @@ def report(root, at=None):
                    "stream":stream,"flow":flow,"validation":validation,
                    "forecast_validation":forecast_validation}
     dossier=build_dossier(dossier_state)
-    return json_safe({"tape":tape,"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"modes":MODES,
+    return json_safe({"tape":tape,"asof":at.isoformat(),"brand":BRAND,"product":PRODUCT,"release":RELEASE,"build_id":BUILD_ID,"modes":MODES,
                       "python_backend":{"connected":True,"service":"ameiva-python-research","version":RELEASE},
                       "market":market,"market_session":market.get("current_session"),
                       "contracts":contracts,"opportunities":opportunities,"dossier":dossier,
@@ -512,7 +513,7 @@ def serve(root,port=8766,collect_context=False):
                 inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":any(p.is_file() for p in evidence_paths(root))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"model_connectivity_verified":False}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"build_id":BUILD_ID,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"model_connectivity_verified":False}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 try:
