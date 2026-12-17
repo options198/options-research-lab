@@ -66,7 +66,7 @@ def current_alerts(state,at):
                 if expires<=at:continue
                 out.append(dict(symbol=packet["symbol"],contract_id=c["contract_id"],side=side,strike=c["strike"],
                     expires_at=c["expires_at"],horizon=h,target_at=view["target_at"],bid=q["bid"],ask=q["ask"],
-                    quote_at=q["quote_at"],source_id=q["source_id"],valid_until=expires.isoformat(),
+                    quote_at=q["quote_at"],decision_at=decided.isoformat(),source_id=q["source_id"],valid_until=expires.isoformat(),
                     modeled_net_ev=vals[0],joint_stress_ev=vals[1],full_risk=vals[2],matched_days=c.get("matched_days"),
                     rationale=["Canonical model filters passed","Directional model agreement","Positive modeled EV after declared stress costs"],
                     limitations=["Quote metadata accepted; feed not independently authenticated","Scenario weights uncalibrated; no verified profitability"],
