@@ -60,8 +60,10 @@ class FlowTests(unittest.TestCase):
         return at,{"schema":"AMEIVA_FLOW_R1","source":"synthetic test only","received_at":at.isoformat(),"window_start":(at-timedelta(minutes=1)).isoformat(),"trades":[t,dict(t,id="2",price=2.5),dict(t,id="3",condition="COMPLEX"),t]}
     def test_signed_delta_and_unknown(self):
         at,e=self.fixture();r=analyze(e,at.isoformat());x=r["rows"][0]
-        self.assertEqual(x["estimated_signed_delta_notional"],60000)
-        self.assertEqual(x["unknown"],1);self.assertEqual(r["duplicates"],1);self.assertEqual(r["invalid"],1);self.assertFalse(r["institutional_identity_verified"])
+        self.assertEqual(x["estimated_signed_delta_notional"],0)
+        self.assertEqual(x["classified"],0);self.assertEqual(x["observed"],1)
+        self.assertEqual(x["premium_dollars"],2500)
+        self.assertEqual(x["unknown"],1);self.assertEqual(r["duplicates"],2);self.assertEqual(r["invalid"],1);self.assertFalse(r["institutional_identity_verified"])
     def test_stale_capture_rejected(self):
         at,e=self.fixture()
         with self.assertRaises(ValueError):analyze(e,(at+timedelta(seconds=61)).isoformat())

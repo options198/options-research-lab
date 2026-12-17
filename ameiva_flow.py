@@ -41,11 +41,12 @@ def analyze(envelope,at):
             premium=price*qty*100
             notional=qty*100*spot*delta
             if not math.isfinite(premium) or not math.isfinite(notional):raise ValueError("overflowing trade exposure")
-            g=groups.setdefault(symbol,{"symbol":symbol,"observed":0,"classified":0,"unknown":0,"premium_dollars":0.0,"estimated_signed_delta_notional":0.0,"unclassified_premium_dollars":0.0})
-            if not all(math.isfinite(g[k]+v) for k,v in (("premium_dollars",premium),("estimated_signed_delta_notional",abs(notional)),("unclassified_premium_dollars",premium))):raise ValueError("overflowing aggregate")
+            g=groups.get(symbol,{"symbol":symbol,"observed":0,"classified":0,"unknown":0,"premium_dollars":0.0,"estimated_signed_delta_notional":0.0,"unclassified_premium_dollars":0.0})
+            direction=1 if price==ask else -1 if price==bid else 0
+            if not all(math.isfinite(g[k]+v) for k,v in (("premium_dollars",premium),("estimated_signed_delta_notional",direction*notional),("unclassified_premium_dollars",premium if not direction else 0))):raise ValueError("overflowing aggregate")
+            groups[symbol]=g
             g["observed"]+=1;g["premium_dollars"]+=premium
             # Only exact bid or ask prints. Inside-spread trades remain unknown.
-            direction=1 if price==ask else -1 if price==bid else 0
             if direction:
                 g["classified"]+=1;g["estimated_signed_delta_notional"]+=direction*notional
             else:g["unknown"]+=1;g["unclassified_premium_dollars"]+=premium
