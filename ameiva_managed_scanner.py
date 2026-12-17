@@ -12,7 +12,7 @@ GROUPS={
  "TECH":"ORCL CRM PANW PLTR NOW SNOW NET DDOG CRWD ADBE",
 }
 UNIVERSE={s:g for g,items in GROUPS.items() for s in items.split()}
-FIELDS=("Ticker","Sector","Price","Change_%","Bar_Time_CT","VWAP_Est","5m_%","15m_%","OR_High","OR_Low","Signal")
+FIELDS=("Ticker","Sector","Price","Change_%","Bar_Time_CT","VWAP_Est","5m_%","15m_%","OR_High","OR_Low","Signal","Gap_%","Intraday_%")
 
 def normalize(frame,at):
     at=stamp(at);out={}
@@ -52,7 +52,9 @@ def row(symbol,bars,at):
     opening=today[:15] if contiguous and len(today)>=15 else []
     return dict(zip(FIELDS,(symbol,UNIVERSE[symbol],p,100*(p/pc-1),end.isoformat(),vwap,mom(5),mom(15),
                             max(bars[t][1] for t in opening) if opening else None,
-                            min(bars[t][2] for t in opening) if opening else None,"PASS")))
+                            min(bars[t][2] for t in opening) if opening else None,"PASS",
+                            100*(bars[opened][0]/pc-1) if opened in bars else None,
+                            100*(p/bars[opened][0]-1) if opened in bars else None)))
 
 def collect(root,provider=None,now=lambda:datetime.now(timezone.utc)):
     """Batch vendor read. Publish only currently usable rows, never overwrite external scanner."""
@@ -70,6 +72,17 @@ def collect(root,provider=None,now=lambda:datetime.now(timezone.utc)):
             r=row(sym,normalize(frame,at),at)
             if r:rows.append(r)
         except (ValueError,TypeError,KeyError,OverflowError) as e:errors[sym]=type(e).__name__
+    # Descriptive screens only, with exactly aligned benchmark observations.
+    by={r["Ticker"]:r for r in rows}
+    for r in rows:
+        if r["Sector"]=="MARKET":continue
+        b=by.get("SMH" if r["Sector"] in ("SEMIS","SEMI_EQUIPMENT") else "QQQ")
+        if not b or b["Bar_Time_CT"]!=r["Bar_Time_CT"]:continue
+        vals=[r[k] for k in ("VWAP_Est","5m_%","15m_%","OR_High","OR_Low")]
+        if any(v is None for v in vals):continue
+        v,m5,m15,hi,lo=vals;p=r["Price"];relative=r["Change_%"]-b["Change_%"]
+        if p>max(v,hi) and min(m5,m15,relative)>0:r["Signal"]="BULLISH_WATCH"
+        elif p<min(v,lo) and max(m5,m15,relative)<0:r["Signal"]="BEARISH_WATCH"
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     path=root/"ameiva_managed_scan.csv"
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",newline="",dir=root,delete=False) as f:
