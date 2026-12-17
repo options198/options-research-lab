@@ -3,7 +3,7 @@ from collections import Counter
 from datetime import timedelta
 from math import isfinite
 from urllib.parse import urlsplit
-from ameiva_integrity import stamp, option_quote_integrity, session_class
+from ameiva_integrity import stamp, option_quote_integrity, session_class, ET
 
 def finite(x):
     return isinstance(x,(int,float)) and not isinstance(x,bool) and isfinite(x)
@@ -51,7 +51,7 @@ def current_alerts(state,at):
                 side=c["side"];review=view.get("model_review") or {}
                 if review.get("status")!="DIRECTIONALLY_ALIGNED" or review.get("direction")!={"C":"UP","P":"DOWN"}.get(side):continue
                 q=c["quote"];target=stamp(view["target_at"]);expiry=stamp(c["expires_at"])
-                if q["contract_id"]!=c["contract_id"] or q["underlying"]!=packet["symbol"] or q["side"]!=side or q["strike"]!=c["strike"] or not at<target<expiry:continue
+                if q["contract_id"]!=c["contract_id"] or q["underlying"]!=packet["symbol"] or q["side"]!=side or q["strike"]!=c["strike"] or not at<target<expiry or str(q["expiry"])[:10]!=expiry.astimezone(ET).date().isoformat():continue
                 if not option_quote_integrity(q,at)["metadata_valid"]:continue
                 vals=[c[k] for k in ("modeled_net_ev","joint_stress_ev","full_premium_and_fees_at_risk")]
                 if not all(finite(x) and x>0 for x in vals):continue
