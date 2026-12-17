@@ -541,6 +541,10 @@ def serve(root,port=8766,collect_context=False):
                     from ameiva_shadow_r14 import score
                     desk["shadow_validation"]=score(root,at)
                     desk["stream"]=read_stream(root,at)
+                    from ameiva_autodossier_r14 import read_status
+                    from ameiva_moomoo_observations_r14 import read as read_moomoo
+                    desk["auto_dossiers"]=read_status(root,at)
+                    desk["moomoo_raw"]=read_moomoo(root,at)
                     self.send_json(desk)
                 except Exception as exc:
                     print("Desk snapshot unavailable:",type(exc).__name__,flush=True)
@@ -579,7 +583,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -609,6 +613,8 @@ def serve(root,port=8766,collect_context=False):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
     if collect_context:
+        from ameiva_autodossier_r14 import collect as collect_dossiers
+        supervisor.start("dossiers",lambda:collect_dossiers(root),30)
         from noesis_market_context import collect as collect_context_once
         from ameiva_chart_feed import collect as collect_charts
         from ameiva_managed_scanner import collect as collect_scan
