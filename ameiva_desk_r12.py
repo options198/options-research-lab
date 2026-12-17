@@ -4,6 +4,7 @@ from datetime import timedelta
 from math import isfinite
 from urllib.parse import urlsplit
 from ameiva_integrity import stamp, option_quote_integrity, session_class, ET
+from ameiva_news_relevance_r17 import mentions,aggregate,clean
 
 def finite(x):
     return isinstance(x,(int,float)) and not isinstance(x,bool) and isfinite(x)
@@ -19,19 +20,20 @@ def catalyst_tag(title):
         if any(x in t for x in terms):return label
     return "GENERAL NEWS"
 
-def news_for(history,at):
+def news_for(history,at,symbol=None):
     out=[];seen=set()
     for r in history.get("headlines",[]):
         try:
             pub=stamp(r["published_at"]);title=r["headline"]
             if not isinstance(title,str) or not title.strip() or not at-timedelta(days=7)<=pub<=at:continue
-            key=(title.casefold().strip(),pub)
+            if symbol is not None and not mentions(title,symbol):continue
+            key=clean(title)
             if key in seen:continue
             seen.add(key)
             url=r.get("url")
             if not isinstance(url,str) or urlsplit(url).scheme!="https" or not urlsplit(url).hostname:url=None
             out.append(dict(title=title[:400],published_at=pub.isoformat(),publisher=r.get("publisher"),
-                            url=url,category=catalyst_tag(title),status="UNVERIFIED_VENDOR_HEADLINE"))
+                            url=url,category=catalyst_tag(title),status="UNVERIFIED_VENDOR_HEADLINE",relevance="TITLE_MENTION_ONLY" if symbol else "UNASSESSED"))
         except (ValueError,TypeError,KeyError):continue
     # Transparent relevance heuristic, not a learned impact or surprise estimate.
     weights={"EARNINGS / GUIDANCE":4,"FINANCING":3,"REGULATORY":3,"BUSINESS DEVELOPMENT":2,"ANALYST UPDATE":1,"GENERAL NEWS":0}
@@ -88,9 +90,9 @@ def build(state,asof):
         out[sym]=dict(market=scan.get(sym),history={k:v for k,v in h.items() if k!="headlines"},
                       history_status=history.get("status"),history_captured_at=history.get("captured_at"),
                       chart=charts.get(sym),thesis=thesis.get(sym),relative=united.get(sym),countercase=dossiers.get(sym),
-                      news=news_for(h,at),contracts=[r for r in contract_rows if r.get("ticker")==sym][:100])
+                      news=news_for(h,at,sym),unmatched_headlines=sum(1 for r in h.get("headlines",[]) if not mentions(r.get("headline"),sym)),contracts=[r for r in contract_rows if r.get("ticker")==sym][:100])
     return dict(schema="AMEIVA_DESK_R12",asof=at.isoformat(),market_session=state.get("market_session"),
                 market_status=market.get("status"),regime=(tape.get("unified_market") or {}).get("market_regime"),
-                alerts=current_alerts(state,at),symbols=out,validation=state.get("forecast_validation") or {},
+                alerts=current_alerts(state,at),symbols=out,catalyst_feed=aggregate(out),contract_feed={"status":(state.get("contracts") or {}).get("status","MISSING"),"observations":len(contract_rows),"metadata_valid":(state.get("contracts") or {}).get("quote_metadata_valid_count",0),"canonical_packet":bool(((state.get("research") or {}).get("decision_packet") or {}).get("result"))},validation=state.get("forecast_validation") or {},
                 blockers=(state.get("dossier") or {}).get("blockers",[]),filings=(state.get("news") or {}).get("records",[])[:30],
                 decision="PASS",execution_authorized=False,independent_profitability=False)
