@@ -122,14 +122,8 @@ def local_market(root,at):
             return dict(candidate,scanner_path=managed.name)
     return dict(observed,scanner_path=external.name)
 
-def local_contracts(root,at=None):
-    at=at or datetime.now(timezone.utc)
+def _read_contract_report(selected,at):
     try:
-        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),
-                     key=lambda p:p.stat().st_mtime,reverse=True)
-        if not files:
-            return {"status":"MISSING","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
-        selected=files[0]
         before=selected.stat()
         written=datetime.fromtimestamp(before.st_mtime,timezone.utc)
         report_age=(at-written).total_seconds()
@@ -165,7 +159,7 @@ def local_contracts(root,at=None):
                 "quote_age_seconds":integrity.get("quote_age_seconds"),
                 "quote_integrity":integrity,"status":status,
             })
-        valid=sum(1 for x in out if x["quote_integrity"]["metadata_valid"])
+        valid=sum(1 for x in out if recent and x["quote_integrity"]["metadata_valid"])
         return {
             "status":"UNVERIFIED_QUOTES" if recent else "STALE_OR_FUTURE_REPORT",
             "file":selected.name,"rows":out,"report_written_at":written.isoformat(),
@@ -181,6 +175,43 @@ def local_contracts(root,at=None):
         }
     except (OSError,csv.Error):
         return {"status":"UNREADABLE","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
+def local_contracts(root,at=None):
+    """Latest report per explicitly named issuer, plus latest legacy report for others."""
+    import re
+    from collections import Counter
+    root=Path(root);at=at or datetime.now(timezone.utc)
+    empty={"status":"MISSING","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
+    try:
+        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),
+                     key=lambda p:(p.stat().st_mtime_ns,p.name),reverse=True)
+        if not files:return empty
+        named={};legacy=None
+        for p in files:
+            m=re.fullmatch(r"ameiva_contracts_([A-Z][A-Z0-9.]{0,9})_\d{8}T\d{6}_\d{6}Z\.csv",p.name)
+            if m:named.setdefault(m.group(1),p)
+            elif legacy is None:legacy=p
+        if not named:return _read_contract_report(legacy,at)
+        if len(named)>64:return dict(empty,status="TOO_MANY_REPORT_ISSUERS")
+        selected=[];rows=[];bad=[];claimed=set(named)
+        for issuer,p in named.items():
+            report=_read_contract_report(p,at)
+            selected.append(dict(issuer=issuer,file=p.name,status=report["status"]))
+            if any(r.get("ticker")!=issuer for r in report["rows"]):
+                bad.append(issuer);continue
+            rows.extend(dict(r,report_file=p.name,report_recent=report.get("report_recent",False)) for r in report["rows"])
+        if legacy:
+            report=_read_contract_report(legacy,at)
+            selected.append(dict(issuer=None,file=legacy.name,status=report["status"]))
+            rows.extend(dict(r,report_file=legacy.name,report_recent=report.get("report_recent",False)) for r in report["rows"] if r.get("ticker") not in claimed)
+        duplicates=Counter(r["contract_id"] for r in rows if r.get("contract_id"))
+        rows=[r for r in rows if not r.get("contract_id") or duplicates[r["contract_id"]]==1]
+        counts=Counter(r["status"] for r in rows)
+        return dict(empty,status="MULTI_ISSUER_OBSERVATIONS_UNVERIFIED",rows=rows,quote_status_counts=dict(counts),
+                    quote_metadata_valid_count=sum(bool(r["report_recent"] and r["quote_integrity"]["metadata_valid"]) for r in rows),
+                    reports=selected,issuer_mismatch_reports=bad,quote_timestamp_verified=False,
+                    independent_quote_authentication=False,execution_authorized=False)
+    except OSError:return dict(empty,status="UNREADABLE")
+
 def invoke(name, *args, **kwargs):
     module,fn=ENGINE_CALLS[name]
     try:
