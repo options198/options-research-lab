@@ -27,3 +27,11 @@ class FlowIntegrity(unittest.TestCase):
         self.assertEqual(x["rows"][0]["premium_dollars"],200)
     def test_malformed_row(self):
         self.assertEqual(run([None,trade()])["invalid"],1)
+
+    def test_large_opposing_exposures_cancel(self):
+        a=trade(spot=2e306,delta=.5)
+        b=trade(id="b",spot=2e306,delta=.5,price=1)
+        x=run([a,b])
+        self.assertEqual(x["invalid"],0)
+        self.assertEqual(x["rows"][0]["estimated_signed_delta_notional"],0)
+        self.assertEqual(x["rows"][0]["observed"],2)
