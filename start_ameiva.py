@@ -6,12 +6,16 @@ from urllib.error import URLError
 
 WORKSPACE_PORTS = tuple(range(8766, 8791))
 def url(port):return "http://127.0.0.1:"+str(port)+"/"
-def ready(port):
+def health(port):
     try:
         with build_opener(ProxyHandler({})).open(url(port)+"healthz",timeout=1) as response:
             data=json.load(response)
-            return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.5.1-founder-rc1" and data.get("python_backend")=="connected" and data.get("modules_ready") is True
-    except (OSError,ValueError,URLError):return False
+            return data
+    except (OSError,ValueError,URLError):return {}
+def ready(port):
+    data=health(port)
+    return data.get("service")=="ameiva-terminal" and data.get("status")=="ok" and data.get("release")=="0.5.1-founder-rc1" and data.get("desk_revision")=="R13" and data.get("python_backend")=="connected" and data.get("modules_ready") is True
+
 def available(port):
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
         try:sock.bind(("127.0.0.1",port));return True
@@ -28,6 +32,10 @@ def main():
             print("An existing Ameiva Terminal is already running on port "+str(port)+".",flush=True)
             webbrowser.open(url(port))
             return 0
+    for port in WORKSPACE_PORTS:
+        if not available(port) and health(port).get("service")=="ameiva-terminal":
+            print("An older or incomplete Ameiva process is running. Close it yourself before starting this build; no processes were stopped.",flush=True)
+            return 1
     port=select_port()
     if port is None:
         print("No free Ameiva workspace port is available in range "+str(WORKSPACE_PORTS[0])+"-"+str(WORKSPACE_PORTS[-1])+".",flush=True)
