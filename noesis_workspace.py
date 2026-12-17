@@ -621,7 +621,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_build","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_build","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -657,6 +657,8 @@ def serve(root,port=8766,collect_context=False):
         from ameiva_chart_feed import collect as collect_charts
         from ameiva_managed_scanner import collect as collect_scan
         supervisor.start("market",lambda:collect_scan(root),60)
+        from ameiva_history_audit_r21 import cycle as audit_history
+        supervisor.start("history_audit",lambda:audit_history(root),900,max_backoff=3600)
         from itertools import cycle as repeat_pairs
         from ameiva_vendor_chain_r17 import collect as collect_vendor_chain,SYMBOLS
         pairs=repeat_pairs(tuple(SYMBOLS[i:i+2] for i in range(0,len(SYMBOLS),2)))
