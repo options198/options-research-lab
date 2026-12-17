@@ -97,20 +97,52 @@ def capture(root,rows,frames,at):
         except (OSError,ValueError,KeyError,TypeError,IndexError):continue
     return {"frozen_cohorts":frozen,"resolved_cohorts":resolved,"execution_authorized":False}
 
+def adaptive_diagnostic(days):
+    """Fixed walk-forward policy diagnostic, no live weight or policy changes.
+    Complete here means all frozen slots, not all scheduled market opportunities.
+    """
+    rows=[];history=[]
+    for day,d in sorted(days.items()):
+        if not d["complete"]:continue
+        eligible=[x for x in history if x["last_label"]<d["first_freeze"]]
+        if len(eligible)>=20:
+            training=eligible[-20:]
+            losses={m:mean(x["losses"][m] for x in training) for m in MODELS}
+            chosen=min(MODELS,key=lambda m:(losses[m],MODELS.index(m)))
+            rows.append(dict(day=day,selected=chosen,training_days=len(training),
+                             selected_brier=d["losses"][chosen],neutral_brier=d["losses"]["neutral"]))
+        history.append(d)
+    drift={}
+    if len(history)>=30:
+        past=history[-30:-10];recent=history[-10:]
+        drift={m:mean(x["losses"][m] for x in recent)-mean(x["losses"][m] for x in past) for m in MODELS}
+    return dict(status="WALK_FORWARD_DIAGNOSTIC" if rows else "INSUFFICIENT_COMPLETE_DAYS",
+                evaluated_days=len(rows),rows=rows,mean_selected_brier=mean(r["selected_brier"] for r in rows) if rows else None,
+                mean_neutral_brier=mean(r["neutral_brier"] for r in rows) if rows else None,
+                drift_recent10_minus_prior20=drift,independently_validated=False,promotion_authorized=False,
+                limitations=["Selection uses prior complete frozen days with labels available before the next freeze.",
+                             "Not a frozen real-time selection policy or full scheduled opportunity cohort."])
+
 def score(root,at):
     """Day-balanced comparison on identical resolved slots, with unresolved cohorts counted."""
     at=stamp(at);root=Path(root)/"ameiva_shadow_r14"
-    groups=defaultdict(lambda:defaultdict(list));counts=Counter()
+    groups=defaultdict(lambda:defaultdict(list));counts=Counter();meta={};bad_days=set()
     for path in sorted((root/"cases").glob("*/*.json"))[-2000:]:
         try:
             c=read(path)
             if c["schema"]!="VENDOR_SHADOW_R14" or not stamp(c["bar_end_at"])<=stamp(c["frozen_at"])<stamp(c["target_at"]):raise ValueError("bad chronology")
             if stamp(c["frozen_at"])>at:continue
+            day=path.parent.name
+            if stamp(c["bar_end_at"]).astimezone(ET).date().isoformat()!=day:raise ValueError("session mismatch")
+            frozen=stamp(c["frozen_at"])
+            daymeta=meta.setdefault(day,{"first_freeze":frozen,"last_label":frozen})
+            daymeta["first_freeze"]=min(daymeta["first_freeze"],frozen)
             slots=c["slots"];counts["cohorts"]+=1;counts["slots"]+=len(slots)
             out=root/"outcomes"/path.parent.name/path.name
-            if not out.exists():counts["unresolved_slots"]+=len(slots);continue
+            if not out.exists():counts["unresolved_slots"]+=len(slots);bad_days.add(day);continue
             o=read(out)
             if o["case_sha256"]!=digest(c) or o["target_at"]!=c["target_at"] or not stamp(c["target_at"])<=stamp(o["captured_at"])<=at:raise ValueError("unmatched outcome")
+            daymeta["last_label"]=max(daymeta["last_label"],stamp(o["captured_at"]))
             actual={r["symbol"]:r["target_price"] for r in o["results"]}
             if len(actual)!=len(o["results"]) or len({r["symbol"] for r in slots})!=len(slots) or set(actual)!={r["symbol"] for r in slots}:raise ValueError("incomplete cohort")
             if any(not number(v) or v<=0 for v in actual.values()):raise ValueError("invalid outcome")
@@ -124,9 +156,10 @@ def score(root,at):
                 for m in MODELS:groups[path.parent.name][m].append(s[m])
             counts["resolved_slots"]+=len(slots)
         except (OSError,ValueError,KeyError,TypeError,IndexError):
-            counts["invalid_records"]+=1
+            counts["invalid_records"]+=1;bad_days.add(path.parent.name)
     metrics={m:mean(mean(d[m]) for d in groups.values()) for m in MODELS} if groups else {}
-    return dict(status="DESCRIPTIVE_VENDOR_SHADOW_ONLY",counts=dict(counts),distinct_days=len(groups),
+    days={d:dict(meta[d],complete=d not in bad_days,losses={m:mean(g[m]) for m in MODELS}) for d,g in groups.items()}
+    return dict(adaptive_diagnostic=adaptive_diagnostic(days),status="DESCRIPTIVE_VENDOR_SHADOW_ONLY",counts=dict(counts),distinct_days=len(groups),
                 day_balanced_brier=metrics,independently_validated=False,adaptive_selection_authorized=False,
                 execution_authorized=False,limitations=["Fixed heuristic weights, not calibrated probabilities.",
                 "Only complete matched vendor cohorts are scored; missing cohorts retained.",
