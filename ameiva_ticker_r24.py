@@ -4,6 +4,7 @@ Vendor OHLCV is not a live exchange quote. This module never emits alerts,
 fills, contract recommendations, calibrated forecasts or execution permission.
 """
 from collections import OrderedDict
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from math import isfinite, sqrt
 from re import fullmatch
@@ -145,6 +146,10 @@ class TickerService:
         self.slots = BoundedSemaphore(2)
 
     def chart(self, symbol, frame, at):
+        validate(symbol, frame)
+        if at.utcoffset() is None:
+            raise ValueError("Chart timestamp must be timezone-aware.")
+        at = at.astimezone(timezone.utc)
         key = symbol, frame
         now = monotonic()
         ttl = 60 if frame in ("1D","5D") else 300
@@ -152,7 +157,7 @@ class TickerService:
             cached = self.cache.get(key)
             if cached and now - cached[0] < (ttl if cached[1]["bars"] else 15) and cached[1]["captured_at"] <= at.isoformat():
                 self.cache.move_to_end(key)
-                return cached[1]
+                return deepcopy(cached[1])
         period, interval, _ = FRAMES[frame]
         out = {"symbol":symbol, "frame":frame,"interval":interval,"source":"Yahoo Finance via yfinance",
                "captured_at":at.isoformat(),"bars":[],"status":"VENDOR_UNAVAILABLE","exchange_realtime_verified":False}
@@ -162,7 +167,7 @@ class TickerService:
         except Exception:
             pass
         with self.lock:
-            self.cache[key] = (now,out)
+            self.cache[key] = (now,deepcopy(out))
             self.cache.move_to_end(key)
             while len(self.cache) > 64:
                 self.cache.popitem(last=False)
@@ -170,7 +175,10 @@ class TickerService:
 
     def research(self, symbol, frame, at=None):
         validate(symbol,frame)
-        at = (at or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        at = at or datetime.now(timezone.utc)
+        if at.utcoffset() is None:
+            raise ValueError("Research timestamp must be timezone-aware.")
+        at = at.astimezone(timezone.utc)
         if not self.slots.acquire(blocking=False):
             return {"symbol":symbol,"frame":frame,"status":"BUSY","decision":"PASS","execution_authorized":False}
         try:
