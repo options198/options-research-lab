@@ -6,6 +6,7 @@ def profile(root,environ=None):
     env=os.environ if environ is None else environ
     paths=[Path(root)/"requirements.txt"]
     if env.get("AMEIVA_ENABLE_OPTION_STREAM")=="1":paths.append(Path(root)/"requirements-stream.txt")
+    if env.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":paths.append(Path(root)/"requirements-moomoo.txt")
     h=hashlib.sha256()
     for p in paths:h.update(p.name.encode()+b"\0"+p.read_bytes()+b"\0")
     return paths,h.hexdigest()[:20]
@@ -25,7 +26,8 @@ def main():
             print("Creating isolated Ameiva Python environment...",flush=True)
             venv.EnvBuilder(with_pip=True).create(envdir)
         imports="import numpy,pandas,scipy,exchange_calendars,yfinance"
-        if len(paths)>1:imports+=",websockets,msgpack"
+        if any(p.name=="requirements-stream.txt" for p in paths):imports+=",websockets,msgpack"
+        if any(p.name=="requirements-moomoo.txt" for p in paths):imports+=",moomoo"
         def smoke():return subprocess.run([str(py),"-c",imports],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not marker.is_file() or marker.read_text().strip()!=key or not smoke():
             cmd=[str(py),"-m","pip","install","--disable-pip-version-check"]
@@ -41,3 +43,4 @@ def main():
         print("Existing market files and global Python installations were not modified.",flush=True)
         return 1
 if __name__=="__main__":raise SystemExit(main())
+

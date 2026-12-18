@@ -39,6 +39,10 @@ def moomoo_cycle(root):
     if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")!="1":return {"status":"OPT_IN_REQUIRED"}
     if session_class(now())!="REGULAR":return {"status":"OUTSIDE_REGULAR_SESSION"}
     codes=[x.strip().upper() for x in os.environ.get("AMEIVA_MOOMOO_CODES","").split(",") if x.strip()]
+    if os.environ.get("AMEIVA_MOOMOO_AUTO_DISCOVERY")=="1":
+        from ameiva_moomoo_discovery_r23 import discover
+        codes=discover(root,now())
+        if not codes:return {"status":"WAITING_FOR_DISCOVERED_CONTRACTS"}
     if not 1<=len(codes)<=20 or len(set(codes))!=len(codes) or any(not re.fullmatch(r"US\.[A-Z0-9.]{1,40}",x) for x in codes):raise ValueError("configure actual security codes")
     from ameiva_moomoo_capture_r3 import run
     name=now().strftime("%Y%m%dT%H%M%S_%fZ")
@@ -73,3 +77,4 @@ def alert_history(root,at,limit=30):
             rows.append(dict(a,journal_id=p.stem,display_status="HISTORICAL_RECEIPT_NOT_AN_ALERT"))
         except (OSError,ValueError,KeyError,TypeError):continue
     return rows
+

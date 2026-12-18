@@ -1,5 +1,6 @@
 """Opt-in local source collection. Read-only data endpoints, no orders or purchases."""
 import os,re
+from urllib.error import HTTPError
 from datetime import datetime,timezone
 from pathlib import Path
 
@@ -57,6 +58,9 @@ def cycle(root, *, sec_capture=None, chain_capture=None, export_snapshot=None, r
             chain_capture(symbol,raw)
             result=export_snapshot(raw,output)
             status[key]={"status":"CAPTURED_UNVERIFIED","rows":result["rows"],"file":output.name}
+        except HTTPError as exc:
+            code=exc.code
+            status[key]={"status":"AUTH_OR_ENTITLEMENT_DENIED" if code in (401,403) else "RATE_LIMITED" if code==429 else "HTTP_FAILURE","http_status":code}
         except Exception as exc:
             status[key]={"status":"FAILED","error_type":type(exc).__name__}
     STATUS.update(last_cycle=at.isoformat(),sources=status)
@@ -75,3 +79,4 @@ def worker(root,stop,interval=300):
                 break
     finally:
         STATUS["active"]=False
+
