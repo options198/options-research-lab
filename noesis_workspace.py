@@ -522,10 +522,20 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_global_tape_r25 import cycle as global_tape_cycle,read as read_global_tape
     from ameiva_quote_bridge_r25 import BridgeWorker
     quote_bridge=BridgeWorker(root)
+    from ameiva_moomoo_research_r26 import ResearchBooks
+    from ameiva_preflight_r26 import moomoo as moomoo_preflight,opra_config
+    from ameiva_ollama_r26 import probe as ollama_probe,configured as local_enabled
+    raw_books=ResearchBooks()
     stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
     def extended_context(at):
-        job=supervisor.status().get("quote_bridge",{})
-        return {"global_news":read_global_news(root,at),"session_prep":read_session_prep(root,at),"global_tape":read_global_tape(root,at),
+        jobs=supervisor.status()
+        job=jobs.get("quote_bridge",{})
+        from ameiva_integrity import session_class
+        return {"moomoo_research":raw_books.snapshot(at,session_class(at)=="REGULAR"),
+                "moomoo_preflight":jobs.get("moomoo_preflight",{}).get("result") or {"status":"WAITING_FOR_CHECK" if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1" else "OPT_IN_REQUIRED"},
+                "opra_preflight":opra_config(),
+                "local_model":jobs.get("local_model",{}).get("result") or {"status":"WAITING_FOR_CHECK" if local_enabled() else "DISABLED","inference_verified":False},
+                "local_brief":jobs.get("local_brief",{}).get("result") or {"status":"WAITING_FOR_BRIEF" if local_enabled() else "DISABLED"},"global_news":read_global_news(root,at),"session_prep":read_session_prep(root,at),"global_tape":read_global_tape(root,at),
                 "quote_bridge":{"job_state":job.get("state"),"last_success":job.get("last_success"),"result":job.get("result") or {"status":"WAITING_FOR_BRIDGE","decision":"PASS"}}}
     class Handler(BaseHTTPRequestHandler):
         def send_json(self,value,status=200):
@@ -559,7 +569,7 @@ def serve(root,port=8766,collect_context=False):
                     from ameiva_ticker_r24 import compact_research
                     selected=compact_research(ticker_service.research(body["last_symbol"],body["ticker_frame"]))
                     snapshot["on_demand_ticker"]=selected
-                answer=ask(body.get("question"),snapshot,root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True)
+                answer=ask(body.get("question"),snapshot,root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True,local_model=body.get("local_model") is True)
                 answer["python_backend"]={"connected":True,"service":"ameiva-python-research","release":RELEASE}
                 self.send_json(answer)
             except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
@@ -579,6 +589,11 @@ def serve(root,port=8766,collect_context=False):
                     self.send_json(ticker_service.research(args["symbol"][0],args["frame"][0]))
                 except (ValueError,TypeError):self.send_json({"error":"Invalid ticker or timeframe","decision":"PASS"},400)
                 except Exception:self.send_json({"error":"Ticker research unavailable","decision":"PASS"},503)
+                return
+            elif self.path=="/api/moomoo-books":
+                from ameiva_integrity import session_class
+                at=datetime.now(timezone.utc)
+                self.send_json(raw_books.snapshot(at,session_class(at)=="REGULAR"))
                 return
             elif self.path=="/api/session-prep":
                 self.send_json(extended_context(datetime.now(timezone.utc)))
@@ -664,7 +679,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -723,7 +738,23 @@ def serve(root,port=8766,collect_context=False):
         supervisor.start("context",lambda:{"snapshot":str(collect_context_once(root).name)},900,max_backoff=3600)
         supervisor.start("charts",lambda:{"symbols":len(collect_charts(root)["charts"])},300,max_backoff=1800)
     if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
-        supervisor.start("moomoo_raw",lambda:moomoo_cycle(root),5)
+        supervisor.start("moomoo_preflight",moomoo_preflight,300,max_backoff=900)
+        supervisor.start("moomoo_raw",lambda:moomoo_cycle(root,raw_books),5)
+    if local_enabled():
+        supervisor.start("local_model",ollama_probe,60,max_backoff=300)
+        brief_cache={}
+        def local_brief():
+            from ameiva_ollama_r26 import status as local_status
+            from ameiva_agent import ask
+            at=datetime.now(timezone.utc)
+            if brief_cache and (at-datetime.fromisoformat(brief_cache["asof"])).total_seconds()<900:return dict(brief_cache)
+            if local_status().get("inference_verified") is not True:return {"status":"WAITING_FOR_LOCAL_INFERENCE","asof":at.isoformat()}
+            snapshot=report(root);snapshot.update(extended_context(at))
+            result=ask("Summarize the overnight global market, catalyst risks and next session preparation. Challenge the thesis.",snapshot,root,local_model=True)
+            if result.get("mode")!="LOCAL_OLLAMA_RESEARCH":return {"status":result.get("llm_status","BRIEF_UNAVAILABLE"),"asof":at.isoformat()}
+            brief_cache.update(status="LOCAL_RESEARCH_BRIEF",asof=at.isoformat(),answer=result["answer"],decision="PASS",execution_authorized=False)
+            return dict(brief_cache)
+        supervisor.start("local_brief",local_brief,60,max_backoff=300)
     if os.environ.get("AMEIVA_ENABLE_OPTION_STREAM")=="1":
         from ameiva_option_stream_r14 import run as run_option_stream
         supervisor.start("option_stream",lambda:run_option_stream(root,stop),5,max_backoff=300)
