@@ -182,14 +182,20 @@ class TickerService:
         if not self.slots.acquire(blocking=False):
             return {"symbol":symbol,"frame":frame,"status":"BUSY","decision":"PASS","execution_authorized":False}
         try:
-            selected = self.chart(symbol,frame,at)
-            daily = selected if frame == "1Y" else self.chart(symbol,"1Y",at)
-            bench = daily if symbol == "SPY" else self.chart("SPY","1Y",at)
+            from concurrent.futures import ThreadPoolExecutor
+            from ameiva_pulse_r29 import chart_read
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                requests = list(dict.fromkeys([(symbol,frame),(symbol,"1Y"),("SPY","1Y")]))
+                jobs = {key:pool.submit(self.chart,*key,at) for key in requests}
+                selected = jobs[symbol,frame].result()
+                read = chart_read(symbol,selected,self.chart,at) if frame=="1D" else None
+                daily = jobs[symbol,"1Y"].result()
+                bench = jobs["SPY","1Y"].result()
             session_context=None
             if frame=="24H":
                 from ameiva_session_prep_r25 import row,last_completed_session
                 session_context=row(symbol,selected,daily,at,last_completed_session(at))
-            return {"symbol":symbol,"frame":frame,"status":selected["status"],"chart":selected,"session_context":session_context,
+            return {"symbol":symbol,"frame":frame,"status":selected["status"],"chart":selected,"session_context":session_context,"chart_read":read,
                     "daily":evidence(daily["bars"],bench["bars"]),
                     "decision":"PASS","execution_authorized":False}
         finally:
@@ -199,7 +205,7 @@ class TickerService:
 def compact_research(result):
     chart=result.get("chart",{})
     bars=chart.get("bars",[])
-    return {"symbol":result.get("symbol"),"status":result.get("status"),"last_bar":bars[-1] if bars else None,
+    return {"symbol":result.get("symbol"),"status":result.get("status"),"last_bar":bars[-1] if bars else None,"chart_read":result.get("chart_read"),
             "source":chart.get("source"),"captured_at":chart.get("captured_at"),"daily":result.get("daily",{}),"session_context":result.get("session_context"),"frame":result.get("frame"),
             "execution_authorized":False,"decision":"PASS"}
 

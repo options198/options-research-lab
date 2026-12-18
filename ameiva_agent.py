@@ -162,6 +162,27 @@ def ask(question,state,root,session=None,last_symbol=None,external=False,remembe
     if not last_symbol and history and len(history[-1]["symbols"])==1:last_symbol=history[-1]["symbols"][0]
     local=research(question,state,last_symbol)
     local["candidate_dossiers"]=shortlist(state,local["symbols"])
+    if state.get("asof") and last_symbol in local["symbols"]:
+        from ameiva_pulse_r29 import direction
+        from ameiva_integrity import stamp
+        rows={r["ticker"]:r for r in state.get("market",{}).get("rows",[]) if r.get("ticker")}
+        row=rows.get(last_symbol)
+        now=datetime.now(timezone.utc)
+        read=None
+        if row and row.get("session_close_at") and row.get("bar_end_at"):
+            read=direction(row,rows,now)
+        chart=state.get("on_demand_ticker") or {}
+        chart_only=chart.get("chart_read") if chart.get("symbol")==last_symbol else None
+        source="Scanner"
+        if (not read or read.get("bias")=="WAIT") and chart_only and stamp(chart_only["valid_until"])>now and (row or {}).get("freshness_status")!="PRICE_CONFLICT":
+            read=chart_only
+            source="Five-minute chart only"
+        if read:
+            fields=[f'{e["label"]} {e["value"]:+.2f}{e["unit"]}' for e in read["evidence"]]
+            lines=[last_symbol+" · "+source+" · "+read["bias"],read["reason"]," / ".join(fields)]
+            if read.get("invalidation"):lines.append("Invalidation would be " + read["invalidation"][:1].lower()+read["invalidation"][1:])
+            local["answer"]="\n".join(x for x in lines if x)+"\n\n"+local["answer"]
+            local["evidence"]["intraday_read"]=read
     if re.search(r"\b(flow|institutional|dealer|positioning|aggressor)\b",question,re.I):
         flow=dispatch("research_python",{"topic":"flow","symbols":local["symbols"]},state)
         local["evidence"]["flow"]=flow

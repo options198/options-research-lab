@@ -10,9 +10,10 @@ def timestamp(s):
 
 class ResearchBooks:
     def __init__(self):
-        self.lock=threading.Lock();self.rows={};self.codes=set();self.active=False;self.last_status="WAITING_FOR_REGULAR_CAPTURE";self.seen=set();self.acks={};self.require_ack=False;self.discovery={}
+        self.capture_id=0;self.lock=threading.Lock();self.rows={};self.codes=set();self.active=False;self.last_status="WAITING_FOR_REGULAR_CAPTURE";self.seen=set();self.acks={};self.require_ack=False;self.discovery={}
     def start(self,codes,require_ack=False):
         with self.lock:
+            self.capture_id+=1;self.discovery={}
             self.codes=set(codes);self.rows={c:r for c,r in self.rows.items() if c in self.codes};self.seen=set();self.acks={};self.require_ack=require_ack;self.active=True;self.last_status="CAPTURING_RESEARCH_ONLY"
     def set_discovery(self,value):
         with self.lock:self.discovery=copy.deepcopy(value)
@@ -29,7 +30,7 @@ class ResearchBooks:
                 if received>datetime.now(timezone.utc):return
                 existing=self.rows.get(code)
                 if existing and received<=timestamp(existing["received_at"]):return
-                r=copy.deepcopy(row)
+                r=copy.deepcopy(row);r["capture_id"]=self.capture_id
                 match=re.fullmatch(r"US\.([A-Z.]+)\d{6}[CP]\d+",code)
                 r["underlying"]=match.group(1) if match else None
                 self.rows[code]=r;self.seen.add(code)

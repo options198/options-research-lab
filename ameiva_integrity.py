@@ -32,6 +32,7 @@ def calendar():
     return xc.get_calendar("XNYS")
 
 
+@lru_cache(maxsize=1024)
 def session_bounds(day):
     label = day.isoformat() if isinstance(day, date) else str(day)[:10]
     cal = calendar()

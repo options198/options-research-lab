@@ -1,4 +1,5 @@
 """Bounded, read-only Moomoo research worker. Existing rights only, no exchange-time inference."""
+from decimal import Decimal
 import json,hashlib,os,re,math,time,threading,shutil,socket
 from collections import Counter
 from datetime import datetime,timezone,timedelta
@@ -65,7 +66,31 @@ def contract_metadata(chain_rows,codes,option_snapshots,received_at):
         strike=finite_num(r.get("strike_price"));expiry=r.get("strike_time");side=r.get("option_type")
         if strike is None or strike<=0 or side not in ("CALL","PUT") or not isinstance(expiry,str):continue
         matched=(s.get("option_valid") is True and s.get("option_type")==side and s.get("strike_time")==expiry and finite_num(s.get("option_strike_price"))==strike)
-        out[cid]={"underlying":str(r.get("stock_owner","")).removeprefix("US."),"side":side,"strike":strike,"expiry":expiry,
+        owner=r.get("stock_owner","")
+        try:
+            root=owner.removeprefix("US.")
+            suffix=datetime.strptime(expiry,"%Y-%m-%d").strftime("%y%m%d")+side[0]
+            mills=Decimal(str(strike))*1000
+            matched=bool(matched and owner.startswith("US.") and s.get("stock_owner",owner)==owner
+                         and re.fullmatch(r"[A-Z][A-Z0-9.]{0,8}",root)
+                         and mills==int(mills) and cid==owner+suffix+str(int(mills))
+                         and r.get("suspension",False) is False and s.get("suspension",False) is False
+                         and r.get("index_option_type") in (None,"N/A","")
+                         and s.get("index_option_type") in (None,"N/A","")
+                         and r.get("option_settlement_mode")!="AM")
+        except (AttributeError,ValueError,TypeError,OverflowError):
+            matched=False
+        raw=s.get("option_contract_multiplier")
+        multiplier=finite_num(raw) if matched else None
+        size=finite_num(s.get("option_contract_size")) if matched else None
+        basis=None
+        if matched and size==100 and r.get("option_standard_type")=="STANDARD":
+            if multiplier==100:basis="REPORTED_MULTIPLIER"
+            elif raw in ("N/A",None,"") and owner==s.get("stock_owner") and r.get("suspension") is False:
+                # US equity/ETF *scenario* only. No alteration to reported or attested fields.
+                from ameiva_managed_scanner import UNIVERSE
+                if root in UNIVERSE:basis="STANDARD_100_SHARE_PROXY"
+        out[cid]={"identity_matched":matched,"size_basis":basis,"scenario_multiplier":100 if basis else None,"underlying":str(r.get("stock_owner","")).removeprefix("US."),"side":side,"strike":strike,"expiry":expiry,
                   "reported_standard":r.get("option_standard_type")=="STANDARD","reported_settlement_mode":str(r.get("option_settlement_mode","UNKNOWN")),
                   "reported_size":finite_num(s.get("option_contract_size")) if matched else None,
                   "reported_multiplier":finite_num(s.get("option_contract_multiplier")) if matched else None,
@@ -79,7 +104,7 @@ def contract_metadata(chain_rows,codes,option_snapshots,received_at):
                   "independent_contract_identity_verified":False}
     return out
 
-def choose(q,root,at,market_reader=None,session_reader=None,et=None):
+def choose(q,root,at,market_reader=None,session_reader=None,et=None,focus_symbol=None):
     from ameiva_moomoo_discovery_r23 import configured,select
     from ameiva_integrity import stamp,ET,session_class
     et=et or ET;session_reader=session_reader or session_class
@@ -93,7 +118,10 @@ def choose(q,root,at,market_reader=None,session_reader=None,et=None):
             from noesis_workspace import local_market
             market_reader=local_market
         raw=market_reader(root,at).get("rows",[])
-        symbols=rotating_symbols(raw,symbols,at)
+        if focus_symbol and len(symbols)==2 and "SPY" in symbols and re.fullmatch(r"[A-Z][A-Z0-9]{0,5}",focus_symbol) and focus_symbol!="SPY":
+            symbols=("SPY",focus_symbol)
+        else:
+            symbols=rotating_symbols(raw,symbols,at)
     spots={}
     try:
         ret,frame=q.get_market_snapshot(["US."+s for s in symbols])

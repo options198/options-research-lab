@@ -27,6 +27,7 @@ def clean(value):
 def mentions(title,symbol):
     if not isinstance(title,str) or not isinstance(symbol,str):return False
     symbol=symbol.upper();t=clean(title)
+    if symbol=="MU" and re.search(r"(?<![\w.])MU\s+(?:Q[1-4]\b|[Ee]arnings\b|[Ss]tock\b|[Ss]hares\b)",title):return True
     if any(re.search(r"(?<!\w)"+re.escape(clean(a))+r"(?!\w)",t) for a in ALIASES.get(symbol,())):return True
     if not re.fullmatch(r"[A-Z][A-Z0-9.]{0,5}",symbol):return False
     if re.search(r"\$"+re.escape(symbol)+r"(?![\w.])|\("+re.escape(symbol)+r"\)",title):return True

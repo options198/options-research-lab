@@ -74,7 +74,7 @@ def _read_market(path, at):
                 status = integrity["status"]
                 out.append({
                     "ticker":r["Ticker"],"sector":r["Sector"],"price":finite(r["Price"]),
-                    "change":finite(r["Change_%"]),"bar_at":r["Bar_Time_CT"],
+                    "change":None if path.name=="ameiva_managed_scan.csv" and r["Change_%"]=="" else finite(r["Change_%"]),"bar_at":r["Bar_Time_CT"],
                     "bar_end_at":integrity["bar_end_at"],"age_seconds":round(integrity["age_seconds"]),
                     "fresh":fresh,"session_class":integrity["bar_session"],
                     "current_session":integrity["current_session"],"freshness_status":status,
@@ -111,16 +111,10 @@ def _read_market(path, at):
 
 def local_market(root,at):
     root=Path(root)
-    external=root/"ameiva_latest_scan.csv"
-    if not external.is_file():external=root/"noesis_latest_scan.csv"
-    observed=_read_market(external,at)
-    if observed.get("fresh_regular_count",0)>0:return dict(observed,scanner_path=external.name)
-    managed=root/"ameiva_managed_scan.csv"
-    if managed.is_file():
-        candidate=_read_market(managed,at)
-        if candidate.get("fresh_regular_count",0)>0 or not observed.get("rows"):
-            return dict(candidate,scanner_path=managed.name)
-    return dict(observed,scanner_path=external.name)
+    from ameiva_pulse_r29 import reconcile
+    names=("ameiva_managed_scan.csv","ameiva_latest_scan.csv","noesis_latest_scan.csv")
+    sources={name:_read_market(root/name,at) for name in names if (root/name).is_file()}
+    return reconcile(sources,at)
 
 def _read_contract_report(selected,at):
     try:
@@ -512,7 +506,10 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_source_worker import STATUS as SOURCE_STATUS, worker as source_worker
     from ameiva_build import DESK_REVISION
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
-    desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
+    previous_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
+    desk_page=Path(__file__).with_name("ameiva_desk_r29.html").read_bytes()
+    from ameiva_pulse_r29 import build_pulse, Focus
+    focus=Focus()
     from threading import Event, Thread, BoundedSemaphore
     from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
     from ameiva_ticker_r24 import TickerService, packet_summary
@@ -557,13 +554,20 @@ def serve(root,port=8766,collect_context=False):
             host=self.headers.get("Host","")
             if host not in ("127.0.0.1:"+str(port),"localhost:"+str(port)) or self.headers.get("Origin")!="http://"+host:
                 self.send_error(403);return
-            if self.path not in ("/api/ask","/api/forget"):self.send_error(404);return
+            if self.path not in ("/api/ask","/api/forget","/api/focus"):self.send_error(404);return
             try:
                 if self.headers.get_content_type()!="application/json":raise ValueError("JSON required")
                 size=int(self.headers.get("Content-Length","0"))
                 if not 0<size<=8192:raise ValueError("invalid request size")
                 body=json.loads(self.rfile.read(size))
                 if not isinstance(body,dict):raise ValueError("invalid request")
+                if self.path=="/api/focus":
+                    if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")!="1" or os.environ.get("AMEIVA_MOOMOO_ROTATING_WATCH")!="1" or os.environ.get("AMEIVA_MOOMOO_AUTO_DISCOVERY")!="1":
+                        self.send_json({"error":"Start the existing rotating OpenD research worker first."},409)
+                        return
+                    at=datetime.now(timezone.utc)
+                    self.send_json(focus.set(body["symbol"],at,local_market(root,at)))
+                    return
                 from ameiva_agent import ask,forget
                 if self.path=="/api/forget":
                     forget(root,body.get("session"))
@@ -585,6 +589,18 @@ def serve(root,port=8766,collect_context=False):
                 self.send_error(403);return
             if self.path in ("/","/desk"):
                 content,kind=desk_page,"text/html; charset=utf-8"
+            elif self.path=="/previous":
+                content,kind=previous_page,"text/html; charset=utf-8"
+            elif self.path=="/api/pulse":
+                try:
+                    at=datetime.now(timezone.utc)
+                    market=local_market(root,at)
+                    pulse=build_pulse(market,at,raw_books,scenario_monitor,supervisor.status(),focus.get(at))
+                    self.send_json(pulse)
+                except Exception as exc:
+                    print("Pulse unavailable",type(exc).__name__,flush=True)
+                    self.send_json({"error":"Refresh failed","decision":"PASS"},503)
+                return
             elif self.path=="/classic":
                 content,kind=page,"text/html; charset=utf-8"
             elif self.path.startswith("/api/ticker-research?"):
@@ -616,8 +632,8 @@ def serve(root,port=8766,collect_context=False):
                     snapshot=report(root)
                     at=datetime.now(timezone.utc)
                     desk=build_desk(snapshot,at)
-                    from ameiva_desk_enrichment_r17 import enrich
-                    desk=enrich(desk,_read_market(root/"ameiva_managed_scan.csv",at),at)
+                    # Per-symbol selection has already quarantined conflicts.
+                    desk["scanner_diagnostics"]=snapshot["market"].get("diagnostics",{})
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
                     desk["canonical_packet"]=packet_summary(snapshot.get("research",{}).get("decision_packet",{}),at)
@@ -691,7 +707,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_pulse_r29","ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -735,7 +751,7 @@ def serve(root,port=8766,collect_context=False):
         from noesis_market_context import collect as collect_context_once
         from ameiva_chart_feed import collect as collect_charts
         from ameiva_managed_scanner import collect as collect_scan
-        supervisor.start("market",lambda:collect_scan(root),60)
+        supervisor.start("market",lambda:collect_scan(root),40)
         from ameiva_history_audit_r21 import cycle as audit_history
         supervisor.start("history_audit",lambda:audit_history(root),900,max_backoff=3600)
         from itertools import cycle as repeat_pairs
@@ -751,9 +767,11 @@ def serve(root,port=8766,collect_context=False):
         supervisor.start("charts",lambda:{"symbols":len(collect_charts(root)["charts"])},300,max_backoff=1800)
     if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
         supervisor.start("moomoo_preflight",moomoo_preflight,300,max_backoff=900)
-        from ameiva_live_capture_r27 import cycle as live_capture_cycle
-        supervisor.start("moomoo_raw",lambda:live_capture_cycle(root,raw_books,stop),10,max_backoff=300)
-        supervisor.start("scenario_monitor",scenario_monitor.cycle,10,max_backoff=120)
+        from ameiva_live_capture_r27 import cycle as live_capture_cycle,choose
+        def selector(q,directory,at):
+            return choose(q,directory,at,focus_symbol=focus.get(at).get("symbol"))
+        supervisor.start("moomoo_raw",lambda:live_capture_cycle(root,raw_books,stop,selector=selector),10,max_backoff=300)
+        supervisor.start("scenario_monitor",scenario_monitor.cycle,4,max_backoff=120)
     if local_enabled():
         supervisor.start("local_model",ollama_probe,60,max_backoff=300)
         brief_cache={}

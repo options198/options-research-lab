@@ -82,7 +82,7 @@ def scenario(spot,meta,quote,baseline,conditional):
     """Underlying regular-close intrinsic value proxy, not actual expiration exercise or fill."""
     side=meta.get("side");strike=meta.get("strike");ask=quote.get("ask");bid=quote.get("bid")
     if side not in ("CALL","PUT") or not all(finite(v) and v>0 for v in (spot,strike,ask,bid)) or bid>=ask:return None
-    if not meta.get("reported_standard") or meta.get("reported_size")!=100 or meta.get("reported_multiplier")!=100:return None
+    if not meta.get("reported_standard") or meta.get("reported_size")!=100 or meta.get("scenario_multiplier",meta.get("reported_multiplier"))!=100 or meta.get("reported_multiplier") not in (None,100):return None
     if len(baseline)<MIN_SAMPLES or len(conditional)<MIN_CONDITIONAL:return None
     if (ask-bid)/ask>.12 or ask<.10:return None
     fees=FEE_PER_CONTRACT
@@ -97,6 +97,7 @@ def scenario(spot,meta,quote,baseline,conditional):
     stress_mean=mean(stress[:-1])
     qualified=mean(b)>0 and mean(c)>0 and stress_mean>0
     return {"scenario_status":"INVESTIGATE_UNVALIDATED" if qualified else "PASS_SCENARIO",
+            "double_count":sum(x>=entry for x in c),"total_loss_count":sum(x<=-entry for x in c),
             "baseline_samples":len(b),"conditional_samples":len(c),"baseline_mean_pnl":round(mean(b),2),
             "conditional_mean_pnl":round(mean(c),2),"stress_mean_pnl":round(stress_mean,2),
             "conditional_positive_fraction":round(sum(x>0 for x in c)/len(c),4),"conditional_p10_pnl":round(quantile(c,.1),2),
@@ -108,6 +109,7 @@ class ScenarioMonitor:
     def __init__(self,root,view,provider=None,market_reader=None,calendar_functions=None):
         self.root=Path(root);self.view=view;self.provider=provider or read_history;self.market_reader=market_reader
         self.calendar_functions=calendar_functions;self.cache=OrderedDict();self.lock=threading.Lock();self.settle_attempts={}
+        self.retry={}
         self.latest={"status":"WAITING_FOR_SCENARIO_CYCLE","rows":[],"decision":"PASS","execution_authorized":False}
     def functions(self):
         if self.calendar_functions:return self.calendar_functions
@@ -117,8 +119,11 @@ class ScenarioMonitor:
         c=self.cache.get(symbol)
         if c and not force and (at-c[0]).total_seconds()<1800:
             self.cache.move_to_end(symbol);return c[1]
+        if symbol in self.retry and at<self.retry[symbol]:raise ValueError("history retry pending")
+        self.retry[symbol]=at+timedelta(minutes=3)
         frame=self.provider(symbol);h=normalize_history(frame,at,bounds)
         if not h:raise ValueError("historical vendor bars unavailable")
+        self.retry.pop(symbol,None)
         self.cache[symbol]=(at,h);self.cache.move_to_end(symbol)
         while len(self.cache)>MAX_HISTORY:self.cache.popitem(last=False)
         return h
@@ -136,10 +141,15 @@ class ScenarioMonitor:
         active={r["code"]:r for r in self.view.snapshot(at,session(at)=="REGULAR").get("rows",[]) if r.get("recent_receipt")}
         for r in rows:
             q=active.get(r["contract_id"])
-            r["still_matches_book"]=bool(0<=age<=20 and q and q["bid"]==r["bid"] and q["ask"]==r["ask"])
+            try:
+                spot_age=(at-stamp(r["spot_bar_end_at"])).total_seconds()
+                r["still_matches_book"]=bool(0<=age<20 and 0<=spot_age<90 and q and q["bid"]==r["bid"] and q["ask"]==r["ask"]
+                                             and q.get("underlying")==r["underlying"] and q.get("capture_id")==r.get("capture_id"))
+            except (ValueError,TypeError,KeyError):
+                r["still_matches_book"]=False
             if not r["still_matches_book"]:r["scenario_status"]="HISTORICAL_SCENARIO"
         d["rows"]=rows;d["recent_matching_rows"]=sum(r["still_matches_book"] for r in rows)
-        if age>20:d["status"]="STALE_SCENARIO_SNAPSHOT"
+        if not 0<=age<20:d["status"]="STALE_SCENARIO_SNAPSHOT"
         return d
     def journal(self,rows,bucket):
         if shutil.disk_usage(self.root).free<MIN_FREE:return 0
@@ -215,8 +225,13 @@ class ScenarioMonitor:
         groups={}
         for q in view.get("rows",[]):
             cid=q.get("code");sym=q.get("underlying");meta=metadata.get(cid);r=stocks.get(sym)
-            if not q.get("recent_receipt") or not meta or meta.get("underlying")!=sym or not r or sym not in history:
-                base["rejections"][cid]="MISSING_RECENT_BOOK_CONTRACT_METADATA_OR_STOCK_HISTORY";continue
+            problem = ("NO_RECENT_PUSH" if not q.get("recent_receipt") else
+                       "MISSING_OR_MISMATCHED_IDENTITY" if not meta or meta.get("underlying")!=sym or not meta.get("identity_matched") else
+                       "STANDARD_TERMS_UNAVAILABLE" if meta.get("scenario_multiplier")!=100 else
+                       "NO_FRESH_STOCK" if not r else
+                       "VENDOR_HISTORY_UNAVAILABLE" if sym not in history else None)
+            if problem:
+                base["rejections"][cid]=problem;continue
             try:
                 exp=date.fromisoformat(meta["expiry"]);dte=0 if exp==day else 1 if exp==next_day(day) else None
                 if dte is None:raise ValueError("unsupported expiry horizon")
@@ -224,9 +239,12 @@ class ScenarioMonitor:
                 if not 0<=(at-bend).total_seconds()<=90 or not 20<=offset<=360:raise ValueError("stock time outside research window")
                 k=(sym,dte,offset)
                 if k not in groups:groups[k]=analogs(history[sym],at,offset,dte,r["momentum_15m_pct"],r["intraday_pct"],bounds,next_day)
-                a,c=groups[k];output=scenario(r["price"],meta,q,a,c)
+                a,c=groups[k]
+                if len(a)<MIN_SAMPLES:raise ValueError(f"Complete sessions {len(a)} of {MIN_SAMPLES}")
+                if len(c)<MIN_CONDITIONAL:raise ValueError("Insufficient matched sessions or missing intraday inputs")
+                output=scenario(r["price"],meta,q,a,c)
                 if output is None:raise ValueError("insufficient analogs/liquidity/standard metadata")
-                base["rows"].append(dict(output,contract_id=cid,underlying=sym,side=meta["side"],strike=meta["strike"],expiry=meta["expiry"],
+                base["rows"].append(dict(output,contract_id=cid,capture_id=q.get("capture_id"),size_basis=meta.get("size_basis"),underlying=sym,side=meta["side"],strike=meta["strike"],expiry=meta["expiry"],
                     bid=q["bid"],ask=q["ask"],book_received_at=q["received_at"],spot=r["price"],spot_bar_end_at=bend.isoformat(),
                     decision_at=at.isoformat(),reported_iv=meta.get("reported_iv"),reported_iv_at=meta.get("snapshot_at"),
                     analog_days=[x["entry_day"] for x in c],underlying_direction_weight=round(sum(x["return"]>0 for x in c)/len(c),4),
