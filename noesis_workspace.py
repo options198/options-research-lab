@@ -517,7 +517,16 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
     from ameiva_ticker_r24 import TickerService, packet_summary
     ticker_service=TickerService()
+    from ameiva_global_news_r25 import cycle as global_news_cycle,read as read_global_news
+    from ameiva_session_prep_r25 import cycle as session_prep_cycle,read as read_session_prep
+    from ameiva_global_tape_r25 import cycle as global_tape_cycle,read as read_global_tape
+    from ameiva_quote_bridge_r25 import BridgeWorker
+    quote_bridge=BridgeWorker(root)
     stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
+    def extended_context(at):
+        job=supervisor.status().get("quote_bridge",{})
+        return {"global_news":read_global_news(root,at),"session_prep":read_session_prep(root,at),"global_tape":read_global_tape(root,at),
+                "quote_bridge":{"job_state":job.get("state"),"last_success":job.get("last_success"),"result":job.get("result") or {"status":"WAITING_FOR_BRIDGE","decision":"PASS"}}}
     class Handler(BaseHTTPRequestHandler):
         def send_json(self,value,status=200):
             content=json.dumps(json_safe(value),allow_nan=False,default=str).encode()
@@ -545,6 +554,7 @@ def serve(root,port=8766,collect_context=False):
                     self.send_json({"status":"deleted"})
                     return
                 snapshot=report(root)
+                snapshot.update(extended_context(datetime.now(timezone.utc)))
                 if isinstance(body.get("ticker_frame"),str) and body.get("last_symbol"):
                     from ameiva_ticker_r24 import compact_research
                     selected=compact_research(ticker_service.research(body["last_symbol"],body["ticker_frame"]))
@@ -570,6 +580,9 @@ def serve(root,port=8766,collect_context=False):
                 except (ValueError,TypeError):self.send_json({"error":"Invalid ticker or timeframe","decision":"PASS"},400)
                 except Exception:self.send_json({"error":"Ticker research unavailable","decision":"PASS"},503)
                 return
+            elif self.path=="/api/session-prep":
+                self.send_json(extended_context(datetime.now(timezone.utc)))
+                return
             elif self.path=="/api/desk":
                 try:
                     from ameiva_desk_r12 import build as build_desk
@@ -583,6 +596,7 @@ def serve(root,port=8766,collect_context=False):
                     desk["canonical_packet"]=packet_summary(snapshot.get("research",{}).get("decision_packet",{}),at)
                     desk["model_agent_configured"]=os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL"))
                     desk["supervisor"]=supervisor.status()
+                    desk.update(extended_context(at))
                     desk["evidence_ingestion"]=snapshot["evidence_bundle_status"]
                     desk["operational_status"]=snapshot["operational_status"]
                     from ameiva_shadow_r14 import score
@@ -650,7 +664,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -680,6 +694,13 @@ def serve(root,port=8766,collect_context=False):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
     from ameiva_feed_audit_r23 import cycle as feed_audit
+    supervisor.start("quote_bridge",quote_bridge.cycle,2,max_backoff=60)
+    # Private public-feed reader; explicit disable available. Continues even when the equity session is closed.
+    if os.environ.get("AMEIVA_DISABLE_GLOBAL_NEWS")!="1":
+        supervisor.start("global_news",lambda:global_news_cycle(root),180,max_backoff=900)
+    if collect_context or os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
+        supervisor.start("global_tape",lambda:global_tape_cycle(root),300,max_backoff=1800)
+        supervisor.start("session_prep",lambda:session_prep_cycle(root,ticker_service),300,max_backoff=1800)
     supervisor.start("feed_audit",lambda:feed_audit(root,provider_status=supervisor.status()),60,max_backoff=300)
     if collect_context:
         from ameiva_autodossier_r14 import collect as collect_dossiers
@@ -723,4 +744,5 @@ if __name__=="__main__":
     if a.capture_sec:print(capture_sec_once(a.root,a.capture_sec))
     elif a.report:print(json.dumps(report(a.root),indent=2,allow_nan=False,default=str))
     else:serve(a.root,a.port,a.collect_context)
+
 
