@@ -1,0 +1,173 @@
+"""Bounded, read-only Moomoo research worker. Existing rights only, no exchange-time inference."""
+import json,hashlib,os,re,math,time,threading,shutil,socket
+from collections import Counter
+from datetime import datetime,timezone,timedelta
+from pathlib import Path
+from ameiva_moomoo_capture_r3 import normalize
+MIN_FREE_BYTES=1024**3
+MAX_SEGMENT_BYTES=15_000_000
+SEGMENT_SECONDS=300
+
+def now():return datetime.now(timezone.utc)
+
+def snapshot_spots(records,symbols,at,session_reader,et):
+    """Provider-reported US Eastern update time, for subscription coverage only."""
+    found={}
+    counts=Counter(r.get("code") for r in records)
+    for r in records:
+        try:
+            code=r["code"];sym=code.removeprefix("US.")
+            if code!="US."+sym or sym not in symbols or counts[code]!=1 or r.get("suspension") is not False:continue
+            raw=r["update_time"];t=datetime.strptime(raw,"%Y-%m-%d %H:%M:%S").replace(tzinfo=et)
+            p=float(r["last_price"])
+            if math.isfinite(p) and p>0 and 0<=(at-t).total_seconds()<=120 and session_reader(t)=="REGULAR":
+                found[sym]={"price":p,"source":"MOOMOO_REPORTED_SNAPSHOT","reported_at":t.isoformat()}
+        except (ValueError,TypeError,KeyError,OverflowError):continue
+    return found
+
+def choose(q,root,at,market_reader=None,session_reader=None,et=None):
+    from ameiva_moomoo_discovery_r23 import configured,select
+    from ameiva_integrity import stamp,ET,session_class
+    et=et or ET;session_reader=session_reader or session_class
+    symbols=configured()
+    if not symbols:
+        codes=[s.strip().upper() for s in os.environ.get("AMEIVA_MOOMOO_CODES","").split(",") if s.strip()]
+        return codes,{"status":"MANUAL_CODES","spots":{}}
+    spots={}
+    try:
+        ret,frame=q.get_market_snapshot(["US."+s for s in symbols])
+        if ret==0:spots=snapshot_spots(frame.to_dict("records"),symbols,at,session_reader,et)
+    except Exception:pass # a denied snapshot alone need not prevent research using an actual fresh scanner row
+    if len(spots)<len(symbols):
+        if market_reader is None:
+            from noesis_workspace import local_market
+            market_reader=local_market
+        raw=market_reader(root,at).get("rows",[])
+        counts=Counter(r.get("ticker") for r in raw)
+        for r in raw:
+            try:
+                s=r["ticker"];p=r["price"]
+                if s in symbols and s not in spots and counts[s]==1 and r["fresh"] is True and r["session_class"]=="REGULAR" and math.isfinite(p) and p>0 and 0<=(at-stamp(r["bar_end_at"])).total_seconds()<=120:
+                    spots[s]={"price":p,"source":"SCANNER_REPORTED_BAR","reported_at":r["bar_end_at"]}
+            except (TypeError,KeyError,ValueError,OverflowError):continue
+    codes=[];results={};day=at.astimezone(et).date()
+    for sym,spot in sorted(spots.items()):
+        try:
+            ret,chain=q.get_option_chain("US."+sym,start=day.isoformat(),end=(day+timedelta(days=14)).isoformat())
+            selected=select(chain.to_dict("records"),sym,spot["price"],day) if ret==0 else []
+            results[sym]={"status":"DISCOVERED" if selected else "CHAIN_EMPTY_OR_DENIED","selected":len(selected)}
+            codes.extend(selected)
+        except Exception as exc:results[sym]={"status":"CHAIN_REQUEST_FAILED","error":type(exc).__name__}
+    counts=Counter(codes);codes=[c for c in codes if counts[c]==1]
+    return codes,{"status":"DISCOVERED" if codes else "WAITING_FOR_DISCOVERED_CONTRACTS","spots":spots,"chains":results}
+
+def cycle(root,view,stop,*,context_factory=None,handler_base=None,subtype=None,selector=None,session_reader=None,clock=now,
+          disk_free=lambda p:shutil.disk_usage(p).free,seconds=SEGMENT_SECONDS,max_bytes=MAX_SEGMENT_BYTES):
+    if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")!="1":return {"status":"OPT_IN_REQUIRED"}
+    if session_reader is None:
+        from ameiva_integrity import session_class
+        session_reader=session_class
+    if session_reader(clock())!="REGULAR":return {"status":"OUTSIDE_REGULAR_SESSION"}
+    root=Path(root);root.mkdir(parents=True,exist_ok=True)
+    if disk_free(root)<MIN_FREE_BYTES:
+        view.set_status("LOW_DISK_CAPTURE_PAUSED")
+        return {"status":"LOW_DISK_CAPTURE_PAUSED","minimum_free_bytes":MIN_FREE_BYTES}
+    q=None;started=False;subscriptions={};callbacks={};polls={};errors=[];discovery={}
+    final_status="CAPTURE_ENDED";path=None;digest=hashlib.sha256();written=0;lock=threading.Lock();closing=False;fatal=False;guard=None
+    def note_error(message):
+        if len(errors)<30:errors.append(message)
+    def result(status,**extra):
+        return dict(status=status,subscriptions=dict(subscriptions),callbacks=dict(callbacks),initial_polls=dict(polls),discovery=discovery,
+                    errors=list(errors),authenticated=False,complete=False,execution_authorized=False,**extra)
+    try:
+        if context_factory is None:
+            # Avoid SDK reconnect loop on a stopped local OpenD process.
+            try:
+                with socket.create_connection(("127.0.0.1",11111),timeout=2):pass
+            except OSError:
+                view.set_status("OPEND_PORT_UNAVAILABLE")
+                return result("OPEND_PORT_UNAVAILABLE")
+            from moomoo import OpenQuoteContext,OrderBookHandlerBase,SubType
+            context_factory=lambda:OpenQuoteContext(host="127.0.0.1",port=11111)
+            handler_base=OrderBookHandlerBase;subtype=SubType.ORDER_BOOK
+        q=context_factory()
+        ret,state=q.get_global_state()
+        if ret!=0 or state.get("qot_logined") is not True:
+            view.set_status("QUOTE_LOGIN_NOT_READY");return result("QUOTE_LOGIN_NOT_READY")
+        codes,discovery=(selector or choose)(q,root,clock())
+        if not codes:
+            view.set_status("WAITING_FOR_DISCOVERED_CONTRACTS");return result("WAITING_FOR_DISCOVERED_CONTRACTS")
+        if not 1<=len(codes)<=20 or len(set(codes))!=len(codes) or any(not re.fullmatch(r"US\.[A-Z0-9.]{1,40}",c) for c in codes):
+            raise ValueError("invalid discovered codes")
+        folder=root/"ameiva_raw";folder.mkdir(exist_ok=True)
+        path=folder/("moomoo_"+clock().strftime("%Y%m%dT%H%M%S_%fZ")+".jsonl")
+        callbacks={c:0 for c in codes};polls={c:0 for c in codes}
+        begin=clock().isoformat()
+        view.start(codes,require_ack=True);view.set_discovery(discovery);started=True
+        with path.open("xb") as f:
+            def save(data,kind,received):
+                nonlocal written,fatal,guard
+                if closing or guard or fatal or session_reader(received)!="REGULAR":return
+                try:
+                    row=normalize(data,received.isoformat());code=row["code"]
+                    if code not in callbacks:raise ValueError("unexpected code")
+                    row["observation_kind"]=kind
+                    row["sequence"]=callbacks[code]+polls[code]+1
+                    raw=(json.dumps(row,allow_nan=False)+"\n").encode("utf-8")
+                    if written+len(raw)>max_bytes:guard="SEGMENT_SIZE_LIMIT";return
+                    f.write(raw);f.flush();digest.update(raw);written+=len(raw)
+                    if kind=="PUSH_CALLBACK":callbacks[code]+=1
+                    else:polls[code]+=1
+                    view.observe(row)
+                except (ValueError,TypeError,KeyError,IndexError,AttributeError,OSError) as exc:
+                    note_error("row_error:"+type(exc).__name__)
+                    if isinstance(exc,OSError):fatal=True
+            class Handler(handler_base):
+                def on_recv_rsp(self,rsp):
+                    ret,data=super().on_recv_rsp(rsp)
+                    with lock:
+                        if not closing and not fatal:
+                            if ret==0:save(data,"PUSH_CALLBACK",clock())
+                            else:note_error("callback_error")
+                    return ret,data
+            q.set_handler(Handler())
+            try:
+                # Do not request a cached first callback: an initial poll is labelled separately.
+                for code in codes:
+                    if stop.is_set() or session_reader(clock())!="REGULAR":break
+                    try:
+                        ret,_=q.subscribe([code],[subtype],is_first_push=False,subscribe_push=True)
+                        accepted=ret==0
+                        subscriptions[code]={"accepted":accepted}
+                        view.set_subscription(code,accepted)
+                        if accepted:
+                            rt,book=q.get_order_book(code,num=1)
+                            if rt==0:
+                                with lock:save(dict(book,code=code),"INITIAL_POLL",clock())
+                    except Exception as exc:
+                        subscriptions.setdefault(code,{"accepted":False})
+                        view.set_subscription(code,subscriptions[code]["accepted"])
+                        note_error("subscribe_or_poll:"+type(exc).__name__)
+                deadline=time.monotonic()+seconds
+                next_disk=0
+                while any(v["accepted"] for v in subscriptions.values()) and not stop.is_set() and not fatal and not guard and time.monotonic()<deadline and session_reader(clock())=="REGULAR":
+                    if time.monotonic()>=next_disk:
+                        if disk_free(root)<MIN_FREE_BYTES:guard="LOW_DISK_CAPTURE_PAUSED";break
+                        next_disk=time.monotonic()+5
+                    stop.wait(.25)
+            finally:
+                with lock:closing=True
+        manifest=result("RAW_UNVERIFIED",start_at=begin,end_at=clock().isoformat(),sha256=digest.hexdigest(),rights_cleared=False,clock_verified=False,independently_authenticated=False,stop_reason=guard)
+        # Preserve a verifiable manifest compatible with the existing history reader.
+        with path.with_suffix(".jsonl.manifest.json").open("x",encoding="utf-8") as f:json.dump(manifest,f,allow_nan=False)
+        accepted=sum(v["accepted"] for v in subscriptions.values())
+        final=guard or ("CAPTURE_WRITE_FAILED" if fatal else "ORDER_BOOK_SUBSCRIPTIONS_DENIED" if not accepted else "PARTIAL_CAPTURE_RESEARCH_ONLY" if accepted<len(codes) else "RAW_UNVERIFIED")
+        final_status=final
+        return result(final,bytes_written=written)
+    except Exception as exc:
+        final_status="MOOMOO_CAPTURE_ERROR";view.set_status(final_status);return result("MOOMOO_CAPTURE_ERROR",error=type(exc).__name__)
+    finally:
+        if q is not None:
+            try:q.close()
+            except Exception:pass
+        if started:view.finish(final_status)
