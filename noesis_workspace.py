@@ -526,6 +526,8 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_preflight_r26 import moomoo as moomoo_preflight,opra_config,opra_sample
     from ameiva_ollama_r26 import probe as ollama_probe,configured as local_enabled
     raw_books=ResearchBooks()
+    from ameiva_scenario_r28 import ScenarioMonitor
+    scenario_monitor=ScenarioMonitor(root,raw_books)
     stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
     def runtime_readiness(at):
         from ameiva_integrity import session_class
@@ -535,7 +537,7 @@ def serve(root,port=8766,collect_context=False):
         jobs=supervisor.status()
         job=jobs.get("quote_bridge",{})
         from ameiva_integrity import session_class
-        return {"runtime_readiness":runtime_readiness(at),"moomoo_research":raw_books.snapshot(at,session_class(at)=="REGULAR"),
+        return {"scenario_monitor":scenario_monitor.snapshot(at),"runtime_readiness":runtime_readiness(at),"moomoo_research":raw_books.snapshot(at,session_class(at)=="REGULAR"),
                 "moomoo_preflight":jobs.get("moomoo_preflight",{}).get("result") or {"status":"WAITING_FOR_CHECK" if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1" else "OPT_IN_REQUIRED"},
                 "opra_preflight":jobs.get("opra_preflight",{}).get("result") or opra_config(),
                 "local_model":jobs.get("local_model",{}).get("result") or {"status":"WAITING_FOR_CHECK" if local_enabled() else "DISABLED","inference_verified":False},
@@ -593,6 +595,9 @@ def serve(root,port=8766,collect_context=False):
                     self.send_json(ticker_service.research(args["symbol"][0],args["frame"][0]))
                 except (ValueError,TypeError):self.send_json({"error":"Invalid ticker or timeframe","decision":"PASS"},400)
                 except Exception:self.send_json({"error":"Ticker research unavailable","decision":"PASS"},503)
+                return
+            elif self.path=="/api/scenario-research":
+                self.send_json(scenario_monitor.snapshot(datetime.now(timezone.utc)))
                 return
             elif self.path=="/api/readiness":
                 self.send_json(runtime_readiness(datetime.now(timezone.utc)))
@@ -686,7 +691,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -748,6 +753,7 @@ def serve(root,port=8766,collect_context=False):
         supervisor.start("moomoo_preflight",moomoo_preflight,300,max_backoff=900)
         from ameiva_live_capture_r27 import cycle as live_capture_cycle
         supervisor.start("moomoo_raw",lambda:live_capture_cycle(root,raw_books,stop),10,max_backoff=300)
+        supervisor.start("scenario_monitor",scenario_monitor.cycle,10,max_backoff=120)
     if local_enabled():
         supervisor.start("local_model",ollama_probe,60,max_backoff=300)
         brief_cache={}

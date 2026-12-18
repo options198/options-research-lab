@@ -18,12 +18,66 @@ def snapshot_spots(records,symbols,at,session_reader,et):
         try:
             code=r["code"];sym=code.removeprefix("US.")
             if code!="US."+sym or sym not in symbols or counts[code]!=1 or r.get("suspension") is not False:continue
-            raw=r["update_time"];t=datetime.strptime(raw,"%Y-%m-%d %H:%M:%S").replace(tzinfo=et)
+            raw=r["update_time"];t=datetime.fromisoformat(raw)
+            if t.tzinfo is None:t=t.replace(tzinfo=et)
             p=float(r["last_price"])
             if math.isfinite(p) and p>0 and 0<=(at-t).total_seconds()<=120 and session_reader(t)=="REGULAR":
                 found[sym]={"price":p,"source":"MOOMOO_REPORTED_SNAPSHOT","reported_at":t.isoformat()}
         except (ValueError,TypeError,KeyError,OverflowError):continue
     return found
+
+def rotating_symbols(rows,anchors,at):
+    """Bounded coverage prioritization, not a directional forecast or option trade recommendation."""
+    if len(anchors)!=2 or "SPY" not in anchors:return anchors
+    counts=Counter(r.get("ticker") for r in rows)
+    def good(r):
+        try:
+            t=datetime.fromisoformat(r["bar_end_at"].replace("Z","+00:00"));s=r["ticker"]
+            return (counts[s]==1 and bool(re.fullmatch(r"[A-Z][A-Z0-9]{0,5}",s)) and r["fresh"] is True and r["session_class"]=="REGULAR"
+                    and 0<=(at-t).total_seconds()<=120 and all(isinstance(r.get(k),(int,float)) and not isinstance(r[k],bool) and math.isfinite(r[k]) for k in ("momentum_5m_pct","momentum_15m_pct")))
+        except (TypeError,ValueError,KeyError):return False
+    valid={r["ticker"]:r for r in rows if good(r)}
+    anchor=valid.get("QQQ")
+    ranked=[]
+    if anchor:
+        for sym,r in valid.items():
+            if r.get("sector")=="MARKET" or r["bar_end_at"]!=anchor["bar_end_at"]:continue
+            score=abs(r["momentum_15m_pct"]-anchor["momentum_15m_pct"])+abs(r["momentum_5m_pct"]-anchor["momentum_5m_pct"])
+            ranked.append((score,sym))
+    # Round-robin across the strongest three actual recent scanner observations plus QQQ.
+    pool=["QQQ"]+[sym for score,sym in sorted(ranked,key=lambda x:(-x[0],x[1]))[:3]]
+    return ("SPY",pool[int(at.timestamp())//300%len(pool)])
+
+def finite_num(v):
+    try:
+        x=float(v)
+        return x if math.isfinite(x) else None
+    except (TypeError,ValueError,OverflowError):return None
+
+def contract_metadata(chain_rows,codes,option_snapshots,received_at):
+    """Link static identity to broker-reported metadata; no independent deliverable/quote attestation."""
+    counts=Counter(r.get("code") for r in chain_rows);sc=Counter(r.get("code") for r in option_snapshots)
+    lookup={r.get("code"):r for r in option_snapshots if sc[r.get("code")]==1};out={}
+    for r in chain_rows:
+        cid=r.get("code")
+        if cid not in codes or counts[cid]!=1:continue
+        s=lookup.get(cid,{})
+        strike=finite_num(r.get("strike_price"));expiry=r.get("strike_time");side=r.get("option_type")
+        if strike is None or strike<=0 or side not in ("CALL","PUT") or not isinstance(expiry,str):continue
+        matched=(s.get("option_valid") is True and s.get("option_type")==side and s.get("strike_time")==expiry and finite_num(s.get("option_strike_price"))==strike)
+        out[cid]={"underlying":str(r.get("stock_owner","")).removeprefix("US."),"side":side,"strike":strike,"expiry":expiry,
+                  "reported_standard":r.get("option_standard_type")=="STANDARD","reported_settlement_mode":str(r.get("option_settlement_mode","UNKNOWN")),
+                  "reported_size":finite_num(s.get("option_contract_size")) if matched else None,
+                  "reported_multiplier":finite_num(s.get("option_contract_multiplier")) if matched else None,
+                  "reported_iv":finite_num(s.get("option_implied_volatility")) if matched else None,
+                  "reported_delta":finite_num(s.get("option_delta")) if matched else None,
+                  "reported_gamma":finite_num(s.get("option_gamma")) if matched else None,
+                  "reported_theta":finite_num(s.get("option_theta")) if matched else None,
+                  "reported_vega":finite_num(s.get("option_vega")) if matched else None,
+                  "reported_open_interest":finite_num(s.get("option_open_interest")) if matched else None,
+                  "snapshot_at":str(s.get("update_time")) if matched else None,"snapshot_received_at":received_at.isoformat(),
+                  "independent_contract_identity_verified":False}
+    return out
 
 def choose(q,root,at,market_reader=None,session_reader=None,et=None):
     from ameiva_moomoo_discovery_r23 import configured,select
@@ -33,6 +87,13 @@ def choose(q,root,at,market_reader=None,session_reader=None,et=None):
     if not symbols:
         codes=[s.strip().upper() for s in os.environ.get("AMEIVA_MOOMOO_CODES","").split(",") if s.strip()]
         return codes,{"status":"MANUAL_CODES","spots":{}}
+    raw=None
+    if os.environ.get("AMEIVA_MOOMOO_ROTATING_WATCH")=="1":
+        if market_reader is None:
+            from noesis_workspace import local_market
+            market_reader=local_market
+        raw=market_reader(root,at).get("rows",[])
+        symbols=rotating_symbols(raw,symbols,at)
     spots={}
     try:
         ret,frame=q.get_market_snapshot(["US."+s for s in symbols])
@@ -42,7 +103,7 @@ def choose(q,root,at,market_reader=None,session_reader=None,et=None):
         if market_reader is None:
             from noesis_workspace import local_market
             market_reader=local_market
-        raw=market_reader(root,at).get("rows",[])
+        raw=market_reader(root,at).get("rows",[]) if raw is None else raw
         counts=Counter(r.get("ticker") for r in raw)
         for r in raw:
             try:
@@ -50,16 +111,25 @@ def choose(q,root,at,market_reader=None,session_reader=None,et=None):
                 if s in symbols and s not in spots and counts[s]==1 and r["fresh"] is True and r["session_class"]=="REGULAR" and math.isfinite(p) and p>0 and 0<=(at-stamp(r["bar_end_at"])).total_seconds()<=120:
                     spots[s]={"price":p,"source":"SCANNER_REPORTED_BAR","reported_at":r["bar_end_at"]}
             except (TypeError,KeyError,ValueError,OverflowError):continue
-    codes=[];results={};day=at.astimezone(et).date()
+    codes=[];results={};chain_rows=[];day=at.astimezone(et).date()
     for sym,spot in sorted(spots.items()):
         try:
             ret,chain=q.get_option_chain("US."+sym,start=day.isoformat(),end=(day+timedelta(days=14)).isoformat())
-            selected=select(chain.to_dict("records"),sym,spot["price"],day) if ret==0 else []
+            records=chain.to_dict("records") if ret==0 else []
+            selected=select(records,sym,spot["price"],day) if records else []
+            chain_rows.extend(r for r in records if r.get("code") in selected)
             results[sym]={"status":"DISCOVERED" if selected else "CHAIN_EMPTY_OR_DENIED","selected":len(selected)}
             codes.extend(selected)
         except Exception as exc:results[sym]={"status":"CHAIN_REQUEST_FAILED","error":type(exc).__name__}
     counts=Counter(codes);codes=[c for c in codes if counts[c]==1]
-    return codes,{"status":"DISCOVERED" if codes else "WAITING_FOR_DISCOVERED_CONTRACTS","spots":spots,"chains":results}
+    option_snapshots=[]
+    if codes:
+        try:
+            ret,frame=q.get_market_snapshot(codes)
+            if ret==0:option_snapshots=frame.to_dict("records")
+        except Exception:pass
+    return codes,{"status":"DISCOVERED" if codes else "WAITING_FOR_DISCOVERED_CONTRACTS","spots":spots,"chains":results,"coverage_symbols":list(symbols),
+                  "contracts":contract_metadata(chain_rows,codes,option_snapshots,datetime.now(timezone.utc))}
 
 def cycle(root,view,stop,*,context_factory=None,handler_base=None,subtype=None,selector=None,session_reader=None,clock=now,
           disk_free=lambda p:shutil.disk_usage(p).free,seconds=SEGMENT_SECONDS,max_bytes=MAX_SEGMENT_BYTES):
