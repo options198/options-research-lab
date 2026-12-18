@@ -11,7 +11,10 @@ def fmt(x):
 def choose(question,state,last_symbol=None):
     market=state.get("market",{});ctx=state.get("historical_context",{})
     universe=set(ctx.get("symbols",{}))|{r["ticker"] for r in market.get("rows",[])}|set(state.get("tape",{}).get("charts",{}))|set(ALIASES.values())|{"SPY","IWM","SMH","AMD","META","DIA","SOXX","XLK","ORCL"}
+    ticker=state.get("on_demand_ticker",{}).get("symbol")
+    if ticker:universe.add(ticker)
     tokens=re.findall(r"[A-Za-z][A-Za-z0-9]*",question.upper())
+    if ticker and last_symbol==ticker and ticker not in tokens:tokens.insert(0,ticker)
     symbols=list(dict.fromkeys(ALIASES.get(t,t) for t in tokens if ALIASES.get(t,t) in universe))
     if not symbols and last_symbol in universe and re.search(r"\b(it|its|that|this|those|same)\b",question,re.I):symbols=[last_symbol]
     if len(symbols)>5:raise ValueError("Ask about at most five symbols at once.")
@@ -154,6 +157,15 @@ def research(question,state,last_symbol=None):
                          "quote_status_counts":contracts.get("quote_status_counts",{}),"forecast_validation":state.get("forecast_validation",{}),
                          "decision":"PASS"}
             lines.append("Verdict: PASS. No independently authenticated execution quotes or independently validated profitability; no trades or personalized recommendations authorized.")
+    on_demand=state.get("on_demand_ticker",{})
+    if on_demand.get("symbol") in symbols:
+        day=on_demand.get("daily",{})
+        bar=on_demand.get("last_bar") or {}
+        data["on_demand_ticker"]=on_demand
+        lines.append(f"{on_demand['symbol']} on-demand completed vendor bar: close {fmt(bar.get('close'))}, ended {bar.get('end_at','unavailable')}; not independently verified real-time.")
+        lines.append(f"Daily sample {day.get('daily_bars',0)} through {day.get('last_session','unavailable')}; 5/20-session returns {fmt(day.get('returns_pct',{}).get('5'))}% / {fmt(day.get('returns_pct',{}).get('20'))}%; realized volatility {fmt(day.get('realized_vol_20_pct'))}%; 20-session relative vs SPY {fmt(day.get('relative_20_pp'))} pp.")
+        lines.append("On-demand bull evidence: "+"; ".join(day.get("bull",[]))+" | Bear evidence: "+"; ".join(day.get("bear",[])))
+        lines.append("Historical regime analogs are exploratory and cannot determine contract EV without verified option evidence. "+day.get("limitations","Daily history unavailable."))
     local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
                   "answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
     dossier=state.get("dossier") or build_dossier(state)
@@ -190,3 +202,4 @@ def narrate(question,result):
         if not texts:return dict(result,llm_status="no narration returned")
         return dict(result,mode="OPT_IN_MODEL_NARRATION",answer="\n".join(texts)+"\n\nSystem verdict: PASS. Research only; no trading authorization.",local_answer=result["answer"])
     except Exception as exc:return dict(result,llm_status="unavailable: "+type(exc).__name__)
+

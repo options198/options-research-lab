@@ -515,6 +515,8 @@ def serve(root,port=8766,collect_context=False):
     desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
     from threading import Event, Thread, BoundedSemaphore
     from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
+    from ameiva_ticker_r24 import TickerService, packet_summary
+    ticker_service=TickerService()
     stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
     class Handler(BaseHTTPRequestHandler):
         def send_json(self,value,status=200):
@@ -542,7 +544,12 @@ def serve(root,port=8766,collect_context=False):
                     forget(root,body.get("session"))
                     self.send_json({"status":"deleted"})
                     return
-                answer=ask(body.get("question"),report(root),root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True)
+                snapshot=report(root)
+                if isinstance(body.get("ticker_frame"),str) and body.get("last_symbol"):
+                    from ameiva_ticker_r24 import compact_research
+                    selected=compact_research(ticker_service.research(body["last_symbol"],body["ticker_frame"]))
+                    snapshot["on_demand_ticker"]=selected
+                answer=ask(body.get("question"),snapshot,root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True)
                 answer["python_backend"]={"connected":True,"service":"ameiva-python-research","release":RELEASE}
                 self.send_json(answer)
             except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
@@ -554,6 +561,15 @@ def serve(root,port=8766,collect_context=False):
                 content,kind=desk_page,"text/html; charset=utf-8"
             elif self.path=="/classic":
                 content,kind=page,"text/html; charset=utf-8"
+            elif self.path.startswith("/api/ticker-research?"):
+                try:
+                    from urllib.parse import urlsplit,parse_qs
+                    args=parse_qs(urlsplit(self.path).query,strict_parsing=True)
+                    if set(args)!={"symbol","frame"} or any(len(v)!=1 for v in args.values()):raise ValueError("Invalid ticker query")
+                    self.send_json(ticker_service.research(args["symbol"][0],args["frame"][0]))
+                except (ValueError,TypeError):self.send_json({"error":"Invalid ticker or timeframe","decision":"PASS"},400)
+                except Exception:self.send_json({"error":"Ticker research unavailable","decision":"PASS"},503)
+                return
             elif self.path=="/api/desk":
                 try:
                     from ameiva_desk_r12 import build as build_desk
@@ -564,6 +580,8 @@ def serve(root,port=8766,collect_context=False):
                     desk=enrich(desk,_read_market(root/"ameiva_managed_scan.csv",at),at)
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
+                    desk["canonical_packet"]=packet_summary(snapshot.get("research",{}).get("decision_packet",{}),at)
+                    desk["model_agent_configured"]=os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL"))
                     desk["supervisor"]=supervisor.status()
                     desk["evidence_ingestion"]=snapshot["evidence_bundle_status"]
                     desk["operational_status"]=snapshot["operational_status"]
@@ -632,7 +650,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
