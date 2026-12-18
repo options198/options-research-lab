@@ -8,7 +8,7 @@ class AmeivaReleaseTests(unittest.TestCase):
     def test_empty_founder_state(self):
         with tempfile.TemporaryDirectory() as root:
             r=report(root,datetime(2026,12,16,16,tzinfo=timezone.utc))
-            self.assertEqual(r["brand"],"Ameiva Intelligence")
+            self.assertEqual(r["brand"],"Astronaut Options Intelligence")
             self.assertIn("Options",r["modes"])
             self.assertIn("Research Journal",r["modes"])
             self.assertFalse(r["readiness"]["client_access"])

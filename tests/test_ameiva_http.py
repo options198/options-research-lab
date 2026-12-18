@@ -53,6 +53,7 @@ class AmeivaHTTPTests(unittest.TestCase):
                 self.assertIn("/api/ask",page)
                 with opener.open(base+"/api/state",timeout=5) as f:state=json.load(f)
                 self.assertTrue(state["python_backend"]["connected"])
+                self.assertEqual(desk_state["market_snapshot_id"],state["market"]["snapshot_id"])
                 self.assertEqual(state["opportunities"]["status"],"NO_CANONICAL_CANDIDATES")
                 self.assertEqual(state["evidence_bundle_status"]["status"],"MISSING")
                 self.assertEqual(state["operational_status"]["charts"]["signal_eligible"],0)

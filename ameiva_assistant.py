@@ -162,7 +162,9 @@ def research(question,state,last_symbol=None):
         day=on_demand.get("daily",{})
         bar=on_demand.get("last_bar") or {}
         data["on_demand_ticker"]=on_demand
-        lines.append(f"{on_demand['symbol']} vendor bar: close {fmt(bar.get('close'))}, label {bar.get('at','unavailable')}, source {on_demand.get('source')}; not independently verified real-time.")
+        lines.append(f"{on_demand['symbol']} on-demand completed vendor bar: close {fmt(bar.get('close'))}, label {bar.get('at','unavailable')}, eligible after {bar.get('end_at','unavailable')}, bar phase {bar.get('phase','unavailable')}; not independently verified real-time.")
+        if on_demand.get("scope")=="EXTENDED_CONTEXT_ONLY":
+            lines.append("Extended-hours context only; 20:00–04:00 ET overnight vendor coverage is unavailable. Daily measures remain regular-session only.")
         session=on_demand.get("session_context")
         if session:
             lines.append(f"All-session context: {session.get('bar_phase')}, {fmt(session.get('since_close_pct'))}% relative to last completed regular close; {session.get('overnight_bars',0)} reported overnight bars. Not an options quote or opening forecast.")

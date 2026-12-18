@@ -45,7 +45,8 @@ def news_for(history,at,symbol=None):
 def current_alerts(state,at):
     wrapper=(state.get("research") or {}).get("decision_packet") or {}
     packet=wrapper.get("result") or {}
-    if wrapper.get("cached") or packet.get("data_kind")!="PROSPECTIVE_RESEARCH" or packet.get("decision")!="PASS" or packet.get("live_authorized") is not False:return []
+    from ameiva_packet_freshness_r27 import classify
+    if not classify(wrapper,at)["recent"] or packet.get("decision")!="PASS" or packet.get("live_authorized") is not False:return []
     try:
         decided=stamp(packet["decision_at"])
         if not 0<=(at-decided).total_seconds()<=5 or session_class(at)!="REGULAR":return []
@@ -92,7 +93,7 @@ def build(state,asof):
                       chart=charts.get(sym),thesis=thesis.get(sym),relative=united.get(sym),countercase=dossiers.get(sym),
                       news=news_for(h,at,sym),unmatched_headlines=sum(1 for r in h.get("headlines",[]) if not mentions(r.get("headline"),sym)),contracts=[r for r in contract_rows if r.get("ticker")==sym][:100])
     return dict(schema="AMEIVA_DESK_R12",asof=at.isoformat(),market_session=state.get("market_session"),
-                market_status=market.get("status"),regime=(tape.get("unified_market") or {}).get("market_regime"),
+                market_status=market.get("status"),market_snapshot_id=market.get("snapshot_id"),market_snapshot_asof=market.get("snapshot_asof"),market_coverage=market.get("coverage"),synchronized_breadth=market.get("synchronized_breadth"),quarantine=market.get("quarantine"),regime=(tape.get("unified_market") or {}).get("market_regime"),
                 alerts=current_alerts(state,at),symbols=out,catalyst_feed=aggregate(out),contract_feed={"status":(state.get("contracts") or {}).get("status","MISSING"),"observations":len(contract_rows),"metadata_valid":(state.get("contracts") or {}).get("quote_metadata_valid_count",0),"canonical_packet":bool(((state.get("research") or {}).get("decision_packet") or {}).get("result"))},validation=state.get("forecast_validation") or {},
                 blockers=(state.get("dossier") or {}).get("blockers",[]),filings=(state.get("news") or {}).get("records",[])[:30],
                 decision="PASS",execution_authorized=False,independent_profitability=False)

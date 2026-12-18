@@ -20,8 +20,8 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODES = ("Opportunity Desk", "Assistant", "Pulse", "Flow", "Options", "Deep Research", "Foresight", "Research Journal", "Sentinel")
-BRAND = "Ameiva Intelligence"
-PRODUCT = "Ameiva Terminal"
+BRAND = "Astronaut Options Intelligence"
+PRODUCT = "Astronaut Options Intelligence Terminal"
 RELEASE = "0.5.1-founder-rc1"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
@@ -417,7 +417,8 @@ def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
     bundle,bundle_status=read_evidence_bundle(root)
-    market=local_market(root,at)
+    from ameiva_market_snapshot_r29 import canonicalize
+    market=canonicalize(local_market(root,at),at)
     contracts=local_contracts(root,at)
     context=read_context(root,at)
     latest_charts=read_chart_feed(root,at)
@@ -429,6 +430,8 @@ def report(root, at=None):
         cached_packet=load_latest_decision_packet(root)
         if cached_packet:
             research_state["decision_packet"]={"status":"CACHED_RESEARCH_ONLY","result":cached_packet,"cached":True}
+    from ameiva_packet_freshness_r27 import classify
+    packet_freshness=classify(research_state.get("decision_packet"),at)
     forecast_freeze=research_state.get("forecast_freeze")
     reasoning_result=(research_state.get("catalyst_reasoning") or {}).get("result")
     if not forecast_freeze and bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
@@ -460,7 +463,7 @@ def report(root, at=None):
                       "readiness":{"verified_live_quotes":False,"contract_quote_metadata_valid":contracts.get("quote_metadata_valid_count",0)>0,
                                    "regular_session_market_bars":market.get("fresh_regular_count",0)>0,
                                    "canonical_dossier":bool((research_state.get("decision_packet") or {}).get("result")),
-                                   "canonical_dossier_current":bool((research_state.get("decision_packet") or {}).get("result") and not (research_state.get("decision_packet") or {}).get("cached")),
+                                   "canonical_dossier_current":packet_freshness["recent"],
                                    "deterministic_adversarial_review":True,"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),
                                    "prospective_forecasts_frozen":forecast_validation.get("registered",0)>0,
                                    "independent_profitability":False,
@@ -516,6 +519,7 @@ def serve(root,port=8766,collect_context=False):
     from threading import Event, Thread, BoundedSemaphore
     from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
     from ameiva_ticker_r24 import TickerService, packet_summary
+    from ameiva_session_prep_r26 import build as session_prep
     ticker_service=TickerService()
     from ameiva_global_news_r25 import cycle as global_news_cycle,read as read_global_news
     from ameiva_session_prep_r25 import cycle as session_prep_cycle,read as read_session_prep
@@ -576,6 +580,7 @@ def serve(root,port=8766,collect_context=False):
                     selected=compact_research(ticker_service.research(body["last_symbol"],body["ticker_frame"]))
                     snapshot["on_demand_ticker"]=selected
                 answer=ask(body.get("question"),snapshot,root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True,local_model=body.get("local_model") is True)
+                answer["market_snapshot_id"]=snapshot["market"]["snapshot_id"]
                 answer["python_backend"]={"connected":True,"service":"ameiva-python-research","release":RELEASE}
                 self.send_json(answer)
             except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
@@ -592,7 +597,13 @@ def serve(root,port=8766,collect_context=False):
                     from urllib.parse import urlsplit,parse_qs
                     args=parse_qs(urlsplit(self.path).query,strict_parsing=True)
                     if set(args)!={"symbol","frame"} or any(len(v)!=1 for v in args.values()):raise ValueError("Invalid ticker query")
-                    self.send_json(ticker_service.research(args["symbol"][0],args["frame"][0]))
+                    at=datetime.now(timezone.utc)
+                    from ameiva_market_snapshot_r29 import canonicalize
+                    obs=canonicalize(local_market(root,at),at)
+                    result=ticker_service.research(args["symbol"][0],args["frame"][0],at)
+                    result["market_snapshot_id"]=obs["snapshot_id"]
+                    result["canonical_scanner_observation"]=next((r for r in obs["rows"] if r["ticker"]==args["symbol"][0]),None)
+                    self.send_json(result)
                 except (ValueError,TypeError):self.send_json({"error":"Invalid ticker or timeframe","decision":"PASS"},400)
                 except Exception:self.send_json({"error":"Ticker research unavailable","decision":"PASS"},503)
                 return
@@ -614,13 +625,13 @@ def serve(root,port=8766,collect_context=False):
                 try:
                     from ameiva_desk_r12 import build as build_desk
                     snapshot=report(root)
-                    at=datetime.now(timezone.utc)
+                    at=utc(snapshot["asof"])
                     desk=build_desk(snapshot,at)
-                    from ameiva_desk_enrichment_r17 import enrich
-                    desk=enrich(desk,_read_market(root/"ameiva_managed_scan.csv",at),at)
+                    # One market snapshot; do not silently replace canonical prices with a second scanner read.
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
                     desk["canonical_packet"]=packet_summary(snapshot.get("research",{}).get("decision_packet",{}),at)
+                    desk["calendar_session_prep"]=session_prep(at,snapshot.get("historical_context",{}),desk.get("catalyst_feed",[]))
                     desk["model_agent_configured"]=os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL"))
                     desk["supervisor"]=supervisor.status()
                     desk.update(extended_context(at))
@@ -691,7 +702,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_market_snapshot_r29","ameiva_session_prep_r26","ameiva_packet_freshness_r27","ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"

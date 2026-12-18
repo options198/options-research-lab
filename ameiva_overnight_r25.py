@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta, time
 from math import isfinite
 from threading import Lock
 from collections import OrderedDict
+from copy import deepcopy
 from time import monotonic
 import os,re
 from ameiva_integrity import ET,session_bounds,stamp
@@ -89,13 +90,15 @@ class OvernightService:
         self.moomoo=moomoo;self.yahoo=yahoo;self.env=os.environ if env is None else env
         self.lock=Lock();self.cache=OrderedDict()
     def chart(self,symbol,at):
+        if at.utcoffset() is None:raise ValueError("aware timestamp required")
+        at=at.astimezone(UTC)
         if not re.fullmatch(r"[A-Z][A-Z0-9.-]{0,9}",symbol):raise ValueError("invalid symbol")
         # Serialize OpenD chart calls (background and UI); no unbounded queue.
         if not self.lock.acquire(blocking=False):
             return self.empty(symbol,at,"PROVIDER_BUSY")
         try:
             cached=self.cache.get(symbol)
-            if cached and monotonic()-cached[0]<120 and cached[1]["captured_at"]<=at.isoformat():return cached[1]
+            if cached and monotonic()-cached[0]<120 and cached[1]["captured_at"]<=at.isoformat() and int(datetime.fromisoformat(cached[1]["captured_at"]).timestamp())//300==int(at.timestamp())//300:return deepcopy(cached[1])
             result=self.empty(symbol,at,"NO_24H_DATA")
             if self.env.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
                 try:
@@ -111,7 +114,7 @@ class OvernightService:
                     if bars:result.update(status="EXTENDED_HOURS_ONLY",source="Yahoo Finance pre/post (not overnight)",bars=bars)
                 except Exception as exc:result["fallback_status"]=type(exc).__name__
             result["overnight_bars"]=sum(b["phase"]=="OVERNIGHT" for b in result["bars"])
-            self.cache[symbol]=(monotonic(),result);self.cache.move_to_end(symbol)
+            self.cache[symbol]=(monotonic(),deepcopy(result));self.cache.move_to_end(symbol)
             while len(self.cache)>32:self.cache.popitem(last=False)
             return result
         finally:self.lock.release()
