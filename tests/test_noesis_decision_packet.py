@@ -30,6 +30,22 @@ class DecisionPacketTests(unittest.TestCase):
         self.assertFalse(p["client_recommendation_authorized"])
         self.assertFalse(p["paper_fill_authorized"])
         self.assertEqual(p["decision"],"PASS")
+    def test_cross_model_direction_and_missing(self):
+        h=build(self.report,self.bundle)["horizons"]["60"]
+        self.assertFalse(h["contracts"][0]["passes_cross_model_review"])
+        self.assertEqual(h["status"],"NO_ELIGIBLE_CONTRACTS")
+        for direction,expected in (("UP",False),("DOWN",True)):
+            self.report["engines"]["model_disagreement"]={"60":{"status":"DIRECTIONALLY_ALIGNED","direction":direction}}
+            h=build(self.report,self.bundle)["horizons"]["60"]
+            self.assertEqual(h["contracts"][0]["passes_cross_model_review"],expected)
+    def test_wrong_underlying_and_expiry(self):
+        for field,value in (("symbol","AMD"),("expires_at","2026-12-16T16:30:00+00:00")):
+            quote=self.bundle["contracts"][0]
+            old=quote[field]
+            quote[field]=value
+            self.report["input_sha256"]=digest(self.bundle)
+            self.assertEqual(build(self.report,self.bundle)["horizons"]["60"]["contracts"],[])
+            quote[field]=old
     def test_input_tamper_rejected(self):
         self.bundle["contracts"][0]["ask"]=4
         with self.assertRaises(ValueError):build(self.report,self.bundle)

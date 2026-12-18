@@ -2,6 +2,7 @@
 Research only. No forecast promotion and no inference from retrospective trader claims.
 """
 from collections import defaultdict
+from functools import lru_cache
 from datetime import timedelta
 from math import log
 from statistics import mean
@@ -22,12 +23,20 @@ def identity(r):
     if type(r["horizon_minutes"]) is not int or r["horizon_minutes"]<=0:raise ValueError("horizon")
     return tuple(r[k] for k in keys)
 
+@lru_cache(maxsize=1)
+def research_clock():
+    from session_clock import EquitySessionClock
+    return EquitySessionClock()
+
 def row_times(r):
     d,f,t=map(stamp,(r["decision_at"],r["frozen_at"],r["target_at"]))
     if not d<=f<t or r.get("data_kind")!="PROSPECTIVE_RESEARCH" or not r.get("forecast_fingerprint"):
         raise ValueError("not a frozen prospective forecast")
     from ameiva_integrity import session_class
     if session_class(d.isoformat())!="REGULAR":raise ValueError("decision outside regular session")
+    clock=research_clock()
+    if r.get("horizon_basis")!=clock.basis or clock.end(d,r["horizon_minutes"])!=t:
+        raise ValueError("forecast target does not match trading-minute horizon")
     return d,f,t
 
 def label(r):
@@ -85,6 +94,8 @@ def evaluate(model,rows,*,expected_ids,observed_by):
         raise ValueError("scheduled cohort mismatch")
     cutoff=stamp(observed_by);days=defaultdict(list);missing=abstain=0
     for r in rows:
+        _,f,_=row_times(r)
+        if f>cutoff:raise ValueError("forecast frozen after evaluation cutoff")
         p=probability(r["p"]);q=apply(model,r)
         if r.get("outcome") is None or stamp(r["outcome"]["available_at"])>cutoff:
             missing+=1;continue

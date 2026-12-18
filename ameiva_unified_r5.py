@@ -73,8 +73,9 @@ def disagreement(forecasts,*,threshold=.25):
             if r.get("status")!="RESEARCH_DISTRIBUTION" or p is None or not 0<=p<=1:missing.append(name)
             else:probs[name]=p
         spread=max(probs.values())-min(probs.values()) if len(probs)==3 else None
-        state="MISSING_MODELS" if missing else "DISAGREEMENT" if spread>=threshold or min(probs.values())<.5<max(probs.values()) else "DIRECTIONALLY_ALIGNED"
-        result[h]=dict(status=state,up_weights=probs,missing=missing,spread=spread,decision="PASS",calibrated=False)
+        state="MISSING_MODELS" if missing else "DISAGREEMENT" if spread>=threshold or min(probs.values())<.5<max(probs.values()) else "NEUTRAL_MODEL" if .5 in probs.values() else "DIRECTIONALLY_ALIGNED"
+        direction=("UP" if min(probs.values())>.5 else "DOWN") if state=="DIRECTIONALLY_ALIGNED" else None
+        result[h]=dict(direction=direction,status=state,up_weights=probs,missing=missing,spread=spread,decision="PASS",calibrated=False)
     return result
 
 

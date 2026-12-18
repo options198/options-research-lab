@@ -93,10 +93,10 @@ def research(question,state,last_symbol=None):
             lines.append("Contract packet status: "+packet_label+".")
             for h,v in ds.items():
                 for c in v["contracts"][:3]:
-                    if c.get("passes_provisional_model_filters") is True:
+                    if packet_current and c.get("passes_cross_model_review") is True:
                         lines.append(f"{p['symbol']} {h} trading-minute research: {c['contract_id']}; modeled net EV {fmt(c['modeled_net_ev'])}, stressed EV {fmt(c['joint_stress_ev'])}, full risk {fmt(c['full_premium_and_fees_at_risk'])}; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; weights uncalibrated.")
                     else:
-                        lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; provisional gates not passed.")
+                        lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; current cross-model review or provisional gates not passed.")
         elif route=="forecasts":
             packet_wrapper=research.get("decision_packet",{})
             p=packet_wrapper.get("result") or {}
