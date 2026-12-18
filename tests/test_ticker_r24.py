@@ -54,6 +54,27 @@ class TickerResearchTests(unittest.TestCase):
         self.assertEqual(again["chart"]["bars"][0]["close"],100)
         self.assertEqual(compact_research(result)["symbol"],"NEW")
         self.assertFalse(result["execution_authorized"])
+    def test_cache_snapshot_isolation(self):
+        opened,_=bounds(date(2026,12,17))
+        service=TickerService(lambda *args: frame([opened],[100]))
+        at=opened+timedelta(minutes=10)
+        with patch("ameiva_ticker_r24.normalize",side_effect=lambda df,f,t:normalize(df,f,t,bounds)) as norm:
+            first=service.chart("SPY","1D",at)
+            first["bars"][0]["close"]=999
+            second=service.chart("SPY","1D",at)
+            self.assertEqual(second["bars"][0]["close"],100)
+            second["bars"].clear()
+            self.assertEqual(service.chart("SPY","1D",at)["bars"][0]["close"],100)
+            self.assertEqual(norm.call_count,1)
+
+    def test_naive_timestamp_rejected(self):
+        service=TickerService(lambda *args: self.fail("provider must not run"))
+        at=datetime(2026,12,17,12)
+        with self.assertRaises(ValueError):
+            service.chart("SPY","1D",at)
+        with self.assertRaises(ValueError):
+            service.research("SPY","1D",at)
+
     def test_invalid_input(self):
         for symbol in ["../../etc","SPY;","", "aapl"]:
             with self.assertRaises(ValueError):validate(symbol,"1D")
