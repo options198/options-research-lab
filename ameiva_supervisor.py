@@ -34,7 +34,7 @@ class Supervisor:
         t=threading.Thread(target=loop,name="ameiva-"+name,daemon=True)
         self.threads[name]=t;t.start()
 
-def moomoo_cycle(root):
+def moomoo_cycle(root,observer=None):
     """Explicit existing-rights opt-in, raw order books, reconnect on next bounded cycle."""
     if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")!="1":return {"status":"OPT_IN_REQUIRED"}
     if session_class(now())!="REGULAR":return {"status":"OUTSIDE_REGULAR_SESSION"}
@@ -46,7 +46,7 @@ def moomoo_cycle(root):
     if not 1<=len(codes)<=20 or len(set(codes))!=len(codes) or any(not re.fullmatch(r"US\.[A-Z0-9.]{1,40}",x) for x in codes):raise ValueError("configure actual security codes")
     from ameiva_moomoo_capture_r3 import run
     name=now().strftime("%Y%m%dT%H%M%S_%fZ")
-    r=run(codes,Path(root)/"ameiva_raw"/("moomoo_"+name+".jsonl"),60)
+    r=run(codes,Path(root)/"ameiva_raw"/("moomoo_"+name+".jsonl"),60,**({"observer":observer} if observer is not None else {}))
     if r["errors"] or not all(r["subscriptions"].get(c,{}).get("accepted") for c in codes):raise RuntimeError("capture failed")
     return {"status":"RAW_UNVERIFIED","callbacks":r["callbacks"],"complete":False,"authenticated":False}
 
@@ -77,4 +77,5 @@ def alert_history(root,at,limit=30):
             rows.append(dict(a,journal_id=p.stem,display_status="HISTORICAL_RECEIPT_NOT_AN_ALERT"))
         except (OSError,ValueError,KeyError,TypeError):continue
     return rows
+
 
