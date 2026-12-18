@@ -1,2 +1,2 @@
 """Shared build identity for launcher and workspace."""
-DESK_REVISION="R26"
+DESK_REVISION="R28"
