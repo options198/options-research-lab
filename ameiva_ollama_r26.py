@@ -8,7 +8,7 @@ _LOCK=threading.Lock()
 _STATE_LOCK=threading.Lock()
 _LAST={}
 TOPICS=("market","chart","historical","catalyst","contracts","forecast","countercase","integrity",
-        "global_news","global_tape","session_prep","moomoo_research","quote_bridge","on_demand_ticker")
+        "global_news","global_tape","session_prep","moomoo_research","quote_bridge","on_demand_ticker","scenario_monitor")
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
@@ -95,12 +95,12 @@ def ask(question,state,local,dispatch,transport=None):
             raise ValueError("invalid plan")
         # Force actual observed option books and the canonical integrity gate into options questions.
         if re.search(r"\b(options?|contracts?|calls?|puts?|premium|iv|greeks)\b",question,re.I):
-            chosen=list(dict.fromkeys(["moomoo_research","quote_bridge"]+chosen))[:3]
+            chosen=list(dict.fromkeys((["moomoo_research","quote_bridge","scenario_monitor"] if "scenario_monitor" in state else ["moomoo_research","quote_bridge"])+chosen))[:3]
         evidence={}
         for topic in chosen:
-            if topic in ("global_news","global_tape","session_prep","moomoo_research","quote_bridge","on_demand_ticker"):
+            if topic in ("global_news","global_tape","session_prep","moomoo_research","quote_bridge","on_demand_ticker","scenario_monitor"):
                 data=state.get(topic,{"status":"MISSING"})
-                if topic=="moomoo_research" and local.get("symbols"):
+                if topic in ("moomoo_research","scenario_monitor") and local.get("symbols"):
                     data=dict(data,rows=[r for r in data.get("rows",[]) if r.get("underlying") in local["symbols"]])
             else:data=dispatch("research_python",{"topic":topic,"symbols":local.get("symbols",[])},state)
             evidence[topic]=compact(data)
