@@ -51,6 +51,7 @@ def reconcile(sources, at):
     paths = {r["source_file"] for r in fresh or result}
     session = current_session(at)
     status = ("REGULAR_SESSION_RECENT_BARS_UNVERIFIED" if fresh else "MISSING" if not result
+              else "AFTER_HOURS_OBSERVATIONS_ONLY" if session["state"] != "REGULAR" and any(r["session_class"]=="AFTER_HOURS" for r in result)
               else "SESSION_CLOSED_OR_NOT_OPEN" if session["state"] != "REGULAR" else "STALE_OR_MISSING")
     return dict(status=status, rows=result, current_session=session, quote_verified=False,
                 scanner_path=next(iter(paths)) if len(paths)==1 else "MULTIPLE" if paths else None,

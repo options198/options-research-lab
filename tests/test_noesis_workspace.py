@@ -20,10 +20,15 @@ class WorkspaceTests(unittest.TestCase):
         self.assertFalse(r["paper_fills_authorized"])
         self.assertEqual(r["research"]["historical"]["status"],"MISSING_EVIDENCE")
     def test_age_recomputed(self):
-        self.write("noesis_latest_scan.csv",[self.bar(1),self.bar(10)])
+        self.write("noesis_latest_scan.csv",[self.bar(1),dict(self.bar(10),Ticker="TSLA")])
         a,b=local_market(self.root,self.at)["rows"]
         self.assertTrue(a["fresh"]);self.assertFalse(b["fresh"])
         self.assertEqual(b["signal"],"PASS_STALE")
+    def test_duplicate_symbol_in_one_scanner_is_quarantined(self):
+        self.write("noesis_latest_scan.csv",[self.bar(1),self.bar(10)])
+        result=local_market(self.root,self.at)
+        self.assertEqual(result["rows"],[])
+        self.assertEqual(result["diagnostics"]["duplicate_or_empty"],2)
     def test_future_or_unfinished(self):
         self.write("noesis_latest_scan.csv",[self.bar(0),self.bar(-1)])
         self.assertFalse(any(r["fresh"] for r in local_market(self.root,self.at)["rows"]))
