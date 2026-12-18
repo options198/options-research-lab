@@ -761,11 +761,20 @@ def serve(root,port=8766,collect_context=False):
             from ameiva_ollama_r26 import status as local_status
             from ameiva_agent import ask
             at=datetime.now(timezone.utc)
-            if brief_cache and (at-datetime.fromisoformat(brief_cache["asof"])).total_seconds()<900:return dict(brief_cache)
+            from ameiva_integrity import session_class
+            regular=session_class(at)=="REGULAR"
+            # Frequent automated reasoning during the regular session, slower overnight.
+            if brief_cache and (at-datetime.fromisoformat(brief_cache["asof"])).total_seconds()<(300 if regular else 900):return dict(brief_cache)
             if local_status().get("inference_verified") is not True:return {"status":"WAITING_FOR_LOCAL_INFERENCE","asof":at.isoformat()}
             snapshot=report(root);snapshot.update(extended_context(at))
-            from ameiva_integrity import session_class
-            prompt="Summarize the current regular-session tape, global market and catalysts. Challenge the thesis." if session_class(at)=="REGULAR" else "Summarize the overnight global market, catalyst risks and next session preparation. Challenge the thesis."
+            scenario=snapshot.get("scenario_monitor",{})
+            current=any(r.get("still_matches_book") and r.get("scenario_status")=="INVESTIGATE_UNVALIDATED" for r in scenario.get("rows",[]))
+            if regular and current:
+                prompt="Review the current unvalidated option contract payoff scenarios and actual reported books. Challenge the bullish and bearish underlying hypotheses, stress assumptions and missing evidence. No trade instructions."
+            elif regular:
+                prompt="Summarize the current regular-session tape, global market and catalysts. Challenge the thesis and explain why no current scenario has qualified."
+            else:
+                prompt="Summarize the overnight global market, catalyst risks and next session preparation. Challenge the thesis."
             result=ask(prompt,snapshot,root,local_model=True)
             if result.get("mode")!="LOCAL_OLLAMA_RESEARCH":return {"status":result.get("llm_status","BRIEF_UNAVAILABLE"),"asof":at.isoformat()}
             brief_cache.update(status="LOCAL_RESEARCH_BRIEF",asof=at.isoformat(),answer=result["answer"],decision="PASS",execution_authorized=False)

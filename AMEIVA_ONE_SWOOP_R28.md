@@ -24,7 +24,7 @@ No commercial OPRA subscription, hosted API, order submission, or new data purch
   contract bucket in a new local SQLite journal; later underlying-close proxy resolution is
   observational, not a historical options backtest or verified P&L. Stale/mismatched books
   immediately lose current status. Low storage stops new journal writes.
-- Readiness: /api/readiness, /api/scenario-research. The desk and local AI use the same
+- Readiness: /api/readiness, /api/scenario-research. When fresh qualifying scenarios are present, the scheduled regular-session local brief prioritizes their countercases (five-minute cache; fifteen minutes overnight). The desk and local AI use the same
   evidence and distinguish unvalidated scenarios from the strict canonical options gate.
   News and stock scanner continue under their existing supervisors across supported sessions;
   extended-hours equity coverage depends on vendor availability, option screening is regular
