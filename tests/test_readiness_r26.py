@@ -4,7 +4,7 @@ from unittest.mock import patch
 from ameiva_ollama_r26 import ask,probe,status,DEFAULT_MODEL
 import ameiva_ollama_r26 as ollama
 from ameiva_moomoo_research_r26 import ResearchBooks
-from ameiva_preflight_r26 import opra_config,moomoo
+from ameiva_preflight_r26 import opra_config,moomoo,opra_sample
 
 class Reasoning(unittest.TestCase):
     def setUp(self):
@@ -76,6 +76,19 @@ class Readiness(unittest.TestCase):
     def test_no_optin_no_opend(self):
         with patch.dict(os.environ,{},clear=True):
             self.assertEqual(moomoo(lambda:self.fail("connection attempted"))["status"],"OPT_IN_REQUIRED")
+    def test_opra_probe_requires_all_flags(self):
+        with patch.dict(os.environ,{},clear=True):
+            self.assertEqual(opra_sample(lambda *a:self.fail("network called"))["status"],"OPRA_PREPARED_NOT_ACTIVATED")
+    def test_opra_probe_explicit_feed(self):
+        at=datetime(2026,12,18,15,tzinfo=timezone.utc)
+        env={"AMEIVA_ENABLE_OPTION_STREAM":"1","AMEIVA_OPTION_STREAM_FEED":"opra","AMEIVA_OPTION_STREAM_EXISTING_RIGHTS":"1","AMEIVA_OPRA_COLLECTION_APPROVED":"1","AMEIVA_OPRA_PREFLIGHT_APPROVED":"1","APCA_API_KEY_ID":"mock","APCA_API_SECRET_KEY":"mock"}
+        def transport(url,headers):
+            self.assertIn("feed=opra",url);self.assertNotIn("indicative",url)
+            return {"snapshots":{"SPY261218C00600000":{"latestQuote":{"t":(at-timedelta(seconds=1)).isoformat(),"bp":1,"ap":1.1,"bs":1,"as":1}}}}
+        with patch.dict(os.environ,env,clear=True):
+            r=opra_sample(transport,at)
+        self.assertEqual(r["status"],"RECENT_REPORTED_OPRA_SAMPLE");self.assertFalse(r["entitlement_verified"])
+        self.assertFalse(r["rows"][0]["independently_authenticated"])
     def test_preopen_book_is_not_verified(self):
         import pandas as pd
         class Context:

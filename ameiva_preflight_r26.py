@@ -46,3 +46,46 @@ def opra_config():
     return {"status":("INDICATIVE_NOT_OPRA" if enabled and feed!="opra" else "STREAM_CONFIGURED_ENTITLEMENT_UNVERIFIED" if keys and enabled and approved else "OPRA_PREPARED_NOT_ACTIVATED"),
             "credentials_present":keys,"stream_enabled":enabled,"required_feed":"opra","indicative_accepted":False,
             "entitlement_verified":False,"execution_authorized":False}
+
+def opra_sample(transport=None,at=None):
+    """Explicitly opt-in, bounded, read-only actual OPRA request. No indicative fallback."""
+    import json,re,math
+    from urllib.request import Request,build_opener,ProxyHandler,HTTPRedirectHandler
+    from urllib.error import HTTPError
+    from urllib.parse import urlencode
+    base=opra_config()
+    if (base["status"]!="STREAM_CONFIGURED_ENTITLEMENT_UNVERIFIED" or
+            os.environ.get("AMEIVA_OPRA_PREFLIGHT_APPROVED")!="1"):
+        return base
+    from ameiva_integrity import ET,stamp,session_class
+    at=at or datetime.now(timezone.utc)
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):return None
+    def fetch(url,headers):
+        with build_opener(ProxyHandler({}),NoRedirect()).open(Request(url,headers=headers),timeout=12) as r:
+            raw=r.read(500001)
+            if len(raw)>500000:raise ValueError("oversized response")
+            return json.loads(raw)
+    transport=transport or fetch
+    url="https://data.alpaca.markets/v1beta1/options/snapshots/SPY?"+urlencode({"feed":"opra","limit":5,"expiration_date_gte":at.astimezone(ET).date().isoformat()})
+    headers={"APCA-API-KEY-ID":os.environ["APCA_API_KEY_ID"],"APCA-API-SECRET-KEY":os.environ["APCA_API_SECRET_KEY"]}
+    try:
+        data=transport(url,headers)
+        received=at if transport is not fetch else datetime.now(timezone.utc)
+        rows=[]
+        for cid,sample in data.get("snapshots",{}).items():
+            try:
+                if not re.fullmatch(r"SPY\d{6}[CP]\d{8}",cid):continue
+                q=sample["latestQuote"];exchange=stamp(q["t"])
+                age=(received-exchange).total_seconds()
+                bid,ask,bs,az=(q[k] for k in ("bp","ap","bs","as"))
+                if not all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and v>0 for v in (bid,ask,bs,az)) or bid>=ask:continue
+                rows.append({"contract_id":cid,"bid":bid,"ask":ask,"bid_size":bs,"ask_size":az,"exchange_at":exchange.isoformat(),"received_at":received.isoformat(),
+                             "recent_reported":0<=age<=5 and session_class(received)=="REGULAR" and session_class(exchange)=="REGULAR",
+                             "reported_age_seconds":age,"independently_authenticated":False})
+            except (TypeError,KeyError,ValueError,OverflowError):continue
+        return dict(base,status="RECENT_REPORTED_OPRA_SAMPLE" if any(r["recent_reported"] for r in rows) else "OPRA_REQUEST_SUCCEEDED_NO_FRESH_SAMPLE",
+                    checked_at=received.isoformat(),explicit_opra_request_succeeded=True,rows=rows[:5],entitlement_verified=False)
+    except HTTPError as exc:
+        return dict(base,status="OPRA_AUTH_OR_ENTITLEMENT_DENIED" if exc.code in (401,403) else "OPRA_REQUEST_FAILED",http_status=exc.code,checked_at=at.isoformat())
+    except Exception as exc:return dict(base,status="OPRA_REQUEST_FAILED",error=type(exc).__name__,checked_at=at.isoformat())

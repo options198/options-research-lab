@@ -523,7 +523,7 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_quote_bridge_r25 import BridgeWorker
     quote_bridge=BridgeWorker(root)
     from ameiva_moomoo_research_r26 import ResearchBooks
-    from ameiva_preflight_r26 import moomoo as moomoo_preflight,opra_config
+    from ameiva_preflight_r26 import moomoo as moomoo_preflight,opra_config,opra_sample
     from ameiva_ollama_r26 import probe as ollama_probe,configured as local_enabled
     raw_books=ResearchBooks()
     stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
@@ -533,7 +533,7 @@ def serve(root,port=8766,collect_context=False):
         from ameiva_integrity import session_class
         return {"moomoo_research":raw_books.snapshot(at,session_class(at)=="REGULAR"),
                 "moomoo_preflight":jobs.get("moomoo_preflight",{}).get("result") or {"status":"WAITING_FOR_CHECK" if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1" else "OPT_IN_REQUIRED"},
-                "opra_preflight":opra_config(),
+                "opra_preflight":jobs.get("opra_preflight",{}).get("result") or opra_config(),
                 "local_model":jobs.get("local_model",{}).get("result") or {"status":"WAITING_FOR_CHECK" if local_enabled() else "DISABLED","inference_verified":False},
                 "local_brief":jobs.get("local_brief",{}).get("result") or {"status":"WAITING_FOR_BRIEF" if local_enabled() else "DISABLED"},"global_news":read_global_news(root,at),"session_prep":read_session_prep(root,at),"global_tape":read_global_tape(root,at),
                 "quote_bridge":{"job_state":job.get("state"),"last_success":job.get("last_success"),"result":job.get("result") or {"status":"WAITING_FOR_BRIDGE","decision":"PASS"}}}
@@ -755,6 +755,8 @@ def serve(root,port=8766,collect_context=False):
             brief_cache.update(status="LOCAL_RESEARCH_BRIEF",asof=at.isoformat(),answer=result["answer"],decision="PASS",execution_authorized=False)
             return dict(brief_cache)
         supervisor.start("local_brief",local_brief,60,max_backoff=300)
+    if os.environ.get("AMEIVA_OPRA_PREFLIGHT_APPROVED")=="1":
+        supervisor.start("opra_preflight",opra_sample,300,max_backoff=900)
     if os.environ.get("AMEIVA_ENABLE_OPTION_STREAM")=="1":
         from ameiva_option_stream_r14 import run as run_option_stream
         supervisor.start("option_stream",lambda:run_option_stream(root,stop),5,max_backoff=300)
