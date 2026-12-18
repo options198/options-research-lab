@@ -44,6 +44,14 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(r["answer"],local["answer"])
             self.assertIn("agent unavailable",r["llm_status"])
 
+    def test_shortlist_refuses_future_or_missing_asof(self):
+        p={"symbol":"NVDA","decision_at":"2026-12-16T16:00:01+00:00","data_kind":"PROSPECTIVE_RESEARCH"}
+        self.state["research"]["decision_packet"]={"result":p}
+        r=shortlist(self.state,["NVDA"])
+        self.assertEqual(r["status"],"FUTURE_PACKET_REJECTED")
+        self.assertEqual(r["candidates"],[])
+        self.state.pop("asof")
+        self.assertEqual(shortlist(self.state,["NVDA"])["status"],"INVALID_PACKET_CHRONOLOGY")
     def test_unknown_tool(self):
         with self.assertRaises(ValueError):dispatch("place_order",{"symbols":["NVDA"]},self.state)
     def test_missing_stream(self):

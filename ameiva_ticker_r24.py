@@ -266,21 +266,33 @@ def compact_research(result):
 
 def packet_summary(wrapped, at):
     """Read-only presentation of the canonical packet, never a new ranking."""
-    p = wrapped.get("result")
+    from ameiva_packet_freshness_r27 import classify
+    p = wrapped.get("result") if isinstance(wrapped,dict) else None
     if not isinstance(p,dict) or not p.get("symbol"):
         return None
+    freshness=classify(wrapped,at)
     horizons = {}
-    for h, item in p.get("horizons",{}).items():
+    raw_horizons=p.get("horizons")
+    if not freshness["display_evidence"] or not isinstance(raw_horizons,dict):
+        raw_horizons={}
+    for h, item in raw_horizons.items():
+        if not isinstance(item,dict):continue
         contracts = []
-        for c in item.get("contracts",[])[:12]:
+        raw_contracts=item.get("contracts")
+        for c in (raw_contracts[:12] if isinstance(raw_contracts,list) else []):
+            if not isinstance(c,dict):continue
             fields = ("contract_id","side","strike","expires_at","modeled_net_ev","joint_stress_ev",
                       "full_premium_and_fees_at_risk","positive_scenario_weight","scenario_count","matched_days",
                       "p10_return","p50_return","p90_return","rejection_reasons","passes_cross_model_review")
             contracts.append({k:c.get(k) for k in fields})
         horizons[h] = {"status":item.get("status"),"model_review":item.get("model_review"),
                        "target_at":item.get("target_at"),"forecast_status":item.get("forecast_status"),"contracts":contracts}
-    discrepancy=p.get("stock_intelligence",{}).get("expectation_discrepancy",{}).get("result",{})
-    if discrepancy.get("status")!="DESCRIPTIVE_CATALYST":discrepancy=None
+    discrepancy=None
+    if freshness["display_evidence"]:
+        try:
+            candidate=p.get("stock_intelligence",{}).get("expectation_discrepancy",{}).get("result",{})
+            if isinstance(candidate,dict) and candidate.get("status")=="DESCRIPTIVE_CATALYST":discrepancy=candidate
+        except AttributeError:pass
     return {"symbol":p["symbol"],"decision_at":p.get("decision_at"),"data_kind":p.get("data_kind"),"discrepancy":discrepancy,
-            "cached":bool(wrapped.get("cached")),"blockers":p.get("blockers",[]),"horizons":horizons,
+            "cached":bool(wrapped.get("cached")),"freshness":freshness,"blockers":p.get("blockers",[]),"horizons":horizons,
             "limitations":p.get("limitations",[]),"decision":"PASS","execution_authorized":False}
