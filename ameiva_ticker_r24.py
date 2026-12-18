@@ -5,14 +5,16 @@ fills, contract recommendations, calibrated forecasts or execution permission.
 """
 from collections import OrderedDict
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from math import isfinite, sqrt
 from re import fullmatch
 from statistics import mean, stdev
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 
-FRAMES = {"1D": ("5d", "5m", 300), "5D": ("5d", "15m", 900),
+ET = ZoneInfo("America/New_York")
+FRAMES = {"EXT": ("5d", "5m", 300), "1D": ("5d", "5m", 300), "5D": ("5d", "15m", 900),
           "1M": ("1mo", "30m", 1800), "3M": ("3mo", "1d", 0),
           "1Y": ("1y", "1d", 0)}
 
@@ -31,10 +33,41 @@ def vendor_history(symbol, period, interval):
                                      auto_adjust=False, prepost=False, timeout=10)
 
 
+def extended_vendor_history(symbol, period, interval):
+    import yfinance as yf
+    return yf.Ticker(symbol).history(period=period, interval=interval,
+                                     auto_adjust=False, prepost=True, timeout=10)
+
+
+def phase(at, bounds):
+    """Calendar reference, not a promise of tradability at a specific venue."""
+    day = at.astimezone(ET).date()
+    session = bounds(day)
+    if not session:
+        return "CLOSED"
+    lo = datetime.combine(day,time(4),ET)
+    hi = datetime.combine(day,time(20),ET)
+    if session[0] <= at < session[1]:
+        return "REGULAR"
+    if lo <= at < session[0]:
+        return "PREMARKET"
+    if session[1] <= at < hi:
+        return "AFTER_HOURS"
+    return "OVERNIGHT_UNSUPPORTED"
+
+
+def cache_bucket(frame, at, bounds):
+    """Invalidate across bar completions and calendar phase changes, even inside TTL."""
+    seconds = FRAMES[frame][2]
+    return (at.astimezone(ET).date().isoformat(), phase(at,bounds),
+            int(at.timestamp()) // seconds if seconds else None)
+
+
 def normalize(history, frame, at, bounds=None):
-    """Only completed, valid regular-session bars; no repaired/synthetic data."""
-    from zoneinfo import ZoneInfo
-    ET = ZoneInfo("America/New_York")
+    """Completed valid bars only; extended observations never mix into daily research."""
+    if at.utcoffset() is None:
+        raise ValueError("Normalization timestamp must be timezone-aware.")
+    at = at.astimezone(timezone.utc)
     if bounds is None:
         from ameiva_integrity import session_bounds
         bounds = session_bounds
@@ -49,7 +82,21 @@ def normalize(history, frame, at, bounds=None):
                 start = t.astimezone(timezone.utc)
                 session = bounds(start.astimezone(ET).date())
                 end = start + timedelta(seconds=seconds)
-                if not session or not session[0] <= start < end <= session[1]:
+                if not session:
+                    continue
+                kind = phase(start,bounds)
+                # No 20:00–04:00 data is claimed. Require complete bars wholly
+                # inside a permitted phase; do not bridge regular boundaries.
+                if start.second or start.microsecond or start.timestamp() % seconds:
+                    continue
+                if frame == "EXT":
+                    local_day = start.astimezone(ET).date()
+                    limits = {"PREMARKET": (datetime.combine(local_day,time(4),ET),session[0]),
+                              "REGULAR": session,
+                              "AFTER_HOURS": (session[1],datetime.combine(local_day,time(20),ET))}
+                    if kind not in limits or not limits[kind][0] <= start < end <= limits[kind][1]:
+                        continue
+                elif not session[0] <= start < end <= session[1]:
                     continue
             else:
                 day = t.astimezone(ET).date() if t.utcoffset() is not None else t.date()
@@ -57,6 +104,7 @@ def normalize(history, frame, at, bounds=None):
                 if not session:
                     continue
                 start, end = session
+                kind = "REGULAR"
             if end > at:
                 continue
             o, h, l, c, v = (float(row[k]) for k in ("Open", "High", "Low", "Close", "Volume"))
@@ -64,7 +112,7 @@ def normalize(history, frame, at, bounds=None):
                 continue
             key = start.isoformat()
             bar = dict(at=key, end_at=end.isoformat(), session=start.astimezone(ET).date().isoformat(),
-                       open=o, high=h, low=l, close=c, volume=v)
+                       open=o, high=h, low=l, close=c, volume=v, phase=kind)
             if key in seen and seen[key] != bar:
                 conflicts.add(key)
             seen[key] = bar
@@ -74,6 +122,9 @@ def normalize(history, frame, at, bounds=None):
     if frame == "1D" and bars:
         day = bars[-1]["session"]
         bars = [b for b in bars if b["session"] == day]
+    if frame == "EXT":
+        days = sorted({b["session"] for b in bars})[-2:]
+        bars = [b for b in bars if b["session"] in days]
     return bars[-600:]
 
 
@@ -139,8 +190,13 @@ def evidence(bars, benchmark):
 
 
 class TickerService:
-    def __init__(self, history=vendor_history):
+    def __init__(self, history=vendor_history, extended_history=extended_vendor_history, bounds=None):
+        if bounds is None:
+            from ameiva_integrity import session_bounds
+            bounds = session_bounds
         self.history = history
+        self.extended_history = extended_history
+        self.bounds = bounds
         self.cache = OrderedDict()
         self.lock = Lock()
         self.slots = BoundedSemaphore(2)
@@ -151,24 +207,31 @@ class TickerService:
             raise ValueError("Chart timestamp must be timezone-aware.")
         at = at.astimezone(timezone.utc)
         key = symbol, frame
+        bucket = cache_bucket(frame,at,self.bounds)
         now = monotonic()
-        ttl = 60 if frame in ("1D","5D") else 300
+        ttl = 60 if frame in ("EXT","1D","5D") else 300
         with self.lock:
             cached = self.cache.get(key)
-            if cached and now - cached[0] < (ttl if cached[1]["bars"] else 15) and cached[1]["captured_at"] <= at.isoformat():
+            if cached and now - cached[0] < (ttl if cached[1]["bars"] else 15) and cached[1]["captured_at"] <= at.isoformat() and cached[2] == bucket:
                 self.cache.move_to_end(key)
                 return deepcopy(cached[1])
         period, interval, _ = FRAMES[frame]
         out = {"symbol":symbol, "frame":frame,"interval":interval,"source":"Yahoo Finance via yfinance",
-               "captured_at":at.isoformat(),"bars":[],"status":"VENDOR_UNAVAILABLE","exchange_realtime_verified":False}
+               "captured_at":at.isoformat(),"bars":[],"status":"VENDOR_UNAVAILABLE","exchange_realtime_verified":False,
+               "current_phase":bucket[1],"scope":"EXTENDED_CONTEXT_ONLY" if frame=="EXT" else "REGULAR_SESSION_ONLY",
+               "overnight_20_to_04_supported":False}
         try:
-            out["bars"] = normalize(self.history(symbol,period,interval),frame,at)
+            provider = self.extended_history if frame == "EXT" else self.history
+            out["bars"] = normalize(provider(symbol,period,interval),frame,at,self.bounds)
             out["status"] = "COMPLETED_VENDOR_BARS" if out["bars"] else "NO_COMPLETED_VENDOR_BARS"
         except Exception:
             pass
         with self.lock:
-            self.cache[key] = (now,deepcopy(out))
-            self.cache.move_to_end(key)
+            # A slower concurrent older request cannot overwrite newer evidence.
+            previous = self.cache.get(key)
+            if not previous or previous[1]["captured_at"] <= at.isoformat():
+                self.cache[key] = (now,deepcopy(out),bucket)
+                self.cache.move_to_end(key)
             while len(self.cache) > 64:
                 self.cache.popitem(last=False)
         return out
@@ -196,7 +259,8 @@ def compact_research(result):
     chart=result.get("chart",{})
     bars=chart.get("bars",[])
     return {"symbol":result.get("symbol"),"status":result.get("status"),"last_bar":bars[-1] if bars else None,
-            "source":chart.get("source"),"captured_at":chart.get("captured_at"),"daily":result.get("daily",{}),
+            "source":chart.get("source"),"captured_at":chart.get("captured_at"),"current_phase":chart.get("current_phase"),
+            "scope":chart.get("scope"),"overnight_20_to_04_supported":False,"daily":result.get("daily",{}),
             "execution_authorized":False,"decision":"PASS"}
 
 

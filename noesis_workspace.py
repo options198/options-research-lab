@@ -516,6 +516,7 @@ def serve(root,port=8766,collect_context=False):
     from threading import Event, Thread, BoundedSemaphore
     from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
     from ameiva_ticker_r24 import TickerService, packet_summary
+    from ameiva_session_prep_r26 import build as session_prep
     ticker_service=TickerService()
     stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
     class Handler(BaseHTTPRequestHandler):
@@ -581,6 +582,7 @@ def serve(root,port=8766,collect_context=False):
                     persist_alerts(root,desk["alerts"],at)
                     desk["alert_history"]=alert_history(root,at)
                     desk["canonical_packet"]=packet_summary(snapshot.get("research",{}).get("decision_packet",{}),at)
+                    desk["session_prep"]=session_prep(at,snapshot.get("historical_context",{}),desk.get("catalyst_feed",[]))
                     desk["model_agent_configured"]=os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL"))
                     desk["supervisor"]=supervisor.status()
                     desk["evidence_ingestion"]=snapshot["evidence_bundle_status"]
@@ -650,7 +652,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_session_prep_r26","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
