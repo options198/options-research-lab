@@ -9,7 +9,7 @@ class FeedTests(unittest.TestCase):
     def test_receipts(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t)
-            with sqlite3.connect(root/'trades.sqlite') as d:
+            with closing(sqlite3.connect(root/'trades.sqlite')) as d, d:
                 d.execute('create table trades(symbol,provider_time,received_ns,push_type)')
                 d.executemany('insert into trades values(?,?,?,?)',[(str(n),'raw',n*10**9,'unknown') for n in (1,99,101)])
             r=stock(root,datetime.fromtimestamp(100,timezone.utc))['latest_in_last_2048']
