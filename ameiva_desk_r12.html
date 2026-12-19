@@ -238,6 +238,9 @@ function readinessPanel(){
     p.append(node("p","Recent stock bars: "+(r.stock_scanner?.fresh_regular_count??"pending")+" · Option books: "+(r.moomoo?.book_count??0)+" · Recent push receipts: "+(r.moomoo?.recent_push_receipts??0),"body muted"));
     if(m.book)p.append(node("p","Sample "+m.book.code+" · bid "+money(m.book.bid)+" / ask "+money(m.book.ask)+" · observed "+time(m.book.received_at)+" · not verified fresh","body muted"));
     p.append(node("p","Model: "+(a.model||"not available")+" · "+(r.local_ai?.inference_verified?"Local inference smoke test passed":"Inference not verified")+" · no cloud fallback","body muted"));
+    const d=state?.data_readiness||{};
+    table(p,d.components||[],[["Infrastructure",x=>x.name],["Evidence status",x=>words(x.status)],["Required next step",x=>x.next_action]]);
+    const t=d.treasury_daily||{};if(t.latest)p.append(node("p","Official daily Treasury curve · "+t.latest.effective_date+" · 2Y "+fmt(t.latest.yield_percent?.["2y"])+"% · 10Y "+fmt(t.latest.yield_percent?.["10y"])+"% · observed "+time(t.received_at)+" · not intraday","body muted"));
     return p
 }
 function localBriefPanel(){

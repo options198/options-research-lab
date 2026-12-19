@@ -537,6 +537,12 @@ def serve(root,port=8766,collect_context=False):
         from ameiva_integrity import session_class
         from ameiva_readiness_r27 import summarize
         return summarize(supervisor.status(),raw_books.snapshot(at,session_class(at)=="REGULAR"),at,session_class(at),local_enabled(),os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1",DESK_REVISION)
+    def data_readiness(at,market=None):
+        from astronaut_data_readiness_r30 import build
+        from ameiva_market_snapshot_r29 import canonicalize
+        from ameiva_integrity import session_class
+        market=market if market is not None else canonicalize(local_market(root,at),at)
+        return build(at,market,supervisor.status(),session_class(at),rights=os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1",local_model=local_enabled())
     def extended_context(at):
         jobs=supervisor.status()
         job=jobs.get("quote_bridge",{})
@@ -610,6 +616,12 @@ def serve(root,port=8766,collect_context=False):
             elif self.path=="/api/scenario-research":
                 self.send_json(scenario_monitor.snapshot(datetime.now(timezone.utc)))
                 return
+            elif self.path=="/api/pulse":
+                self.send_json({"service":"ameiva-terminal","desk_revision":DESK_REVISION,"process_id":os.getpid(),"research_only":True,"execution_authorized":False})
+                return
+            elif self.path=="/api/data-readiness":
+                self.send_json(data_readiness(datetime.now(timezone.utc)))
+                return
             elif self.path=="/api/readiness":
                 self.send_json(runtime_readiness(datetime.now(timezone.utc)))
                 return
@@ -635,6 +647,7 @@ def serve(root,port=8766,collect_context=False):
                     desk["model_agent_configured"]=os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL"))
                     desk["supervisor"]=supervisor.status()
                     desk.update(extended_context(at))
+                    desk["data_readiness"]=data_readiness(at,snapshot["market"])
                     desk["evidence_ingestion"]=snapshot["evidence_bundle_status"]
                     desk["operational_status"]=snapshot["operational_status"]
                     from ameiva_shadow_r14 import score
@@ -702,7 +715,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_market_snapshot_r29","ameiva_session_prep_r26","ameiva_packet_freshness_r27","ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("astronaut_data_readiness_r30","astronaut_treasury_r30","ameiva_market_snapshot_r29","ameiva_session_prep_r26","ameiva_packet_freshness_r27","ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -740,6 +753,9 @@ def serve(root,port=8766,collect_context=False):
         supervisor.start("global_tape",lambda:global_tape_cycle(root),300,max_backoff=1800)
         supervisor.start("session_prep",lambda:session_prep_cycle(root,ticker_service),300,max_backoff=1800)
     supervisor.start("feed_audit",lambda:feed_audit(root,provider_status=supervisor.status()),60,max_backoff=300)
+    if collect_context and os.environ.get("ASTRONAUT_DISABLE_TREASURY")!="1":
+        from astronaut_treasury_r30 import cycle as treasury_cycle
+        supervisor.start("treasury_daily",lambda:treasury_cycle(root),900,max_backoff=3600)
     if collect_context:
         from ameiva_autodossier_r14 import collect as collect_dossiers
         supervisor.start("dossiers",lambda:collect_dossiers(root),30)
