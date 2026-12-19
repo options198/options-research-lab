@@ -60,19 +60,28 @@ def worker():
     key=profile(ROOT,{'AMEIVA_MOOMOO_EXISTING_RIGHTS':'1'})[1]
     env=Path(os.environ['LOCALAPPDATA'])/'Ameiva'/'environments'/('py313-'+key)
     with (DATA/'setup.log').open('a') as log,(DATA/'tape.log').open('a') as tl:
-        for attempt in range(4):
+        attempt=0
+        while not (Path.home()/'astronaut_autonomous.stop').exists():
+            attempt+=1
+            print(datetime.now(),"starting setup attempt",attempt,file=log,flush=True)
             p=sp.Popen([sys.executable,'-u',str(ROOT/'setup_ameiva.py'),'--autonomous','--existing-moomoo-rights'],stdout=log,stderr=sp.STDOUT,cwd=ROOT)
             child=None
             try:
                 while p.poll() is None:
+                    if child is not None and child.poll() is not None and child.returncode!=0:
+                        print(datetime.now(),"recorder exited",child.returncode,file=tl,flush=True)
+                        child=None
+                        time.sleep(15)
                     if child is None and (env/'requirements-ready').exists() and ready():
                         child=sp.Popen([str(env/'Scripts/python.exe'),'-u',str(Path(__file__).resolve()),'tape'],stdout=tl,stderr=sp.STDOUT)
                     time.sleep(5)
             finally:
                 if child and child.poll() is None:child.terminate();child.wait()
             if p.returncode==0 or (Path.home()/'astronaut_autonomous.stop').exists():return
-            time.sleep(15*(attempt+1))
-    raise SystemExit(1)
+            print(datetime.now(),"setup exit",p.returncode,file=log,flush=True)
+            for _ in range(min(120,10*attempt)):
+                if (Path.home()/"astronaut_autonomous.stop").exists():return
+                time.sleep(1)
 def ready():
     try:
         s=json.loads((Path.home()/'astronaut_autonomous_status.json').read_text())
@@ -101,7 +110,7 @@ if (!(Test-Path -LiteralPath $link) -and !$fallback) {
   $who=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name
   $action=New-ScheduledTaskAction -Execute $exe -Argument $arg -WorkingDirectory $root
   $trigger=New-ScheduledTaskTrigger -AtLogOn -User $who
-  $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+  $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 2)
   Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -User $who -RunLevel Limited -Force | Out-Null
  } catch {Write-Warning $_; if($tasks.Count){throw}; $fallback=$true}
  if (!$fallback) {Start-ScheduledTask -TaskName $name; return}
@@ -131,6 +140,7 @@ def install():
             for row in d['components']:print(row['name'],row['status'],row.get('recent_core',''))
             print('Research only. Check tape.log for subscription errors. No verified execution.')
             return
+        if _%5==0:print("Waiting for backend",_*4,"seconds",flush=True)
         time.sleep(4)
     raise SystemExit('No confirmed heartbeat. Inspect '+str(DATA/'setup.log'))
 if __name__=='__main__':
@@ -141,6 +151,12 @@ if __name__=='__main__':
         lock=(DATA/'worker.lock').open('a+b')
         lock.seek(0)
         msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
-        worker()
+        with (DATA/"worker.log").open("a") as out:
+            import traceback
+            try:worker()
+            except Exception:
+                traceback.print_exc(file=out)
+                raise
     elif mode=='tape':tape()
     else:install()
+
