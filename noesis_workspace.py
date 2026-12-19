@@ -629,7 +629,12 @@ def serve(root,port=8766,collect_context=False):
                 from astronaut_feeds_r32 import report as feed_report
                 from ameiva_integrity import session_class
                 at=datetime.now(timezone.utc)
-                self.send_json(feed_report(root,at,lambda:raw_books.snapshot(at,session_class(at)=="REGULAR"),lambda:read_global_news(root,at)))
+                audit=feed_report(root,at,lambda:raw_books.snapshot(at,session_class(at)=="REGULAR"),lambda:read_global_news(root,at))
+                audit['session']=session_class(at)
+                audit['qwen']=supervisor.status().get('local_brief',{'state':'DISABLED'})
+                audit['model_probe']=supervisor.status().get('local_model',{}).get('result',{})
+                audit['history_worker']=supervisor.status().get('daily_history_r32',{}).get('state')
+                self.send_json(audit)
                 return
             elif self.path=="/api/moomoo-books":
                 from ameiva_integrity import session_class
@@ -794,28 +799,23 @@ def serve(root,port=8766,collect_context=False):
         supervisor.start("local_model",ollama_probe,60,max_backoff=300)
         brief_cache={}
         def local_brief():
-            from ameiva_ollama_r26 import status as local_status
-            from ameiva_agent import ask
-            at=datetime.now(timezone.utc)
+            from astronaut_brief_r33 import evidence,run
+            from astronaut_feeds_r32 import report as check
             from ameiva_integrity import session_class
-            regular=session_class(at)=="REGULAR"
-            # Frequent automated reasoning during the regular session, slower overnight.
-            if brief_cache and (at-datetime.fromisoformat(brief_cache["asof"])).total_seconds()<(300 if regular else 900):return dict(brief_cache)
-            if local_status().get("inference_verified") is not True:return {"status":"WAITING_FOR_LOCAL_INFERENCE","asof":at.isoformat()}
-            snapshot=report(root);snapshot.update(extended_context(at))
-            scenario=snapshot.get("scenario_monitor",{})
-            current=any(r.get("still_matches_book") and r.get("scenario_status")=="INVESTIGATE_UNVALIDATED" for r in scenario.get("rows",[]))
-            if regular and current:
-                prompt="Review the current unvalidated option contract payoff scenarios and actual reported books. Challenge the bullish and bearish underlying hypotheses, stress assumptions and missing evidence. No trade instructions."
-            elif regular:
-                prompt="Summarize the current regular-session tape, global market and catalysts. Challenge the thesis and explain why no current scenario has qualified."
-            else:
-                prompt="Summarize the overnight global market, catalyst risks and next session preparation. Challenge the thesis."
-            result=ask(prompt,snapshot,root,local_model=True)
-            if result.get("mode")!="LOCAL_OLLAMA_RESEARCH":return {"status":result.get("llm_status","BRIEF_UNAVAILABLE"),"asof":at.isoformat()}
-            brief_cache.update(status="LOCAL_RESEARCH_BRIEF",asof=at.isoformat(),answer=result["answer"],decision="PASS",execution_authorized=False)
-            return dict(brief_cache)
-        supervisor.start("local_brief",local_brief,60,max_backoff=300)
+            from ameiva_market_snapshot_r29 import canonicalize
+            at=datetime.now(timezone.utc)
+            session=session_class(at)
+            if brief_cache.get('session')==session and (at-datetime.fromisoformat(brief_cache['asof'])).total_seconds()<(300 if session=='REGULAR' else 900):return dict(brief_cache)
+            books=raw_books.snapshot(at,session=='REGULAR')
+            news=read_global_news(root,at)
+            feeds=check(root,at,lambda:books,lambda:news)
+            data=evidence(root,at,session,canonicalize(local_market(root,at),at),books,news,feeds)
+            result=run(data,session,at)
+            if result['market_inference']:
+                brief_cache.clear()
+                brief_cache.update(result)
+            return result
+        supervisor.start("local_brief",local_brief,30,max_backoff=300)
     if os.environ.get("AMEIVA_OPRA_PREFLIGHT_APPROVED")=="1":
         supervisor.start("opra_preflight",opra_sample,300,max_backoff=900)
     if os.environ.get("AMEIVA_ENABLE_OPTION_STREAM")=="1":
