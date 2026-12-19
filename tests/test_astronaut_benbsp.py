@@ -147,3 +147,12 @@ class Structure(unittest.TestCase):
             del rows["MU"]
             with self.assertRaises(ValueError):
                 check.check("unused",fake)
+
+    def test_policy_and_unverified_levels_are_withheld(self):
+        result=dict(invalidation="The threshold is 723.98.",
+                    model_assessment="The PASS decision is inconsistent.",
+                    structure_assessment="The breakout conflicts with the falling trend.")
+        self.assertEqual(ai.screen_narratives(result,tuple(result)),["invalidation","model_assessment"])
+        self.assertNotIn("723.98",str(result))
+        self.assertNotIn("PASS",str(result))
+        self.assertIn("breakout",result["structure_assessment"])

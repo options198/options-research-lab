@@ -12,6 +12,17 @@ from astronaut_research_cache import SYMBOLS,folder,load,write,read,model_inputs
 from astronaut_free_feed import read as read_snapshots,historical_context
 from astronaut_quant_r38 import read_models,VERSION as QUANT_VERSION
 
+def screen_narratives(result,fields):
+    """Keep the research model from reinterpreting policy or quoting levels as live."""
+    withheld=[]
+    for key in fields:
+        value=result[key]
+        if re.search(r"\b(?:PASS|BUY|SELL|EXECUTE|ENTER|SHORT NOW)\b|\$\s*\d|\d+\.\d+",value,re.I):
+            withheld.append(key)
+            result[key]="Model text withheld. Refer to the structured fields and research restrictions."
+    return withheld
+
+
 def consistent_structure(structure, narratives):
     if structure.get("status")!=ben.READY:
         return True
@@ -199,6 +210,9 @@ def cycle(root,market,news,session,at,transport=None,clock=now,*,require_quant=F
         if not all(isinstance(result.get(k),str) and 8<=len(result[k].strip())<=1500 for k in fields):raise ValueError("invalid narrative")
         if not consistent_structure(structure,[result[k] for k in fields]):
             raise ValueError("contradictory structure")
+        withheld=screen_narratives(result,fields) if "structure_assessment" in fields else []
+        if "structure_assessment" in withheld or len(withheld)>2:
+            raise ValueError("contradictory structure")
         complete=stamp(clock())
         times=[stamp(data[k].get("provider_at") or data[k]["bar_end_at"]) for k in stock_current]
         r=dict(base,status="LOCAL_TICKER_REVIEW",market_inference=True,symbol=s,model=selected,session=session,asof=at.isoformat(),
@@ -207,7 +221,7 @@ def cycle(root,market,news,session,at,transport=None,clock=now,*,require_quant=F
                input_hash=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest(),
                receipt=dict(verified_local_response=True,started_at=started.isoformat(),completed_at=complete.isoformat(),**proof))
         if "structure_assessment" in fields:
-            r.update(structure_digest=queue.digest(structure),structure_assessment=result["structure_assessment"])
+            r.update(withheld_fields=withheld,structure_digest=queue.digest(structure),structure_assessment=result["structure_assessment"])
         queue.finish(directory,job,complete,review=r)
         job=None
         reviews[s]=r;attempts[s]={"at":started.isoformat(),"status":"COMPLETED"}

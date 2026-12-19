@@ -36,6 +36,7 @@ function contractStatus(p){const f=state.contract_feed||{};p.append(node("p","Op
     if(!rows.length){empty(p,"Waiting for the background collector. It publishes each ticker as soon as data arrives, even after the market closes.");return p}
     const brief=state?.ticker_briefs||{},cov=state?.ticker_ai_coverage||{},feed=state?.free_broker_data||{},quant=state?.quant_models||{};
     p.append(node("p",(quant.computed||0)+"/"+(quant.expected||c.expected||0)+" quantitative models · "+(cov.model_integrated_reviewed||0)+"/"+(cov.expected||c.expected||0)+" Qwen reviews with current model evidence","body"));
+    p.append(node("p","BenBSP structure · "+(quant.coverage?.computed_by_engine?.benbsp||0)+"/"+(quant.expected||c.expected||0)+" computed · "+(cov.benbsp_reviewed||0)+" matching Qwen reviews · "+(cov.benbsp_recent||0)+" in the last 30 minutes this session","body muted"));
     p.append(node("p",(cov.ever_reviewed||0)+"/"+(cov.expected||c.expected||0)+" Qwen reviews recorded · "+(cov.latest_history_reviewed||0)+" recent historical-context reviews · "+(cov.fresh_dual_reviewed||0)+" recent history + intraday reviews · "+(feed.stock_recent||0)+" recent Moomoo stock snapshots","body muted"));
     table(p,rows,[["Ticker",x=>tickerButton(x.symbol)],["Completed close",x=>money(x.raw_close)],["Session",x=>x.last_session],["Day",x=>pct(x.day_return_pct)],["5D",x=>pct(x.returns_pct?.["5"])],["20D",x=>pct(x.returns_pct?.["20"])],["60D",x=>pct(x.returns_pct?.["60"])],["252D",x=>pct(x.returns_pct?.["252"])],["20D RV",x=>pct(x.close_vol_20_pct)],["Trend",x=>words(x.trend)],["Models",x=>words(quant.rows?.[x.symbol]?.status||"WAITING")],["Qwen coverage",x=>cov.symbols?.[x.symbol]?.current_model_integrated?"Model-backed":words(cov.symbols?.[x.symbol]?.status||"WAITING_FOR_QWEN")],["Recent broker price",x=>money((feed.stocks||[]).find(r=>r.symbol===x.symbol&&r.fresh)?.price)]]);return p
 }
@@ -55,6 +56,21 @@ function tickerCachePanel(sym){
         table(qp,Object.entries(model.gated_engines||{}),[["Research engine",v=>words(v[0])],["Prerequisite",v=>words(v[1])]]);
     }else empty(qp,"Waiting for the cached-history model worker.");
     p.append(qp);
+    const structure=model?.benbsp;
+    if(structure?.status==="STRUCTURE_RESEARCH"){
+        const section=panel("BenBSP structure research",structure.session+" · Adjusted daily prices · PASS");
+        section.append(add(node("div",undefined,"metrics"),
+            metric("Pattern",words(structure.setup)),metric("60-session trend",words(structure.regime)),
+            metric("20-session support",money(structure.channel20.support)),metric("Midpoint",money(structure.channel20.midpoint)),
+            metric("Resistance",money(structure.channel20.resistance)),
+            metric("Benchmark agreement",structure.benchmark_confirms==null?"Unavailable":structure.benchmark_confirms?"Yes":"No")));
+        if(structure.direction){
+            section.append(node("p","Five-session scenario · Target "+money(structure.target)+" · Invalidation "+money(structure.invalidation)+(structure.trend_conflict?" · Conflicts with longer trend":""),"body"));
+            const outcomes=Object.entries(structure.outcomes).map(([label,count])=>words(label)+" "+count);
+            section.append(node("p",structure.matched_paths?"Historical matches "+structure.matched_paths+" · "+outcomes.join(" · "):"No comparable paths in this history.","body muted"));
+        }
+        p.append(section);
+    }else if(structure)p.append(node("p","BenBSP structure unavailable · "+words(structure.status),"body muted"));
     const review=state?.ticker_briefs?.[sym];p.append(node("h3","Local AI interpretation"));
     p.append(node("div",review?.answer||"Waiting for exact-symbol local model analysis. The quantitative evidence above is available independently of Qwen.","answer"));
     if(review)p.append(node("small",review.model+" · "+time(review.completed)+" · "+words(review.coverage_status)+" · generated tokens: "+(review.receipt?.generated_tokens||0)+" · sources: "+Object.keys(review.sources||{}).join(", ")+" · "+(review.current_model_integrated?"Current quantitative model evidence":"Prior / non-integrated review")+" · interpretation, not independently validated"));
@@ -331,5 +347,3 @@ async function update(){if(busy)return;busy=true;try{const r=await fetch("/api/d
 let lastAlerts=0;setInterval(()=>{const n=activeAlerts().length;const now=state?Math.max(Date.now(),Date.parse(state.asof)+performance.now()-received):Infinity;for(const e of document.querySelectorAll("[data-alert-expiry]"))if(Date.parse(e.dataset.alertExpiry)<=now)e.replaceWith(node("p","Research alert expired. Refresh for current evidence.","empty"));if(n!==lastAlerts){lastAlerts=n;if(mode==="Ticker research")drawDeskContext();else if(document.activeElement?.id!=="question"&&!askBusy)render()}},500);render();update();setInterval(update,15000);setInterval(()=>{if(mode==="Ticker research"&&symbol&&!chartPending)loadTicker()},60000);
 if(typeof EventSource!=="undefined"){const events=new EventSource("/api/alert-events");let lastReceiptIds="";events.addEventListener("receipts",e=>{try{const data=JSON.parse(e.data);if(data.decision!=="PASS"||data.execution_authorized!==false||!Array.isArray(data.rows))return;const ids=data.rows.map(r=>r.journal_id).join(",");if(ids===lastReceiptIds)return;lastReceiptIds=ids;if(state){state.alert_history=data.rows;if(mode==="Contract alerts"&&document.activeElement?.id!=="question"&&!askBusy)render()}if(data.rows.some(r=>Date.parse(r.valid_until)>Date.now()))update()}catch(err){/* periodic HTTP refresh remains available */}});window.addEventListener("pagehide",()=>events.close())}
 </script></body></html>
-
-
