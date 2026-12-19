@@ -625,6 +625,12 @@ def serve(root,port=8766,collect_context=False):
             elif self.path=="/api/readiness":
                 self.send_json(runtime_readiness(datetime.now(timezone.utc)))
                 return
+            elif self.path=="/api/feed-check":
+                from astronaut_feeds_r32 import report as feed_report
+                from ameiva_integrity import session_class
+                at=datetime.now(timezone.utc)
+                self.send_json(feed_report(root,at,lambda:raw_books.snapshot(at,session_class(at)=="REGULAR"),lambda:read_global_news(root,at)))
+                return
             elif self.path=="/api/moomoo-books":
                 from ameiva_integrity import session_class
                 at=datetime.now(timezone.utc)
@@ -745,6 +751,9 @@ def serve(root,port=8766,collect_context=False):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
     from ameiva_feed_audit_r23 import cycle as feed_audit
+    if collect_context:
+        from astronaut_feeds_r32 import history as history_r32
+        supervisor.start("daily_history_r32",lambda:history_r32(root),3600,max_backoff=7200)
     supervisor.start("quote_bridge",quote_bridge.cycle,2,max_backoff=60)
     # Private public-feed reader; explicit disable available. Continues even when the equity session is closed.
     if os.environ.get("AMEIVA_DISABLE_GLOBAL_NEWS")!="1":
