@@ -64,7 +64,7 @@ def worker():
         while not (Path.home()/'astronaut_autonomous.stop').exists():
             attempt+=1
             print(datetime.now(),"starting setup attempt",attempt,file=log,flush=True)
-            p=sp.Popen([sys.executable,'-u',str(ROOT/'setup_ameiva.py'),'--autonomous','--existing-moomoo-rights'],stdout=log,stderr=sp.STDOUT,cwd=ROOT)
+            p=sp.Popen([sys.executable,'-u',str(ROOT/'setup_ameiva.py'),'--autonomous','--existing-moomoo-rights','--local-model'],stdout=log,stderr=sp.STDOUT,cwd=ROOT)
             child=None
             try:
                 while p.poll() is None:
