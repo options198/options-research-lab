@@ -652,6 +652,7 @@ def serve(root,port=8766,collect_context=False):
                 from astronaut_feeds_r34 import detail,headlines
                 audit['options'].update(detail(raw_books.snapshot(at,session_class(at)=='REGULAR'),at))
                 audit['option_history']=supervisor.status().get('option_history',{})
+                audit["archive_audit_r39"]=supervisor.status().get("archive_audit_r39",{})
                 audit['issuer_news']=supervisor.status().get('issuer_news',{})
                 audit['headlines_last_hour']=headlines(read_global_news(root,at),at)
                 audit['session']=session_class(at)
@@ -668,6 +669,9 @@ def serve(root,port=8766,collect_context=False):
                 from astronaut_quant_r38 import read_models,ledger
                 models=read_models(root,at,cache)
                 audit['quant_models']={k:v for k,v in models.items() if k!='rows'}
+                from astronaut_recovery_r39 import summary
+                from astronaut_research_cache import folder
+                audit["recovery_r39"]=summary(folder(root))
                 audit['quant_ledger']=ledger(root,at)
                 audit['quant_worker']=supervisor.status().get('quant_models_r38',{})
                 feed=read_free_feed(root,at)
@@ -820,6 +824,8 @@ def serve(root,port=8766,collect_context=False):
             Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
             from ameiva_feed_audit_r23 import cycle as feed_audit
             if collect_context:
+                from astronaut_feeds_r34 import audit_segments
+                supervisor.start("archive_audit_r39",lambda:audit_segments(root),60,max_backoff=900)
                 from astronaut_research_cache import cycle as research_cycle
                 supervisor.start("research_cache",lambda:research_cycle(root,batch=3),15,max_backoff=900)
                 from astronaut_quant_r38 import cycle as quant_cycle
@@ -940,5 +946,3 @@ if __name__=="__main__":
     if a.capture_sec:print(capture_sec_once(a.root,a.capture_sec))
     elif a.report:print(json.dumps(report(a.root),indent=2,allow_nan=False,default=str))
     else:serve(a.root,a.port,a.collect_context)
-
-

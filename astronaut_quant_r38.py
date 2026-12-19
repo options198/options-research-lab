@@ -182,6 +182,24 @@ def ledger(root,at):
     except (sqlite3.Error,ValueError,KeyError,TypeError,ArithmeticError):base["status"]="LEDGER_UNAVAILABLE"
     return base
 
+def coverage(rows):
+    expected={"trend":"RESEARCH","relative_strength":"ALIGNED_BETA_RESIDUAL",
+              "volatility":"DAILY_CLOSE_VARIANCE_RESEARCH","analog_1":"STOCK_ANALOG_RESEARCH",
+              "analog_5":"STOCK_ANALOG_RESEARCH"}
+    matrix={}
+    for symbol in SYMBOLS:
+        row=rows.get(symbol,{})
+        cell={k:row.get(k,{}).get("status","MISSING") for k in ("trend","relative_strength","volatility")}
+        for h in ("1","5"):
+            cell["analog_"+h]=row.get("analogs",{}).get(h,{}).get("status","MISSING")
+        cell.update(row.get("gated_engines",{}))
+        matrix[symbol]=cell
+    counts={k:sum(c[k]==v for c in matrix.values()) for k,v in expected.items()}
+    complete=sum(all(c[k]==v or (k=="relative_strength" and c[k]=="SELF_BENCHMARK")
+                     for k,v in expected.items()) for c in matrix.values())
+    return dict(by_symbol=matrix,computed_by_engine=counts,complete_daily=complete)
+
+
 def read_models(root,at,cache=None):
     at=stamp(at);cache=cache if cache is not None else read(root,at)
     doc=load(folder(root)/"quant_models.json",2_000_000)
@@ -194,7 +212,7 @@ def read_models(root,at,cache=None):
                 if bench and bench["symbol"]!=s and r.get("benchmark_captured_at")!=bench["captured_at"]:continue
                 rows[s]=r
         except (KeyError,TypeError,ValueError):pass
-    return {"expected":len(SYMBOLS),"computed":sum(r["status"]=="MODELS_COMPUTED" for r in rows.values()),"rows":rows,
+    return {"coverage":coverage(rows),"expected":len(SYMBOLS),"computed":sum(r["status"]=="MODELS_COMPUTED" for r in rows.values()),"rows":rows,
             "status":"MODELS_COMPUTED" if rows else "WAITING_FOR_DAILY_MODELS","attempts":doc.get("attempts",{}),
             "decision":"PASS","execution_authorized":False}
 
@@ -212,13 +230,15 @@ def cycle(root,at=None,batch=2,clock=now):
         benchmark_changed=bool(bench and bench["symbol"]!=s and prior.get("benchmark_captured_at")!=bench["captured_at"] and prior.get("relative_strength",{}).get("status")!="SELF_BENCHMARK")
         unchanged=prior.get("version")==VERSION and prior.get("daily_captured_at")==item["captured_at"] and not benchmark_changed
         last=attempts.get(s,{})
-        if unchanged and last.get("status")=="COMPLETE":continue
+        if unchanged and last.get("status")=="COMPLETE" and last.get("journaled_r39"):continue
         if last.get("at") and (at-stamp(last["at"])).total_seconds()<30:continue
         processed+=1
         try:
             model=compute(root,item,stamp(clock()));rows[s]=model
+            from astronaut_recovery_r39 import freeze
+            freeze(folder(root),model)
             track(root,model,stamp(clock()))
-            attempts[s]={"at":stamp(clock()).isoformat(),"status":"COMPLETE"}
+            attempts[s]={"at":stamp(clock()).isoformat(),"status":"COMPLETE","journaled_r39":True}
         except Exception as exc:
             attempts[s]={"at":stamp(clock()).isoformat(),"status":"FAILED_"+type(exc).__name__}
         write(path,doc)

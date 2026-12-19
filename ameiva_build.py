@@ -1,2 +1,2 @@
 """Shared build identity for launcher and workspace."""
-DESK_REVISION="R38-QUANT-INTELLIGENCE"
+DESK_REVISION="R39-RESEARCH-RECOVERY"

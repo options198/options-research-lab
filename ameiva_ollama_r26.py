@@ -5,7 +5,8 @@ from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHand
 from urllib.error import HTTPError
 
 DEFAULT_MODEL="qwen3:4b-instruct"
-_LOCK=threading.Lock()
+from astronaut_recovery_r39 import ModelLock
+_LOCK=ModelLock()
 _STATE_LOCK=threading.Lock()
 _LAST={}
 TOPICS=("market","chart","historical","catalyst","contracts","forecast","countercase","integrity",
@@ -50,7 +51,7 @@ def remember(ok):
     with _STATE_LOCK:_LAST.update(model=model(),ok=ok,at=now())
 
 def chat(system,payload,schema,transport,*,max_tokens=500,timeout=120,num_ctx=8192,json_compat=False):
-    body={"model":model(),"stream":False,"format":schema,"think":False,"keep_alive":"10m",
+    body={"model":model(),"stream":False,"format":schema,"think":False,"keep_alive":-1,
           "options":{"temperature":0,"num_ctx":num_ctx,"num_predict":max_tokens},
           "messages":[{"role":"system","content":system},{"role":"user","content":json.dumps(payload,ensure_ascii=False,default=str)}]}
     try:result=transport("/api/chat",body,timeout)

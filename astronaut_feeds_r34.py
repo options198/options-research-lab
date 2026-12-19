@@ -84,3 +84,88 @@ def catalog(root,symbol,records,at):
         db.execute('create table if not exists listed(day,symbol,code,expiry,side,strike,first_seen,primary key(day,code))')
         db.executemany('insert or ignore into listed values(?,?,?,?,?,?,?)',rows)
     return len(rows)
+
+
+def rejection_reason(row, meta, at):
+    """Explain the original archive predicate without promoting any record."""
+    if not isinstance(row, dict):
+        return "BAD_RECORD"
+    code = row.get("code")
+    if not isinstance(code, str) or not re.fullmatch(r'US\.[A-Z.]+\d{6}[CP]\d+',code):
+        return "NON_OPTION_OR_BAD_CODE"
+    if row.get("flags"):
+        return "FLAGGED"
+    bid, ask = row.get("bid"), row.get("ask")
+    if not all(type(x) in (int,float) and math.isfinite(x) for x in (bid,ask)):
+        return "MISSING_OR_INVALID_PRICE"
+    if not 0 < bid < ask:
+        return "NONPOSITIVE_LOCKED_OR_CROSSED"
+    if row.get("observation_kind") not in ("PUSH_CALLBACK","INITIAL_POLL"):
+        return "OTHER_OBSERVATION"
+    if not valid(row,at):
+        return "RECEIPT_TIME"
+    subs = meta.get("subscriptions")
+    sub = subs.get(code) if isinstance(subs,dict) else None
+    if not isinstance(sub,dict) or sub.get("accepted") is not True:
+        return "SUBSCRIPTION_UNCONFIRMED"
+    return "ARCHIVE_ELIGIBLE_ONLY"
+
+
+def audit_segments(root, batch=4):
+    """Read-only replay of already indexed segments. Separate audit database."""
+    from collections import Counter
+    folder = Path(root)/"AstronautData"
+    original = folder/"option_history.sqlite"
+    if not original.exists():
+        return {"status":"WAITING_FOR_ARCHIVE"}
+    with closing(sqlite3.connect(original.resolve().as_uri()+"?mode=ro",uri=True)) as src:
+        segments = src.execute("SELECT name,hash,discarded FROM segments ORDER BY name").fetchall()
+    totals, errors = Counter(), Counter()
+    inspected = discarded = mismatches = done = 0
+    at = datetime.now(timezone.utc)
+    with closing(sqlite3.connect(folder/"archive_audit_r39.sqlite")) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS audit(sha PRIMARY KEY, counts, manifest)")
+        for name, sha, expected in segments:
+            cached = db.execute("SELECT counts FROM audit WHERE sha=?", (sha,)).fetchone()
+            if cached:
+                counts = Counter(json.loads(cached[0]))
+            elif inspected >= batch:
+                continue
+            else:
+                try:
+                    if Path(name).name!=name or not name.startswith("moomoo_") or not name.endswith(".jsonl"):
+                        raise ValueError("name")
+                    p = Path(root)/"ameiva_raw"/name
+                    manifest = p.with_suffix(".jsonl.manifest.json")
+                    if p.stat().st_size>64*1024**2 or manifest.stat().st_size>8*1024**2:
+                        errors["OVERSIZE"]+=1
+                        continue
+                    m = manifest.read_bytes()
+                    meta = json.loads(m)
+                    raw = p.read_bytes()
+                    if not isinstance(meta,dict) or meta.get("sha256")!=sha or hashlib.sha256(raw).hexdigest()!=sha:
+                        errors["HASH_MISMATCH"]+=1
+                        continue
+                    counts = Counter()
+                    for line in raw.splitlines():
+                        try:
+                            reason = rejection_reason(json.loads(line),meta,at)
+                        except (ValueError,OverflowError,TypeError):
+                            reason = "PARSE_ERROR"
+                        counts[reason]+=1
+                    db.execute("INSERT OR IGNORE INTO audit VALUES(?,?,?)",
+                               (sha,json.dumps(counts),hashlib.sha256(m).hexdigest()))
+                    inspected+=1
+                except (OSError,ValueError,TypeError) as exc:
+                    errors[type(exc).__name__]+=1
+                    continue
+            totals.update(counts)
+            done+=1
+            discarded+=expected
+            mismatches+=int(sum(counts.values())-counts["ARCHIVE_ELIGIBLE_ONLY"]!=expected)
+    return dict(status="PARTIAL" if errors or done<len(segments) else
+                ("COUNT_MISMATCH" if mismatches else "REPLAYED" if segments else "EMPTY"),
+                segments=len(segments), audited_segments=done,
+                original_discarded=sum(s[2] for s in segments),audited_discarded=discarded,
+                mismatched_segments=mismatches, reasons=dict(totals),errors=dict(errors),
+                exchange_authenticated=False,execution_authorized=False)
