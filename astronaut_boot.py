@@ -82,15 +82,38 @@ def worker():
             for _ in range(min(120,10*attempt)):
                 if (Path.home()/"astronaut_autonomous.stop").exists():return
                 time.sleep(1)
-def ready():
+def ready(data_root=None,fetch=None,clock=None):
+    """Confirm the current owned watchdog child using only the cheap pulse.
+    Health/module and vendor readiness are distinct from process readiness.
+    """
+    data_root=Path.home() if data_root is None else Path(data_root)
+    clock=clock or (lambda:datetime.now(timezone.utc))
+    if fetch is None:
+        def fetch(url):
+            with build_opener(ProxyHandler({})).open(url,timeout=5) as f:return json.load(f)
     try:
-        s=json.loads((Path.home()/'astronaut_autonomous_status.json').read_text())
-        age=(datetime.now(timezone.utc)-datetime.fromisoformat(s['reported_at'])).total_seconds()
-        if s['state']=='RUNNING' and s['execution_authorized'] is False and s['port'] in range(8766,8791) and 0<=age<60:
+        s=json.loads((data_root/'astronaut_autonomous_status.json').read_text())
+        age=(clock()-datetime.fromisoformat(s['reported_at'])).total_seconds()
+        revision=__import__('ameiva_build').DESK_REVISION
+        if s['state']=='RUNNING' and s['execution_authorized'] is False and s['port'] in range(8766,8791) and 0<=age<60 and s.get('revision')==revision:
             url='http://127.0.0.1:'+str(s['port'])
-            with build_opener(ProxyHandler({})).open(url+'/healthz',timeout=3) as f:h=json.load(f)
-            if h.get('service')=='ameiva-terminal' and h.get('desk_revision')==__import__('ameiva_build').DESK_REVISION and h.get('modules_ready') is True:return url
+            h=fetch(url+'/api/pulse')
+            if (h.get('service')=='ameiva-terminal' and h.get('desk_revision')==revision and
+                type(s.get('child_pid')) is int and h.get('process_id')==s['child_pid'] and
+                h.get('research_only') is True and h.get('execution_authorized') is False):
+                return url
     except (OSError,ValueError,TypeError,KeyError):pass
+
+def resume_existing():
+    """Restart existing code without reinstalling, registering another task or waiting for vendors."""
+    if ready():return
+    flags=getattr(sp,"DETACHED_PROCESS",0)|getattr(sp,"CREATE_NEW_PROCESS_GROUP",0)
+    with (DATA/"resume.log").open("a") as log:
+        print(datetime.now(),"resuming existing Astronaut worker",file=log,flush=True)
+        sp.Popen([sys.executable,"-u",str(ROOT/"astronaut_boot.py"),"worker"],cwd=ROOT,
+                 stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT,creationflags=flags)
+    print("Existing worker restart requested. Scheduled startup task unchanged.",flush=True)
+
 INSTALL=r"""
 $ErrorActionPreference='Stop'
 $name='Astronaut Options Intelligence Research'
@@ -130,14 +153,17 @@ def install():
         (Path.home()/"astronaut_autonomous.stop").unlink(missing_ok=True)
         os.environ.update(ASTRO_ROOT=str(ROOT),ASTRO_EXE=sys.executable)
         sp.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',INSTALL],check=True)
-    else:print('Active R30 terminal preserved. No replacement or new startup registered.')
+    else:print('Active Astronaut terminal preserved. No replacement or new startup registered.')
     for _ in range(225):
         url=ready()
         if url:
             print(url,flush=True)
             webbrowser.open(url)
-            with build_opener(ProxyHandler({})).open(url+'/api/data-readiness',timeout=15) as f:d=json.load(f)
-            for row in d['components']:print(row['name'],row['status'],row.get('recent_core',''))
+            try:
+                with build_opener(ProxyHandler({})).open(url+'/api/data-readiness',timeout=15) as f:d=json.load(f)
+                for row in d['components']:print(row['name'],row['status'],row.get('recent_core',''))
+            except (OSError,ValueError,KeyError,TypeError):
+                print('Backend confirmed; research data is still initializing.',flush=True)
             print('Research only. Check tape.log for subscription errors. No verified execution.')
             return
         if _%5==0:print("Waiting for backend",_*4,"seconds",flush=True)
@@ -149,8 +175,12 @@ if __name__=='__main__':
     if mode=='worker':
         import msvcrt
         lock=(DATA/'worker.lock').open('a+b')
+        lock.seek(0,os.SEEK_END)
+        if lock.tell()==0:lock.write(b'0');lock.flush()
         lock.seek(0)
-        msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        except OSError:
+            print('Existing worker already owns the startup lock.',flush=True);sys.exit(0)
         with (DATA/"worker.log").open("a") as out:
             import traceback
             try:worker()
@@ -158,5 +188,6 @@ if __name__=='__main__':
                 traceback.print_exc(file=out)
                 raise
     elif mode=='tape':tape()
+    elif mode=='resume-existing':resume_existing()
     else:install()
 

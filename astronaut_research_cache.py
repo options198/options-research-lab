@@ -118,6 +118,10 @@ def cycle(root,provider=None,clock=now,batch=3):
     doc=load(index,2_000_000);doc.setdefault("symbols",{});doc.setdefault("errors",{})
     at=stamp(clock());target=expected(at)
     if target is None:return {"status":"CALENDAR_UNAVAILABLE"}
+    if doc.get("initial_session")!=target:
+        doc["initial_session"]=target
+        doc["initial_attempted"]=[]
+    initial_history_pending=len(set(doc.get("initial_attempted",[])))<len(SYMBOLS) and any(doc["symbols"].get(s,{}).get("last_session")!=target for s in SYMBOLS)
     cursor=int(doc.get("cursor",0))%len(SYMBOLS)
     symbols=[SYMBOLS[(cursor+i)%len(SYMBOLS)] for i in range(batch)]
     for sym in symbols:
@@ -133,7 +137,7 @@ def cycle(root,provider=None,clock=now,batch=3):
                 if bars[-1]["session"]!=target:doc["errors"][sym]="LATEST_COMPLETED_SESSION_MISSING"
                 else:doc["errors"].pop(sym,None)
             # Limit current headline refresh requests to the same rotating batch.
-            if not news_at or (at-stamp(news_at)).total_seconds()>=1200:
+            if not initial_history_pending and (not news_at or (at-stamp(news_at)).total_seconds()>=1200):
                 try:
                     ticker=ticker or provider(sym)
                     news=headlines(ticker.get_news(count=8),stamp(clock()))
@@ -147,6 +151,7 @@ def cycle(root,provider=None,clock=now,batch=3):
             if row:doc["symbols"][sym]=row
         except Exception as exc:doc["errors"][sym]=type(exc).__name__
         finally:
+            doc["initial_attempted"]=list(dict.fromkeys(doc.get("initial_attempted",[])+[sym]))
             doc["cursor"]=(SYMBOLS.index(sym)+1)%len(SYMBOLS)
             doc["asof"]=stamp(clock()).isoformat()
             write(index,doc)

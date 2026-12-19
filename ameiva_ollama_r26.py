@@ -2,6 +2,7 @@
 import json, os, re, threading
 from datetime import datetime, timezone
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
+from urllib.error import HTTPError
 
 DEFAULT_MODEL="qwen3:4b-instruct"
 _LOCK=threading.Lock()
@@ -48,10 +49,17 @@ def status(transport=None):
 def remember(ok):
     with _STATE_LOCK:_LAST.update(model=model(),ok=ok,at=now())
 
-def chat(system,payload,schema,transport,*,max_tokens=500,timeout=120):
-    result=transport("/api/chat",{"model":model(),"stream":False,"format":schema,"think":False,
-                      "options":{"temperature":0,"num_ctx":8192,"num_predict":max_tokens},
-                      "messages":[{"role":"system","content":system},{"role":"user","content":json.dumps(payload,ensure_ascii=False,default=str)}]},timeout)
+def chat(system,payload,schema,transport,*,max_tokens=500,timeout=120,num_ctx=8192,json_compat=False):
+    body={"model":model(),"stream":False,"format":schema,"think":False,"keep_alive":"10m",
+          "options":{"temperature":0,"num_ctx":num_ctx,"num_predict":max_tokens},
+          "messages":[{"role":"system","content":system},{"role":"user","content":json.dumps(payload,ensure_ascii=False,default=str)}]}
+    try:result=transport("/api/chat",body,timeout)
+    except HTTPError as exc:
+        if not json_compat or exc.code!=400:raise
+        # Older local servers can reject structured schemas; one JSON-mode retry only.
+        # Caller still validates model generation receipt and all mandatory evidence.
+        body=dict(body,format="json",messages=[dict(body["messages"][0],content=system+" JSON schema: "+json.dumps(schema)),body["messages"][1]])
+        result=transport("/api/chat",body,timeout)
     if result.get("done") is not True or result.get("done_reason")=="length":raise ValueError("incomplete inference")
     parsed=json.loads(result["message"]["content"])
     if not isinstance(parsed,dict):raise ValueError("expected object")

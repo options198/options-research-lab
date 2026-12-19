@@ -82,10 +82,10 @@ def stop_child(child):
 def restart_delay(failures):
     return min(300,5*2**min(max(failures-1,0),6))
 
-def supervise(code_root,data_root,*,poll_seconds=10,startup_seconds=90,max_failures=3,clock=time.monotonic,sleep=time.sleep,popen=subprocess.Popen,probe_fn=probe,select=select_port,occupied=None,status=status_write,max_cycles=None):
+def supervise(code_root,data_root,*,poll_seconds=10,startup_seconds=180,max_failures=3,clock=time.monotonic,sleep=time.sleep,popen=subprocess.Popen,probe_fn=probe,select=select_port,occupied=None,status=status_write,max_cycles=None):
     """Restart only our own child; never adopt/kill old or unrelated services."""
     root=Path(data_root);code_root=Path(code_root);attempts=0;cycles=0
-    occupied=occupied or (lambda:any(not available(p) and health(p).get("service")=="ameiva-terminal" for p in WORKSPACE_PORTS))
+    occupied=occupied or (lambda:any(not available(p) and (probe(p).get("service")=="ameiva-terminal" or health(p).get("service")=="ameiva-terminal") for p in WORKSPACE_PORTS))
     while max_cycles is None or cycles<max_cycles:
         if (root/"astronaut_autonomous.stop").exists():
             status(root,state="STOPPED_BY_REQUEST");return 0
