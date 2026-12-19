@@ -1,5 +1,6 @@
 """Opt-in local source collection. Read-only data endpoints, no orders or purchases."""
 import os,re
+from urllib.error import HTTPError
 from datetime import datetime,timezone
 from pathlib import Path
 
@@ -12,8 +13,8 @@ def configured():
     tickers=sorted({x.strip().upper() for x in symbols if x.strip()})
     if len(ciks)>10 or any(not re.fullmatch(r"[0-9]{1,10}",x) for x in ciks):
         raise ValueError("invalid SEC CIK configuration")
-    if len(tickers)>1 or any(not re.fullmatch(r"[A-Z][A-Z0-9.]{0,9}",x) for x in tickers):
-        raise ValueError("configure at most one OPRA symbol until multi-chain aggregation is implemented")
+    if len(tickers)>4 or any(not re.fullmatch(r"[A-Z][A-Z0-9.]{0,9}",x) for x in tickers):
+        raise ValueError("configure at most four OPRA symbols per explicitly approved collection cycle")
     return ciks,tickers
 
 def cycle(root, *, sec_capture=None, chain_capture=None, export_snapshot=None, regular_session=None):
@@ -57,6 +58,9 @@ def cycle(root, *, sec_capture=None, chain_capture=None, export_snapshot=None, r
             chain_capture(symbol,raw)
             result=export_snapshot(raw,output)
             status[key]={"status":"CAPTURED_UNVERIFIED","rows":result["rows"],"file":output.name}
+        except HTTPError as exc:
+            code=exc.code
+            status[key]={"status":"AUTH_OR_ENTITLEMENT_DENIED" if code in (401,403) else "RATE_LIMITED" if code==429 else "HTTP_FAILURE","http_status":code}
         except Exception as exc:
             status[key]={"status":"FAILED","error_type":type(exc).__name__}
     STATUS.update(last_cycle=at.isoformat(),sources=status)
@@ -75,3 +79,4 @@ def worker(root,stop,interval=300):
                 break
     finally:
         STATUS["active"]=False
+

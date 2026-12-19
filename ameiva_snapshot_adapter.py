@@ -41,7 +41,7 @@ def normalize(capture):
     pages = capture.get("pages")
     if not isinstance(pages, list) or not pages:
         raise ValueError("missing capture pages")
-    rows, rejected, seen = [], [], set()
+    rows, rejected, seen, duplicate = [], [], set(), set()
     for index, page in enumerate(pages):
         payload = page.get("payload") if isinstance(page, dict) else None
         snapshots = payload.get("snapshots") if isinstance(payload, dict) else None
@@ -53,6 +53,7 @@ def normalize(capture):
             try:
                 ticker, expiry, side, strike = identity(contract)
                 if contract in seen:
+                    duplicate.add(contract)
                     raise ValueError("duplicate contract")
                 seen.add(contract)
                 quote = snapshot.get("latestQuote") if isinstance(snapshot, dict) else None
@@ -72,7 +73,7 @@ def normalize(capture):
                     standard_deliverable=False))
             except (ValueError, TypeError, OverflowError) as exc:
                 rejected.append({"contract": contract, "reason": str(exc)})
-    return rows, rejected
+    return [r for r in rows if r["contract_id"] not in duplicate], rejected
 
 def export(capture_path, output_path):
     output = Path(output_path)

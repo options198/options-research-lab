@@ -11,7 +11,10 @@ def fmt(x):
 def choose(question,state,last_symbol=None):
     market=state.get("market",{});ctx=state.get("historical_context",{})
     universe=set(ctx.get("symbols",{}))|{r["ticker"] for r in market.get("rows",[])}|set(state.get("tape",{}).get("charts",{}))|set(ALIASES.values())|{"SPY","IWM","SMH","AMD","META","DIA","SOXX","XLK","ORCL"}
+    ticker=state.get("on_demand_ticker",{}).get("symbol")
+    if ticker:universe.add(ticker)
     tokens=re.findall(r"[A-Za-z][A-Za-z0-9]*",question.upper())
+    if ticker and last_symbol==ticker and ticker not in tokens:tokens.insert(0,ticker)
     symbols=list(dict.fromkeys(ALIASES.get(t,t) for t in tokens if ALIASES.get(t,t) in universe))
     if not symbols and last_symbol in universe and re.search(r"\b(it|its|that|this|those|same)\b",question,re.I):symbols=[last_symbol]
     if len(symbols)>5:raise ValueError("Ask about at most five symbols at once.")
@@ -24,6 +27,8 @@ def choose(question,state,last_symbol=None):
     if re.search(r"histor|compare|relative|regime|sector",q):routes+=["history","breadth"]
     if re.search(r"risk|status|health|fresh|data|integrity",q):routes+=["integrity"]
     if re.search(r"deep research|full (analysis|dossier)|comprehensive|dossier|countercase|challenge|thesis",q):routes+=["dossier"]
+    if re.search(r"trader|\\bsam\\b|smartertrader|shentrades|gap|distribution|relative strength|momentum",q):routes+=["trader_intelligence"]
+    if re.search(r"breakdown|unified|market regime|priced in|expectation|valuation|full analysis|stock intelligence|fundamental|relative strength|exhaustion|disagreement",q):routes+=["unified_intelligence"]
     if not routes:routes=["charts","theses","history","news","dossier"] if symbols else ["breadth","integrity","dossier"]
     return symbols,list(dict.fromkeys(["market"]+routes+["integrity"]))
 
@@ -91,10 +96,10 @@ def research(question,state,last_symbol=None):
             lines.append("Contract packet status: "+packet_label+".")
             for h,v in ds.items():
                 for c in v["contracts"][:3]:
-                    if c.get("passes_provisional_model_filters") is True:
+                    if packet_current and c.get("passes_cross_model_review") is True:
                         lines.append(f"{p['symbol']} {h} trading-minute research: {c['contract_id']}; modeled net EV {fmt(c['modeled_net_ev'])}, stressed EV {fmt(c['joint_stress_ev'])}, full risk {fmt(c['full_premium_and_fees_at_risk'])}; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; weights uncalibrated.")
                     else:
-                        lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; provisional gates not passed.")
+                        lines.append(f"{p['symbol']} {h} {c['contract_id']}: not eligible for shortlist; quote metadata {c.get('quote_integrity',{}).get('status','unassessed')}; current cross-model review or provisional gates not passed.")
         elif route=="forecasts":
             packet_wrapper=research.get("decision_packet",{})
             p=packet_wrapper.get("result") or {}
@@ -116,11 +121,56 @@ def research(question,state,last_symbol=None):
                          "blockers":dossier.get("blockers"),"next_research_actions":dossier.get("next_research_actions")}
             lines.append(f"Research dossier: {dossier.get('status')}; audit SHA-256 {dossier.get('audit',{}).get('sha256','unavailable')}; blockers {len(dossier.get('blockers',[]))}.")
             for blocker in dossier.get("blockers",[])[:8]:lines.append("Dossier blocker: "+blocker)
+        elif route=="trader_intelligence":
+            from ameiva_trader_intelligence_r2 import analyze, REGISTRY
+            report=tape.get("trader_intelligence") or analyze(market)
+            rows=[r for r in report.get("rows",[]) if keep(r)]
+            data[route]={**report,"rows":rows[:40],"hypothesis_registry":REGISTRY}
+            lines.append("Trader research: 14 hypothesis sources, zero independently validated trader models. Sam catalyst and premium residual research remain priority; no reported trades are training labels.")
+            for r in rows[:10]:
+                lines.append(f"{r['ticker']}: {r['hypothesis']}; vs {r['benchmark']} daily/5m/15m relative pp {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])}; missing {', '.join(r['missing']) or 'none in this descriptive screen'}. PASS.")
+            if not rows:lines.append("No fresh aligned regular-session trader hypotheses available.")
+        elif route=="unified_intelligence":
+            from ameiva_unified_r5 import snapshot
+            try: report=snapshot(market,state["asof"])
+            except (ValueError,TypeError,KeyError,AttributeError):report={"status":"MISSING_OR_INVALID","rows":[],"decision":"PASS"}
+            selected=[r for r in report.get("rows",[]) if keep(r)]
+            data[route]={**report,"rows":selected[:40]}
+            lines.append("Unified market intelligence: "+str(report.get("status"))+"; tape regime "+str(report.get("market_regime"))+"; not a predicted regime.")
+            for r in selected[:10]:
+                lines.append(f"{r['symbol']}: {r['momentum_state']}; relative daily/5m/15m {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])} pp; sector 15m percentile {fmt(r['sector_15m_percentile'])}; descriptive only.")
+            wrapper=research.get("catalyst_reasoning") or {}; canonical=wrapper.get("result") or {}
+            if canonical and (not symbols or canonical.get("symbol") in symbols):
+                try:
+                    from ameiva_integrity import stamp
+                    age=(stamp(state["asof"])-stamp(canonical["decision_at"])).total_seconds()
+                    fresh=not wrapper.get("cached") and 0<=age<=5
+                except (ValueError,TypeError,KeyError):fresh=False
+                engines=canonical.get("engines") or {}
+                data[route]["canonical_stock_research"]={"status":"CURRENT_RESEARCH" if fresh else "CACHED_OR_STALE_RESEARCH","symbol":canonical.get("symbol"),"decision_at":canonical.get("decision_at"),"stock_intelligence":engines.get("stock_intelligence"),"model_disagreement":engines.get("model_disagreement")}
+                lines.append("Canonical business, catalyst, premium and model disagreement context: "+data[route]["canonical_stock_research"]["status"]+". Missing inputs are not inferred.")
+                for h,r in (engines.get("model_disagreement") or {}).items():
+                    lines.append(f"{h} trading-minute models: {r['status']}; uncalibrated up-weight spread {fmt(r.get('spread'))}.")
+            else:lines.append("No matching canonical business/catalyst/options evidence bundle.")
         elif route=="integrity":
             data[route]={"asof":state.get("asof"),"readiness":state.get("readiness"),"market_session":state.get("market_session",market.get("current_session")),
                          "quote_status_counts":contracts.get("quote_status_counts",{}),"forecast_validation":state.get("forecast_validation",{}),
                          "decision":"PASS"}
             lines.append("Verdict: PASS. No independently authenticated execution quotes or independently validated profitability; no trades or personalized recommendations authorized.")
+    on_demand=state.get("on_demand_ticker",{})
+    if on_demand.get("symbol") in symbols:
+        day=on_demand.get("daily",{})
+        bar=on_demand.get("last_bar") or {}
+        data["on_demand_ticker"]=on_demand
+        lines.append(f"{on_demand['symbol']} on-demand completed vendor bar: close {fmt(bar.get('close'))}, label {bar.get('at','unavailable')}, eligible after {bar.get('end_at','unavailable')}, bar phase {bar.get('phase','unavailable')}; not independently verified real-time.")
+        if on_demand.get("scope")=="EXTENDED_CONTEXT_ONLY":
+            lines.append("Extended-hours context only; 20:00–04:00 ET overnight vendor coverage is unavailable. Daily measures remain regular-session only.")
+        session=on_demand.get("session_context")
+        if session:
+            lines.append(f"All-session context: {session.get('bar_phase')}, {fmt(session.get('since_close_pct'))}% relative to last completed regular close; {session.get('overnight_bars',0)} reported overnight bars. Not an options quote or opening forecast.")
+        lines.append(f"Daily sample {day.get('daily_bars',0)} through {day.get('last_session','unavailable')}; 5/20-session returns {fmt(day.get('returns_pct',{}).get('5'))}% / {fmt(day.get('returns_pct',{}).get('20'))}%; realized volatility {fmt(day.get('realized_vol_20_pct'))}%; 20-session relative vs SPY {fmt(day.get('relative_20_pp'))} pp.")
+        lines.append("On-demand bull evidence: "+"; ".join(day.get("bull",[]))+" | Bear evidence: "+"; ".join(day.get("bear",[])))
+        lines.append("Historical regime analogs are exploratory and cannot determine contract EV without verified option evidence. "+day.get("limitations","Daily history unavailable."))
     local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
                   "answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
     dossier=state.get("dossier") or build_dossier(state)
@@ -131,6 +181,25 @@ def research(question,state,last_symbol=None):
         lines.append("Bear case: "+"; ".join(h.get("bear_case_evidence",[])))
         lines.append("Contradictions: "+"; ".join(h.get("contradictions",[])) if h.get("contradictions") else "Contradictions: none detected in available inputs.")
         lines.append("Uncertainties: "+"; ".join(h.get("uncertainties",[])))
+    if re.search(r"overnight|premarket|pre.market|next (session|day|open)|global|world|macro|news|catalyst|market prep",question,re.I):
+        prep=state.get("session_prep") or {}
+        global_news=state.get("global_news") or {}
+        if prep:
+            lines.append(f"Next regular open: {prep.get('next_regular_open_at','unavailable')}; briefing status {prep.get('status')} as of {prep.get('asof','unavailable')}.")
+            for r in prep.get("rows",[]):
+                if not symbols or r.get("symbol") in symbols:
+                    lines.append(f"{r['symbol']}: {fmt(r.get('since_close_pct'))}% since last regular close; vendor bar {r.get('bar_at')}, {r.get('bar_phase')}, {r.get('status')}.")
+        macro=state.get("global_tape") or {}
+        if macro:
+            lines.append("Global market context: "+str(macro.get("status"))+"; each bar has independent vendor freshness.")
+            for r in macro.get("rows",[]):
+                if r.get("bar_at"):lines.append(f"{r.get('name')}: {fmt(r.get('last'))}, 1h matched change {fmt(r.get('one_hour_pct'))}%, observed {r.get('bar_at')}.")
+        if global_news:
+            topics=sorted({str(r.get("category")) for r in global_news.get("rows",[])})
+            lines.append("Global headline feed status "+str(global_news.get("status"))+"; observed keyword topics: "+", ".join(topics)+". Open the Next session page for publisher links and times; no causal or consensus inference.")
+    if re.search(r"option|contract|pricing|forecast|stream|quote",question,re.I):
+        bridge=(state.get("quote_bridge") or {}).get("result") or {}
+        if bridge:lines.append("OPRA reconciliation: "+str(bridge.get("status"))+"; matched "+str(bridge.get("matched",0))+". Neither order-book receipt timestamps nor indicative quotes qualify. No independently authenticated data or execution is asserted.")
     lines.append("Reasoning mode: deterministic local tool selection and opposing-thesis audit; no hosted model used.")
     lines.append("Decision remains PASS. No probabilities, trades or execution authorization are created.")
     local_result["answer"]="\n\n".join(lines)
@@ -157,3 +226,5 @@ def narrate(question,result):
         if not texts:return dict(result,llm_status="no narration returned")
         return dict(result,mode="OPT_IN_MODEL_NARRATION",answer="\n".join(texts)+"\n\nSystem verdict: PASS. Research only; no trading authorization.",local_answer=result["answer"])
     except Exception as exc:return dict(result,llm_status="unavailable: "+type(exc).__name__)
+
+

@@ -14,15 +14,35 @@ MAX_BYTES=20_000_000
 COMPONENTS={"query":dict,"catalyst":dict,"evidence":dict,"history":list,
             "market":dict,"contracts":list,"variance_history":list,
             "variance_panel":list,"valuation_event":dict,"valuation_market":dict,
-            "scenarios":list,"valuation_contracts":list}
+            "scenarios":list,"valuation_contracts":list,
+            "stock_intelligence":dict,"variance_decision_at":str}
 REQUIRED_COMPONENTS=("query","catalyst","evidence","history","market","contracts")
+
+def unique_object(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key: "+key)
+        result[key]=value
+    return result
+
+def reject_constant(value):
+    raise ValueError("nonfinite JSON constant: "+value)
+
+def finite_float(value):
+    import math
+    number=float(value)
+    if not math.isfinite(number):
+        raise ValueError("nonfinite JSON number")
+    return number
 
 def read_json(path):
     with Path(path).open("rb") as handle:
         raw=handle.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES:
         raise ValueError("component exceeds size limit")
-    return json.loads(raw.decode("utf-8-sig")),hashlib.sha256(raw).hexdigest(),len(raw)
+    return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_object,
+                      parse_constant=reject_constant, parse_float=finite_float),hashlib.sha256(raw).hexdigest(),len(raw)
 
 def assemble(manifest_path):
     path=Path(manifest_path).resolve()
@@ -61,6 +81,12 @@ def assemble(manifest_path):
     if query.get("horizon_basis")!=clock.basis:
         raise ValueError("invalid horizon basis")
     clock.end(decision,60)
+    if "variance_decision_at" in bundle:
+        vintage=stamp(bundle["variance_decision_at"])
+        if vintage>decision:raise ValueError("future variance vintage")
+    if "stock_intelligence" in bundle:
+        allowed={"fundamentals","expectation_discrepancy","peer_reaction","premium_references"}
+        if set(bundle["stock_intelligence"])-allowed:raise ValueError("unknown stock intelligence component")
     if bundle["market"].get("symbol")!=query["issuer"]:
         raise ValueError("market symbol mismatch")
     for key in REQUIRED:

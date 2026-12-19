@@ -8,6 +8,7 @@ def classify(clock, decision, minutes, spot, target_return, stop_return, bars, *
     if spot<=0 or not 0<target_return<1 or not 0<stop_return<1: raise ValueError('invalid barriers')
     at=stamp(decision); cutoff=stamp(observed_by)
     if cutoff<at: raise ValueError('cutoff before decision')
+    if isinstance(minutes,bool) or not isinstance(minutes,int) or not 1<=minutes<=10000: raise ValueError('invalid trading minutes')
     grid=clock.grid(at,minutes); rows={}
     for b in bars:
         t=stamp(b['end_at'])
@@ -27,6 +28,12 @@ def classify(clock, decision, minutes, spot, target_return, stop_return, bars, *
         if not 0<lo<=min(op,cl)<=max(op,cl)<=hi: raise ValueError('invalid OHLC')
         target=hi>=spot*(1+target_return) if direction=='up' else lo<=spot*(1-target_return)
         stop=lo<=spot*(1-stop_return) if direction=='up' else hi>=spot*(1+stop_return)
+        # The observed open precedes the intrabar extrema. A gap through a
+        # barrier identifies the first observed regular-session touch, not a fill.
+        open_target=op>=spot*(1+target_return) if direction=='up' else op<=spot*(1-target_return)
+        open_stop=op<=spot*(1-stop_return) if direction=='up' else op>=spot*(1+stop_return)
+        if open_target: return result('TARGET',i,t)
+        if open_stop: return result('STOP',i,t)
         if target and stop: return result('AMBIGUOUS',i,t)
         if target: return result('TARGET',i,t)
         if stop: return result('STOP',i,t)

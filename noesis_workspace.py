@@ -20,8 +20,8 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODES = ("Opportunity Desk", "Assistant", "Pulse", "Flow", "Options", "Deep Research", "Foresight", "Research Journal", "Sentinel")
-BRAND = "Ameiva Intelligence"
-PRODUCT = "Ameiva Terminal"
+BRAND = "Astronaut Options Intelligence"
+PRODUCT = "Astronaut Options Intelligence Terminal"
 RELEASE = "0.5.1-founder-rc1"
 ENGINE_CALLS = {
     "historical": ("event_forecast", "forecast_curve"),
@@ -56,9 +56,7 @@ def optional_number(value):
     try:return finite(value)
     except (TypeError,ValueError,OverflowError):return None
 
-def local_market(root, at):
-    path = root/"ameiva_latest_scan.csv"
-    if not path.is_file():path = root/"noesis_latest_scan.csv"
+def _read_market(path, at):
     session = current_session(at)
     try:
         before=path.stat()
@@ -82,6 +80,12 @@ def local_market(root, at):
                     "current_session":integrity["current_session"],"freshness_status":status,
                     "session_open_at":integrity["session_open_at"],"session_close_at":integrity["session_close_at"],
                     "vwap_est":optional_number(r.get("VWAP_Est")),
+                    "momentum_5m_pct":optional_number(r.get("5m_%")),
+                    "momentum_15m_pct":optional_number(r.get("15m_%")),
+                    "opening_high":optional_number(r.get("OR_High")),
+                    "opening_low":optional_number(r.get("OR_Low")),
+                    "gap_pct":optional_number(r.get("Gap_%")),
+                    "intraday_pct":optional_number(r.get("Intraday_%")),
                     "signal":r.get("Signal") if fresh else "PASS_"+status,
                 })
             except (KeyError,ValueError,TypeError,OverflowError):
@@ -95,7 +99,7 @@ def local_market(root, at):
             status = "SESSION_CLOSED_OR_NOT_OPEN"
         else:
             status = "STALE_OR_MISSING"
-        return {"status":status,"rows":out,"source":"local scanner / Yahoo minute bars",
+        return {"status":status,"rows":out,"source":"local scanner / reported minute bars",
                 "quote_verified":False,"current_session":session,
                 "fresh_regular_count":sum(bool(x["fresh"]) for x in out),
                 "raw_row_count":len(rows),"rejected_row_count":rejected,
@@ -105,14 +109,21 @@ def local_market(root, at):
                 "fresh_regular_count":0}
 
 
-def local_contracts(root,at=None):
-    at=at or datetime.now(timezone.utc)
+def local_market(root,at):
+    root=Path(root)
+    external=root/"ameiva_latest_scan.csv"
+    if not external.is_file():external=root/"noesis_latest_scan.csv"
+    observed=_read_market(external,at)
+    if observed.get("fresh_regular_count",0)>0:return dict(observed,scanner_path=external.name)
+    managed=root/"ameiva_managed_scan.csv"
+    if managed.is_file():
+        candidate=_read_market(managed,at)
+        if candidate.get("fresh_regular_count",0)>0 or not observed.get("rows"):
+            return dict(candidate,scanner_path=managed.name)
+    return dict(observed,scanner_path=external.name)
+
+def _read_contract_report(selected,at):
     try:
-        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),
-                     key=lambda p:p.stat().st_mtime,reverse=True)
-        if not files:
-            return {"status":"MISSING","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
-        selected=files[0]
         before=selected.stat()
         written=datetime.fromtimestamp(before.st_mtime,timezone.utc)
         report_age=(at-written).total_seconds()
@@ -148,7 +159,7 @@ def local_contracts(root,at=None):
                 "quote_age_seconds":integrity.get("quote_age_seconds"),
                 "quote_integrity":integrity,"status":status,
             })
-        valid=sum(1 for x in out if x["quote_integrity"]["metadata_valid"])
+        valid=sum(1 for x in out if recent and x["quote_integrity"]["metadata_valid"])
         return {
             "status":"UNVERIFIED_QUOTES" if recent else "STALE_OR_FUTURE_REPORT",
             "file":selected.name,"rows":out,"report_written_at":written.isoformat(),
@@ -164,6 +175,43 @@ def local_contracts(root,at=None):
         }
     except (OSError,csv.Error):
         return {"status":"UNREADABLE","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
+def local_contracts(root,at=None):
+    """Latest report per explicitly named issuer, plus latest legacy report for others."""
+    import re
+    from collections import Counter
+    root=Path(root);at=at or datetime.now(timezone.utc)
+    empty={"status":"MISSING","rows":[],"quote_status_counts":{},"quote_metadata_valid_count":0}
+    try:
+        files=sorted(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv")),
+                     key=lambda p:(p.stat().st_mtime_ns,p.name),reverse=True)
+        if not files:return empty
+        named={};legacy=None
+        for p in files:
+            m=re.fullmatch(r"ameiva_contracts_([A-Z][A-Z0-9.]{0,9})_\d{8}T\d{6}_\d{6}Z\.csv",p.name)
+            if m:named.setdefault(m.group(1),p)
+            elif legacy is None:legacy=p
+        if not named:return _read_contract_report(legacy,at)
+        if len(named)>64:return dict(empty,status="TOO_MANY_REPORT_ISSUERS")
+        selected=[];rows=[];bad=[];claimed=set(named)
+        for issuer,p in named.items():
+            report=_read_contract_report(p,at)
+            selected.append(dict(issuer=issuer,file=p.name,status=report["status"]))
+            if any(r.get("ticker")!=issuer for r in report["rows"]):
+                bad.append(issuer);continue
+            rows.extend(dict(r,report_file=p.name,report_recent=report.get("report_recent",False)) for r in report["rows"])
+        if legacy:
+            report=_read_contract_report(legacy,at)
+            selected.append(dict(issuer=None,file=legacy.name,status=report["status"]))
+            rows.extend(dict(r,report_file=legacy.name,report_recent=report.get("report_recent",False)) for r in report["rows"] if r.get("ticker") not in claimed)
+        duplicates=Counter(r["contract_id"] for r in rows if r.get("contract_id"))
+        rows=[r for r in rows if not r.get("contract_id") or duplicates[r["contract_id"]]==1]
+        counts=Counter(r["status"] for r in rows)
+        return dict(empty,status="MULTI_ISSUER_OBSERVATIONS_UNVERIFIED",rows=rows,quote_status_counts=dict(counts),
+                    quote_metadata_valid_count=sum(bool(r["report_recent"] and r["quote_integrity"]["metadata_valid"]) for r in rows),
+                    reports=selected,issuer_mismatch_reports=bad,quote_timestamp_verified=False,
+                    independent_quote_authentication=False,execution_authorized=False)
+    except OSError:return dict(empty,status="UNREADABLE")
+
 def invoke(name, *args, **kwargs):
     module,fn=ENGINE_CALLS[name]
     try:
@@ -309,7 +357,10 @@ def evidence_paths(root):
     manifest=os.environ.get("AMEIVA_EVIDENCE_MANIFEST")
     if manifest:return [Path(manifest)]
     configured=os.environ.get("AMEIVA_EVIDENCE_BUNDLE")
-    return [Path(configured)] if configured else [
+    if configured:return [Path(configured)]
+    inbox=Path(root)/"ameiva_evidence_inbox"
+    if (inbox/"producer.json").exists() or (inbox/"current_manifest.json").exists():return [inbox/"current_manifest.json"]
+    return [
         Path(root)/"ameiva_evidence_bundle.json",Path(root)/"noesis_evidence_bundle.json"]
 
 def read_evidence_bundle(root):
@@ -325,6 +376,17 @@ def read_evidence_bundle(root):
             return None,{"status":"MISSING_MANIFEST_OR_COMPONENT","file":Path(manifest).name}
         except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError) as exc:
             return None,{"status":"ASSEMBLY_BLOCKED","file":Path(manifest).name,"reason":str(exc)[:180]}
+    inbox=Path(root)/"ameiva_evidence_inbox"
+    if not os.environ.get("AMEIVA_EVIDENCE_BUNDLE") and ((inbox/"producer.json").exists() or (inbox/"current_manifest.json").exists()):
+        try:
+            from ameiva_evidence_inbox_r21 import prepare
+            from ameiva_evidence_assembly import assemble
+            status=prepare(inbox)
+            if status["status"] not in ("ASSEMBLED_UNVERIFIED","UNCHANGED_ASSEMBLED_UNVERIFIED"):
+                return None,dict(status,file="producer.json")
+            return assemble(inbox/"current_manifest.json"),dict(status,file="current_manifest.json")
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            return None,{"status":"PRODUCER_OR_COMPONENT_REJECTED","file":"producer.json"}
     for path in evidence_paths(root):
         try:
             before=path.stat()
@@ -342,7 +404,8 @@ def read_evidence_bundle(root):
                 return None,{"status":"TOO_LARGE","file":path.name}
             if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
                 return None,{"status":"CHANGED_DURING_READ","file":path.name}
-            bundle=json.loads(raw)
+            from ameiva_evidence_assembly import unique_object,reject_constant,finite_float
+            bundle=json.loads(raw,object_pairs_hook=unique_object,parse_constant=reject_constant,parse_float=finite_float)
             if not isinstance(bundle,dict) or not isinstance(bundle.get("query"),dict):
                 return None,{"status":"INVALID_SCHEMA","file":path.name}
             return bundle,{"status":"PARSED_UNVERIFIED","file":path.name}
@@ -354,7 +417,8 @@ def report(root, at=None):
     root=Path(root)
     at=at or datetime.now(timezone.utc)
     bundle,bundle_status=read_evidence_bundle(root)
-    market=local_market(root,at)
+    from ameiva_market_snapshot_r29 import canonicalize
+    market=canonicalize(local_market(root,at),at)
     contracts=local_contracts(root,at)
     context=read_context(root,at)
     latest_charts=read_chart_feed(root,at)
@@ -366,6 +430,8 @@ def report(root, at=None):
         cached_packet=load_latest_decision_packet(root)
         if cached_packet:
             research_state["decision_packet"]={"status":"CACHED_RESEARCH_ONLY","result":cached_packet,"cached":True}
+    from ameiva_packet_freshness_r27 import classify
+    packet_freshness=classify(research_state.get("decision_packet"),at)
     forecast_freeze=research_state.get("forecast_freeze")
     reasoning_result=(research_state.get("catalyst_reasoning") or {}).get("result")
     if not forecast_freeze and bundle and bundle.get("data_kind")=="PROSPECTIVE_RESEARCH" and reasoning_result:
@@ -397,7 +463,7 @@ def report(root, at=None):
                       "readiness":{"verified_live_quotes":False,"contract_quote_metadata_valid":contracts.get("quote_metadata_valid_count",0)>0,
                                    "regular_session_market_bars":market.get("fresh_regular_count",0)>0,
                                    "canonical_dossier":bool((research_state.get("decision_packet") or {}).get("result")),
-                                   "canonical_dossier_current":bool((research_state.get("decision_packet") or {}).get("result") and not (research_state.get("decision_packet") or {}).get("cached")),
+                                   "canonical_dossier_current":packet_freshness["recent"],
                                    "deterministic_adversarial_review":True,"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),
                                    "prospective_forecasts_frozen":forecast_validation.get("registered",0)>0,
                                    "independent_profitability":False,
@@ -405,67 +471,82 @@ def report(root, at=None):
                       "decision":"PASS","paper_fills_authorized":False,"live_authorized":False,
                       "scope":"Private research. Session-aware observations and quote metadata checks are not independent feed authentication or calibrated edge."})
 def forecast_freeze_worker(root,stop,interval=1.0):
-    """Watch for new prospective bundles and freeze their forecasts without waiting for the 30s UI poll."""
-    root=Path(root)
-    seen={}
+    """Track actual assembled content, not only manifest mtime; never rebase decisions."""
+    from noesis_reasoning import fingerprint
+    root=Path(root);last=None
     FORECAST_FREEZE_STATUS["active"]=True
     try:
         while not stop.wait(interval):
-            # Follow the same preferred input as the state reader; do not freeze a shadowed legacy file.
-            candidates=evidence_paths(root)
-            for path in candidates:
-                if not path.exists():continue
-                candidates=[path]
-                break
-            for path in candidates:
-                try:
-                    before=path.stat()
-                    if before.st_size>20_000_000:
-                        seen[str(path)]=(before.st_size,before.st_mtime_ns)
-                        continue
-                    signature=(before.st_size,before.st_mtime_ns)
-                    if seen.get(str(path))==signature:
-                        continue
-                    bundle,source_status=read_evidence_bundle(root)
-                    if bundle is None:
-                        FORECAST_FREEZE_STATUS["last_error"]=source_status["status"]
-                        continue
-                    after=path.stat()
-                    if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
-                        continue
-                    if not isinstance(bundle,dict) or bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
-                        seen[str(path)]=signature
-                        continue
-                    observed_at=datetime.now(timezone.utc)
-                    decision_at=bundle.get("query",{}).get("decision_at")
-                    if not decision_at or not 0<=age(observed_at,decision_at)<=5:
-                        seen[str(path)]=signature
-                        continue
-                    result=evidence(bundle,observed_at,root)
-                    freeze=result.get("forecast_freeze") or {}
-                    if freeze.get("status")=="FROZEN":
-                        FORECAST_FREEZE_STATUS["last_case_id"]=freeze.get("case_id")
-                        FORECAST_FREEZE_STATUS["last_bundle"]=path.name
-                        FORECAST_FREEZE_STATUS["last_error"]=None
-                    elif freeze.get("status")=="BLOCKED":
-                        FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
-                    else:
-                        FORECAST_FREEZE_STATUS["last_error"]="No eligible forecast distribution returned"
-                    seen[str(path)]=signature
-                except FileNotFoundError:
+            try:
+                bundle,source_status=read_evidence_bundle(root)
+                if bundle is None:
+                    FORECAST_FREEZE_STATUS["last_error"]=source_status["status"]
                     continue
-                except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
-                    FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
-                    continue
+                signature=fingerprint(bundle)
+                if last==signature:continue
+                if bundle.get("data_kind")!="PROSPECTIVE_RESEARCH":
+                    last=signature;continue
+                observed_at=datetime.now(timezone.utc)
+                decision_at=bundle.get("query",{}).get("decision_at")
+                if not decision_at or not 0<=age(observed_at,decision_at)<=5:
+                    FORECAST_FREEZE_STATUS["last_error"]="Decision stale or future"
+                    last=signature;continue
+                result=evidence(bundle,observed_at,root)
+                from ameiva_desk_r12 import current_alerts
+                from ameiva_supervisor import persist_alerts
+                publish_at=datetime.now(timezone.utc)
+                persist_alerts(root,current_alerts({"research":result},publish_at),publish_at)
+                freeze=result.get("forecast_freeze") or {}
+                if freeze.get("status")=="FROZEN":
+                    FORECAST_FREEZE_STATUS.update(last_case_id=freeze.get("case_id"),last_bundle=source_status.get("file"),last_error=None)
+                elif freeze.get("status")=="BLOCKED":
+                    FORECAST_FREEZE_STATUS["last_error"]=freeze.get("reason","forecast freeze blocked")
+                else:
+                    FORECAST_FREEZE_STATUS["last_error"]="No eligible forecast distribution returned"
+                last=signature
+            except (OSError,ValueError,KeyError,TypeError,OverflowError) as exc:
+                FORECAST_FREEZE_STATUS["last_error"]=type(exc).__name__
     finally:
         FORECAST_FREEZE_STATUS["active"]=False
-
 
 
 def serve(root,port=8766,collect_context=False):
     root=Path(root)
     from ameiva_source_worker import STATUS as SOURCE_STATUS, worker as source_worker
+    from ameiva_build import DESK_REVISION
     page=Path(__file__).with_name("noesis_workspace.html").read_bytes()
+    desk_page=Path(__file__).with_name("ameiva_desk_r12.html").read_bytes()
+    from threading import Event, Thread, BoundedSemaphore
+    from ameiva_supervisor import Supervisor,persist_alerts,alert_history,moomoo_cycle
+    from ameiva_ticker_r24 import TickerService, packet_summary
+    from ameiva_session_prep_r26 import build as session_prep
+    ticker_service=TickerService()
+    from ameiva_global_news_r25 import cycle as global_news_cycle,read as read_global_news
+    from ameiva_session_prep_r25 import cycle as session_prep_cycle,read as read_session_prep
+    from ameiva_global_tape_r25 import cycle as global_tape_cycle,read as read_global_tape
+    from ameiva_quote_bridge_r25 import BridgeWorker
+    quote_bridge=BridgeWorker(root)
+    from ameiva_moomoo_research_r26 import ResearchBooks
+    from ameiva_preflight_r26 import moomoo as moomoo_preflight,opra_config,opra_sample
+    from ameiva_ollama_r26 import probe as ollama_probe,configured as local_enabled
+    raw_books=ResearchBooks()
+    from ameiva_scenario_r28 import ScenarioMonitor
+    scenario_monitor=ScenarioMonitor(root,raw_books)
+    stop=Event();supervisor=Supervisor(root,stop);stream_slots=BoundedSemaphore(4)
+    def runtime_readiness(at):
+        from ameiva_integrity import session_class
+        from ameiva_readiness_r27 import summarize
+        return summarize(supervisor.status(),raw_books.snapshot(at,session_class(at)=="REGULAR"),at,session_class(at),local_enabled(),os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1",DESK_REVISION)
+    def extended_context(at):
+        jobs=supervisor.status()
+        job=jobs.get("quote_bridge",{})
+        from ameiva_integrity import session_class
+        return {"scenario_monitor":scenario_monitor.snapshot(at),"runtime_readiness":runtime_readiness(at),"moomoo_research":raw_books.snapshot(at,session_class(at)=="REGULAR"),
+                "moomoo_preflight":jobs.get("moomoo_preflight",{}).get("result") or {"status":"WAITING_FOR_CHECK" if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1" else "OPT_IN_REQUIRED"},
+                "opra_preflight":jobs.get("opra_preflight",{}).get("result") or opra_config(),
+                "local_model":jobs.get("local_model",{}).get("result") or {"status":"WAITING_FOR_CHECK" if local_enabled() else "DISABLED","inference_verified":False},
+                "local_brief":jobs.get("local_brief",{}).get("result") or {"status":"WAITING_FOR_BRIEF" if local_enabled() else "DISABLED"},"global_news":read_global_news(root,at),"session_prep":read_session_prep(root,at),"global_tape":read_global_tape(root,at),
+                "quote_bridge":{"job_state":job.get("state"),"last_success":job.get("last_success"),"result":job.get("result") or {"status":"WAITING_FOR_BRIDGE","decision":"PASS"}}}
     class Handler(BaseHTTPRequestHandler):
         def send_json(self,value,status=200):
             content=json.dumps(json_safe(value),allow_nan=False,default=str).encode()
@@ -492,7 +573,14 @@ def serve(root,port=8766,collect_context=False):
                     forget(root,body.get("session"))
                     self.send_json({"status":"deleted"})
                     return
-                answer=ask(body.get("question"),report(root),root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True)
+                snapshot=report(root)
+                snapshot.update(extended_context(datetime.now(timezone.utc)))
+                if isinstance(body.get("ticker_frame"),str) and body.get("last_symbol"):
+                    from ameiva_ticker_r24 import compact_research
+                    selected=compact_research(ticker_service.research(body["last_symbol"],body["ticker_frame"]))
+                    snapshot["on_demand_ticker"]=selected
+                answer=ask(body.get("question"),snapshot,root,session=body.get("session"),last_symbol=body.get("last_symbol"),external=body.get("external_model") is True,remember_turn=body.get("remember") is True,local_model=body.get("local_model") is True)
+                answer["market_snapshot_id"]=snapshot["market"]["snapshot_id"]
                 answer["python_backend"]={"connected":True,"service":"ameiva-python-research","release":RELEASE}
                 self.send_json(answer)
             except (ValueError,TypeError,KeyError) as exc:self.send_json({"error":str(exc)[:160]},400)
@@ -500,19 +588,129 @@ def serve(root,port=8766,collect_context=False):
         def do_GET(self):
             if self.headers.get("Host","") not in ("127.0.0.1:"+str(port),"localhost:"+str(port)):
                 self.send_error(403);return
-            if self.path=="/":
+            if self.path in ("/","/desk"):
+                content,kind=desk_page,"text/html; charset=utf-8"
+            elif self.path=="/classic":
                 content,kind=page,"text/html; charset=utf-8"
+            elif self.path.startswith("/api/ticker-research?"):
+                try:
+                    from urllib.parse import urlsplit,parse_qs
+                    args=parse_qs(urlsplit(self.path).query,strict_parsing=True)
+                    if set(args)!={"symbol","frame"} or any(len(v)!=1 for v in args.values()):raise ValueError("Invalid ticker query")
+                    at=datetime.now(timezone.utc)
+                    from ameiva_market_snapshot_r29 import canonicalize
+                    obs=canonicalize(local_market(root,at),at)
+                    result=ticker_service.research(args["symbol"][0],args["frame"][0],at)
+                    result["market_snapshot_id"]=obs["snapshot_id"]
+                    result["canonical_scanner_observation"]=next((r for r in obs["rows"] if r["ticker"]==args["symbol"][0]),None)
+                    self.send_json(result)
+                except (ValueError,TypeError):self.send_json({"error":"Invalid ticker or timeframe","decision":"PASS"},400)
+                except Exception:self.send_json({"error":"Ticker research unavailable","decision":"PASS"},503)
+                return
+            elif self.path=="/api/scenario-research":
+                self.send_json(scenario_monitor.snapshot(datetime.now(timezone.utc)))
+                return
+            elif self.path=="/api/readiness":
+                self.send_json(runtime_readiness(datetime.now(timezone.utc)))
+                return
+            elif self.path=="/api/moomoo-books":
+                from ameiva_integrity import session_class
+                at=datetime.now(timezone.utc)
+                self.send_json(raw_books.snapshot(at,session_class(at)=="REGULAR"))
+                return
+            elif self.path=="/api/session-prep":
+                self.send_json(extended_context(datetime.now(timezone.utc)))
+                return
+            elif self.path=="/api/desk":
+                try:
+                    from ameiva_desk_r12 import build as build_desk
+                    snapshot=report(root)
+                    at=utc(snapshot["asof"])
+                    desk=build_desk(snapshot,at)
+                    # One market snapshot; do not silently replace canonical prices with a second scanner read.
+                    persist_alerts(root,desk["alerts"],at)
+                    desk["alert_history"]=alert_history(root,at)
+                    desk["canonical_packet"]=packet_summary(snapshot.get("research",{}).get("decision_packet",{}),at)
+                    desk["calendar_session_prep"]=session_prep(at,snapshot.get("historical_context",{}),desk.get("catalyst_feed",[]))
+                    desk["model_agent_configured"]=os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL"))
+                    desk["supervisor"]=supervisor.status()
+                    desk.update(extended_context(at))
+                    desk["evidence_ingestion"]=snapshot["evidence_bundle_status"]
+                    desk["operational_status"]=snapshot["operational_status"]
+                    from ameiva_shadow_r14 import score
+                    desk["shadow_validation"]=score(root,at)
+                    desk["stream"]=read_stream(root,at)
+                    from ameiva_snapshot_adapter import identity
+                    for q in desk["stream"].get("quotes",[]):
+                        try:
+                            sym,expiry,side,strike=identity(q["contract_id"])
+                            if sym in desk["symbols"]:desk["symbols"][sym].setdefault("stream_observations",[]).append(dict(q,expiry=expiry,side=side,strike=strike))
+                        except (ValueError,TypeError,KeyError):continue
+                    from ameiva_autodossier_r14 import read_status
+                    from ameiva_moomoo_observations_r14 import read as read_moomoo
+                    desk["auto_dossiers"]=read_status(root,at)
+                    desk["moomoo_raw"]=read_moomoo(root,at)
+                    from ameiva_vendor_chain_r17 import read as read_vendor_chain
+                    for sym,item in desk["symbols"].items():
+                        item["vendor_chain"]=read_vendor_chain(root,sym,at)
+                    self.send_json(desk)
+                except Exception as exc:
+                    print("Desk snapshot unavailable:",type(exc).__name__,flush=True)
+                    self.send_json({"error":"Desk snapshot unavailable","decision":"PASS"},503)
+                return
+            elif self.path=="/api/alert-events":
+                # Bounded, read-only SSE. Receipts are historical even if just recorded.
+                if not stream_slots.acquire(blocking=False):
+                    self.send_json({"error":"Too many local stream clients"},503);return
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type","text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Connection","close")
+                    self.end_headers()
+                    self.connection.settimeout(3)
+                    previous=None
+                    for _ in range(25):
+                        if stop.is_set():break
+                        receipts=alert_history(root,datetime.now(timezone.utc))
+                        token=tuple(r["journal_id"] for r in receipts)
+                        if token!=previous:
+                            payload=json.dumps(json_safe({"rows":receipts,"decision":"PASS","execution_authorized":False}),allow_nan=False)
+                            self.wfile.write(("event: receipts\ndata: "+payload+"\n\n").encode())
+                            previous=token
+                        else:self.wfile.write(b": heartbeat\n\n")
+                        self.wfile.flush()
+                        if stop.wait(1):break
+                except (OSError,ValueError):pass
+                finally:
+                    self.close_connection=True;stream_slots.release()
+                return
+            elif self.path=="/api/alert-review" or self.path.startswith("/api/alert-review?"):
+                try:
+                    from urllib.parse import urlsplit,parse_qs
+                    from ameiva_alert_history_r22 import final_two_hours
+                    args=parse_qs(urlsplit(self.path).query,strict_parsing=True)
+                    if set(args)-{"date","offset"} or any(len(v)!=1 for v in args.values()):raise ValueError("invalid query")
+                    result=final_two_hours(root,datetime.now(timezone.utc),args.get("date",[None])[0],
+                                           offset=int(args.get("offset",["0"])[0]))
+                    self.send_json(result)
+                except (ValueError,TypeError,OverflowError):self.send_json({"error":"Invalid or unfinished session date; no decision authorized.","decision":"PASS"},400)
+                return
+            elif self.path=="/api/alert-history":
+                self.send_json({"rows":alert_history(root,datetime.now(timezone.utc)),"decision":"PASS","execution_authorized":False})
+                return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("ameiva_market_snapshot_r29","ameiva_session_prep_r26","ameiva_packet_freshness_r27","ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
                     except Exception as exc:modules[name]="unavailable:"+type(exc).__name__
-                inputs={"scanner":(root/"ameiva_latest_scan.csv").is_file() or (root/"noesis_latest_scan.csv").is_file(),
+                inputs={"scanner":any((root/name).is_file() for name in ("ameiva_latest_scan.csv","noesis_latest_scan.csv","ameiva_managed_scan.csv")),
                         "contracts":bool(list(root.glob("ameiva_contracts_*.csv"))+list(root.glob("noesis_contracts_*.csv"))),
                         "evidence_bundle":any(p.is_file() for p in evidence_paths(root))}
-                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"model_connectivity_verified":False}).encode()
+                content=json.dumps({"service":"ameiva-terminal","brand":BRAND,"product":PRODUCT,"release":RELEASE,"status":"ok","python_backend":"connected","python_version":sys.version.split()[0],"modules":modules,"modules_ready":all(v=="loaded" for v in modules.values()),"inputs":inputs,"model_agent_configured":os.environ.get("AMEIVA_ENABLE_LLM")=="1" and bool(os.environ.get("OPENAI_API_KEY")) and bool(os.environ.get("AMEIVA_OPENAI_MODEL")),"research_only":True,"session_state":current_session(datetime.now(timezone.utc))["state"],"forecast_freeze_worker":dict(FORECAST_FREEZE_STATUS),"source_collection":dict(SOURCE_STATUS),"supervisor":supervisor.status(),"desk_revision":DESK_REVISION,"local_model_configured":local_enabled(),"moomoo_research_configured":os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1","runtime_readiness":runtime_readiness(datetime.now(timezone.utc)),"model_connectivity_verified":False}).encode()
                 kind="application/json"
             elif self.path=="/api/state":
                 try:
@@ -532,14 +730,75 @@ def serve(root,port=8766,collect_context=False):
             self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
     print("AMEIVA INTELLIGENCE — Python research backend — http://127.0.0.1:"+str(port),flush=True)
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
-    from threading import Event, Thread
-    stop=Event()
     Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
+    from ameiva_feed_audit_r23 import cycle as feed_audit
+    supervisor.start("quote_bridge",quote_bridge.cycle,2,max_backoff=60)
+    # Private public-feed reader; explicit disable available. Continues even when the equity session is closed.
+    if os.environ.get("AMEIVA_DISABLE_GLOBAL_NEWS")!="1":
+        supervisor.start("global_news",lambda:global_news_cycle(root),180,max_backoff=900)
+    if collect_context or os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
+        supervisor.start("global_tape",lambda:global_tape_cycle(root),300,max_backoff=1800)
+        supervisor.start("session_prep",lambda:session_prep_cycle(root,ticker_service),300,max_backoff=1800)
+    supervisor.start("feed_audit",lambda:feed_audit(root,provider_status=supervisor.status()),60,max_backoff=300)
     if collect_context:
-        Thread(target=worker,args=(root,stop),daemon=True,name="context").start()
-        Thread(target=chart_worker,args=(root,stop),daemon=True,name="charts").start()
+        from ameiva_autodossier_r14 import collect as collect_dossiers
+        supervisor.start("dossiers",lambda:collect_dossiers(root),30)
+        from noesis_market_context import collect as collect_context_once
+        from ameiva_chart_feed import collect as collect_charts
+        from ameiva_managed_scanner import collect as collect_scan
+        supervisor.start("market",lambda:collect_scan(root),60)
+        from ameiva_history_audit_r21 import cycle as audit_history
+        supervisor.start("history_audit",lambda:audit_history(root),900,max_backoff=3600)
+        from itertools import cycle as repeat_pairs
+        from ameiva_vendor_chain_r17 import collect as collect_vendor_chain,SYMBOLS
+        pairs=repeat_pairs(tuple(SYMBOLS[i:i+2] for i in range(0,len(SYMBOLS),2)))
+        def vendor_cycle():
+            at=datetime.now(timezone.utc)
+            symbols=next(pairs)
+            spots={r["ticker"]:r["price"] for r in local_market(root,at)["rows"] if r.get("fresh") is True and r.get("session_class")=="REGULAR"}
+            return collect_vendor_chain(root,symbols,spots)
+        supervisor.start("vendor_chain",vendor_cycle,300,max_backoff=1800)
+        supervisor.start("context",lambda:{"snapshot":str(collect_context_once(root).name)},900,max_backoff=3600)
+        supervisor.start("charts",lambda:{"symbols":len(collect_charts(root)["charts"])},300,max_backoff=1800)
+    if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
+        supervisor.start("moomoo_preflight",moomoo_preflight,300,max_backoff=900)
+        from ameiva_live_capture_r27 import cycle as live_capture_cycle
+        supervisor.start("moomoo_raw",lambda:live_capture_cycle(root,raw_books,stop),10,max_backoff=300)
+        supervisor.start("scenario_monitor",scenario_monitor.cycle,10,max_backoff=120)
+    if local_enabled():
+        supervisor.start("local_model",ollama_probe,60,max_backoff=300)
+        brief_cache={}
+        def local_brief():
+            from ameiva_ollama_r26 import status as local_status
+            from ameiva_agent import ask
+            at=datetime.now(timezone.utc)
+            from ameiva_integrity import session_class
+            regular=session_class(at)=="REGULAR"
+            # Frequent automated reasoning during the regular session, slower overnight.
+            if brief_cache and (at-datetime.fromisoformat(brief_cache["asof"])).total_seconds()<(300 if regular else 900):return dict(brief_cache)
+            if local_status().get("inference_verified") is not True:return {"status":"WAITING_FOR_LOCAL_INFERENCE","asof":at.isoformat()}
+            snapshot=report(root);snapshot.update(extended_context(at))
+            scenario=snapshot.get("scenario_monitor",{})
+            current=any(r.get("still_matches_book") and r.get("scenario_status")=="INVESTIGATE_UNVALIDATED" for r in scenario.get("rows",[]))
+            if regular and current:
+                prompt="Review the current unvalidated option contract payoff scenarios and actual reported books. Challenge the bullish and bearish underlying hypotheses, stress assumptions and missing evidence. No trade instructions."
+            elif regular:
+                prompt="Summarize the current regular-session tape, global market and catalysts. Challenge the thesis and explain why no current scenario has qualified."
+            else:
+                prompt="Summarize the overnight global market, catalyst risks and next session preparation. Challenge the thesis."
+            result=ask(prompt,snapshot,root,local_model=True)
+            if result.get("mode")!="LOCAL_OLLAMA_RESEARCH":return {"status":result.get("llm_status","BRIEF_UNAVAILABLE"),"asof":at.isoformat()}
+            brief_cache.update(status="LOCAL_RESEARCH_BRIEF",asof=at.isoformat(),answer=result["answer"],decision="PASS",execution_authorized=False)
+            return dict(brief_cache)
+        supervisor.start("local_brief",local_brief,60,max_backoff=300)
+    if os.environ.get("AMEIVA_OPRA_PREFLIGHT_APPROVED")=="1":
+        supervisor.start("opra_preflight",opra_sample,300,max_backoff=900)
+    if os.environ.get("AMEIVA_ENABLE_OPTION_STREAM")=="1":
+        from ameiva_option_stream_r14 import run as run_option_stream
+        supervisor.start("option_stream",lambda:run_option_stream(root,stop),5,max_backoff=300)
     if os.environ.get("AMEIVA_ENABLE_SOURCE_COLLECTION")=="1":
-        Thread(target=source_worker,args=(root,stop),daemon=True,name="sources").start()
+        from ameiva_source_worker import cycle as source_cycle
+        supervisor.start("sources",lambda:source_cycle(root),300,max_backoff=1800)
     try:server.serve_forever()
     finally:stop.set();server.server_close()
 if __name__=="__main__":
@@ -554,3 +813,5 @@ if __name__=="__main__":
     if a.capture_sec:print(capture_sec_once(a.root,a.capture_sec))
     elif a.report:print(json.dumps(report(a.root),indent=2,allow_nan=False,default=str))
     else:serve(a.root,a.port,a.collect_context)
+
+

@@ -44,6 +44,14 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(r["answer"],local["answer"])
             self.assertIn("agent unavailable",r["llm_status"])
 
+    def test_shortlist_refuses_future_or_missing_asof(self):
+        p={"symbol":"NVDA","decision_at":"2026-12-16T16:00:01+00:00","data_kind":"PROSPECTIVE_RESEARCH"}
+        self.state["research"]["decision_packet"]={"result":p}
+        r=shortlist(self.state,["NVDA"])
+        self.assertEqual(r["status"],"FUTURE_PACKET_REJECTED")
+        self.assertEqual(r["candidates"],[])
+        self.state.pop("asof")
+        self.assertEqual(shortlist(self.state,["NVDA"])["status"],"INVALID_PACKET_CHRONOLOGY")
     def test_unknown_tool(self):
         with self.assertRaises(ValueError):dispatch("place_order",{"symbols":["NVDA"]},self.state)
     def test_missing_stream(self):
@@ -60,8 +68,10 @@ class FlowTests(unittest.TestCase):
         return at,{"schema":"AMEIVA_FLOW_R1","source":"synthetic test only","received_at":at.isoformat(),"window_start":(at-timedelta(minutes=1)).isoformat(),"trades":[t,dict(t,id="2",price=2.5),dict(t,id="3",condition="COMPLEX"),t]}
     def test_signed_delta_and_unknown(self):
         at,e=self.fixture();r=analyze(e,at.isoformat());x=r["rows"][0]
-        self.assertEqual(x["estimated_signed_delta_notional"],60000)
-        self.assertEqual(x["unknown"],1);self.assertEqual(r["duplicates"],1);self.assertEqual(r["invalid"],1);self.assertFalse(r["institutional_identity_verified"])
+        self.assertEqual(x["estimated_signed_delta_notional"],0)
+        self.assertEqual(x["classified"],0);self.assertEqual(x["observed"],1)
+        self.assertEqual(x["premium_dollars"],2500)
+        self.assertEqual(x["unknown"],1);self.assertEqual(r["duplicates"],2);self.assertEqual(r["invalid"],1);self.assertFalse(r["institutional_identity_verified"])
     def test_stale_capture_rejected(self):
         at,e=self.fixture()
         with self.assertRaises(ValueError):analyze(e,(at+timedelta(seconds=61)).isoformat())

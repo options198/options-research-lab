@@ -83,29 +83,13 @@ if not defined AMEIVA_PY (
 echo Using compatible Python:
 %AMEIVA_PY% --version
 
-%AMEIVA_PY% -c "import numpy,pandas,exchange_calendars,scipy,yfinance" >nul 2>nul
-if errorlevel 1 (
-  echo Installing missing Ameiva Python dependencies...
-  %AMEIVA_PY% -m pip install -r "%AMEIVA_ROOT%\requirements.txt"
-  if errorlevel 1 (
-    echo Dependency installation failed. Review the pip error above.
-    popd
-    pause
-    exit /b 1
-  )
-)
-
-%AMEIVA_PY% -c "import numpy,pandas,exchange_calendars,scipy,yfinance" >nul 2>nul
-if errorlevel 1 (
-  echo Dependency verification failed after installation.
-  echo Review the pip error above, then send the full error message.
+if not exist "%AMEIVA_ROOT%\setup_ameiva.py" (
+  echo ERROR: setup_ameiva.py missing from extracted release.
   popd
   pause
   exit /b 1
 )
-
-echo Starting Ameiva Terminal...
-%AMEIVA_PY% -u "%AMEIVA_ROOT%\start_ameiva.py"
+%AMEIVA_PY% -u "%AMEIVA_ROOT%\setup_ameiva.py"
 set "AMEIVA_EXIT=%ERRORLEVEL%"
 popd
 if not "%AMEIVA_EXIT%"=="0" pause

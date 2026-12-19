@@ -6,7 +6,7 @@ import statistics
 from ameiva_integrity import session_class, session_bounds
 
 ET = ZoneInfo("America/New_York")
-CHART_SYMBOLS = ("SPY", "QQQ", "SMH", "AMD", "NVDA", "MU", "TSLA", "AVGO")
+CHART_SYMBOLS = ("SPY", "QQQ", "SMH", "AMD", "NVDA", "MU", "TSLA", "AVGO", "CRWV", "IREN", "INTC", "SNDK")
 STEP = timedelta(minutes=5)
 
 

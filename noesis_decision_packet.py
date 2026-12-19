@@ -75,24 +75,33 @@ def build(report,bundle):
     horizons={}
     ranks=report.get("engines",{}).get("empirical_contract",{})
     forecasts=report.get("engines",{}).get("historical_forecast",{})
+    disagreement=report.get("engines",{}).get("model_disagreement",{})
     for h,wrapped in ranks.items():
         result=wrapped.get("result",{})
         forecast=forecasts.get(h,{}).get("catalyst",{}).get("result",{})
         cards=[];rejected=list(result.get("rejected",[]))
         for row in result.get("ranked",[]):
-            try:cards.append(contract_card(row,contracts[row["id"]],forecast,report["decision_at"]))
+            try:
+                quote=contracts[row["id"]]
+                if quote["symbol"]!=q["issuer"]:raise ValueError("quote underlying mismatch")
+                if not timestamp(report["decision_at"])<timestamp(result["target_at"])<=timestamp(quote["expires_at"]):raise ValueError("invalid target/expiry chronology")
+                cards.append(contract_card(row,quote,forecast,report["decision_at"]))
             except (ValueError,KeyError,TypeError,OverflowError) as exc:
                 rejected.append({"id":row.get("id"),"reason":str(exc)})
         cards.sort(key=lambda c:(-c["joint_stress_return"],c["contract_id"]))
         for i,c in enumerate(cards):
             c["comparison_rank_within_horizon"]=i+1
             c["passes_provisional_model_filters"]=not c["rejection_reasons"] and c["modeled_net_ev"]>0 and c["joint_stress_ev"]>0 and c["quote_metadata_valid"]
-        horizons[h]={"status":"MODELED_RESEARCH_ONLY" if any(c.get("passes_provisional_model_filters") for c in cards) else ("NO_ELIGIBLE_CONTRACTS" if cards else "NO_RANKED_CONTRACTS"),
+        model_review=disagreement.get(h,{"status":"MISSING_MODELS"})
+        for c in cards:
+            c["passes_cross_model_review"]=c["passes_provisional_model_filters"] and model_review.get("status")=="DIRECTIONALLY_ALIGNED" and model_review.get("direction")==({"C":"UP","P":"DOWN"}.get(c["side"]))
+        horizons[h]={"model_review":model_review,"status":"MODELED_RESEARCH_ONLY" if any(c.get("passes_cross_model_review") for c in cards) else ("NO_ELIGIBLE_CONTRACTS" if cards else "NO_RANKED_CONTRACTS"),
                      "target_at":result.get("target_at"),"contracts":cards,"rejected":rejected,
                      "forecast_status":forecast.get("status"),"log_return_quantiles":forecast.get("log_return_quantiles")}
     return {"version":VERSION,"symbol":report["symbol"],"event_id":report["event_id"],"decision_at":report["decision_at"],
             "data_kind":report["data_kind"],"input_sha256":report["input_sha256"],"reasoning_sha256":digest(report),
             "questions":report["questions"],"evidence":report["evidence"],"blockers":report["blockers"],
+            "stock_intelligence":report.get("engines",{}).get("stock_intelligence",{}),
             "horizons":horizons,"decision":"PASS","paper_fill_authorized":False,"live_authorized":False,
             "client_recommendation_authorized":False,"calibrated":False,
             "limitations":["Research only; no validated profitability.","Contract comparisons are within one horizon, not across horizons.",

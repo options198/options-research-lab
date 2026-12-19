@@ -1,0 +1,3 @@
+# Optional existing-rights Moomoo OpenD SDK; not installed without explicit opt-in.
+moomoo-api
+
