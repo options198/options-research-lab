@@ -10,6 +10,7 @@ from pathlib import Path
 from contextlib import closing
 import json, math, sqlite3
 import numpy as np
+import astronaut_benbsp as ben
 from ameiva_integrity import calendar, stamp
 from astronaut_research_cache import SYMBOLS, folder, load, write, read, now, finite
 from quant_alpha_library import causal_trend, sector_residual
@@ -127,7 +128,7 @@ def compute(root,row,at):
             "computed_at":at.isoformat(),"daily_captured_at":cap,"last_session":data["days"][-1],
             "history_fingerprint":data["fingerprint"],"benchmark":benchmark,"benchmark_captured_at":benchmark_cap,
             "observations":len(p),"trend":trend,"relative_strength":relative,"volatility":vol,
-            "analogs":analogs,"gated_engines":{"joint_return_iv":"REQUIRES_POINT_IN_TIME_IV_LABELS",
+            "benbsp":ben.analyze(data,relative),"analogs":analogs,"gated_engines":{"joint_return_iv":"REQUIRES_POINT_IN_TIME_IV_LABELS",
             "full_intraday_rv":"REQUIRES_VERIFIED_OVERNIGHT_AND_INTRADAY_RV",
             "catalyst_surprise":"REQUIRES_PRE_EVENT_EXPECTATIONS_AND_REACTION",
             "option_premium_residual":"REQUIRES_VERIFIED_CONTRACT_QUOTES_AND_INDEPENDENT_VOL_REFERENCE",
@@ -148,6 +149,7 @@ def track(root,model,at):
     at=stamp(at);s=model["symbol"];data=series(root,s,at)
     prices=dict(zip(data["days"],data["prices"]));cal=calendar();basis=model["last_session"]
     with closing(database(root)) as db:
+        ben.track(db,model,data,at,cal)
         for version,previous,target,created in db.execute("select version,basis,target,created_at from frozen where symbol=? and target<=? and not exists(select 1 from resolved where resolved.symbol=frozen.symbol and resolved.version=frozen.version and resolved.target=frozen.target)",(s,data["days"][-1])):
             if previous in prices and target in prices and stamp(created)<cal.session_open(target).to_pydatetime() and stamp(data["captured_at"])>=cal.session_close(target).to_pydatetime():
                 actual=float(np.log(prices[target]/prices[previous]))
@@ -168,6 +170,7 @@ def ledger(root,at):
     at=stamp(at).isoformat()
     try:
         with closing(sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
+            base["benbsp"]=ben.report(db,at)
             base["frozen"]=db.execute("select count(*) from frozen where created_at<=? and version=?",(at,VERSION)).fetchone()[0]
             mae={};losses={}
             for payload,actual in db.execute("select f.payload,r.actual_log_return from frozen f join resolved r on f.symbol=r.symbol and f.version=r.version and f.target=r.target where f.created_at<=? and r.resolved_at<=? and f.version=?",(at,at,VERSION)):
@@ -193,10 +196,12 @@ def coverage(rows):
         for h in ("1","5"):
             cell["analog_"+h]=row.get("analogs",{}).get(h,{}).get("status","MISSING")
         cell.update(row.get("gated_engines",{}))
+        cell["benbsp"]=row.get("benbsp",{}).get("status","MISSING")
         matrix[symbol]=cell
     counts={k:sum(c[k]==v for c in matrix.values()) for k,v in expected.items()}
     complete=sum(all(c[k]==v or (k=="relative_strength" and c[k]=="SELF_BENCHMARK")
                      for k,v in expected.items()) for c in matrix.values())
+    counts["benbsp"]=sum(c["benbsp"]==ben.READY for c in matrix.values())
     return dict(by_symbol=matrix,computed_by_engine=counts,complete_daily=complete)
 
 
@@ -210,6 +215,10 @@ def read_models(root,at,cache=None):
             if s in daily and s==r["symbol"] and r["version"]==VERSION and r["daily_captured_at"]==daily[s]["captured_at"] and r["last_session"]==daily[s]["last_session"] and stamp(r["computed_at"])<=at:
                 bench=daily.get(r.get("benchmark"))
                 if bench and bench["symbol"]!=s and r.get("benchmark_captured_at")!=bench["captured_at"]:continue
+                b=r.get("benbsp")
+                if b is not None and (not isinstance(b,dict) or b.get("version")!=ben.VERSION or
+                    b.get("symbol")!=s or b.get("session")!=r["last_session"] or
+                    b.get("history_fingerprint")!=r.get("history_fingerprint")):continue
                 rows[s]=r
         except (KeyError,TypeError,ValueError):pass
     return {"coverage":coverage(rows),"expected":len(SYMBOLS),"computed":sum(r["status"]=="MODELS_COMPUTED" for r in rows.values()),"rows":rows,
@@ -228,7 +237,7 @@ def cycle(root,at=None,batch=2,clock=now):
         s=item["symbol"];prior=rows.get(s,{})
         bench=current.get(item.get("benchmark"),{})
         benchmark_changed=bool(bench and bench["symbol"]!=s and prior.get("benchmark_captured_at")!=bench["captured_at"] and prior.get("relative_strength",{}).get("status")!="SELF_BENCHMARK")
-        unchanged=prior.get("version")==VERSION and prior.get("daily_captured_at")==item["captured_at"] and not benchmark_changed
+        unchanged=prior.get("benbsp",{}).get("version")==ben.VERSION and prior.get("version")==VERSION and prior.get("daily_captured_at")==item["captured_at"] and not benchmark_changed
         last=attempts.get(s,{})
         if unchanged and last.get("status")=="COMPLETE" and last.get("journaled_r39"):continue
         if last.get("at") and (at-stamp(last["at"])).total_seconds()<30:continue

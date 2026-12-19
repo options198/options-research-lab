@@ -89,6 +89,7 @@ class Recovery(unittest.TestCase):
             ans=transport(path,body,timeout)
             obj=json.loads(ans["message"]["content"])
             obj["model_assessment"]="Synthetic integration test, no live data."
+            obj["structure_assessment"]="Synthetic structure countercase."
             ans["message"]["content"]=json.dumps(obj)
             return ans
         with patch.object(quant,"read",return_value=daily),patch.object(ticker,"read",return_value=daily):
@@ -120,3 +121,4 @@ os._exit(0 if lock.acquire() else 1)
         self.assertEqual(result["complete_daily"],0)
         self.assertEqual(result["computed_by_engine"]["trend"],1)
         self.assertEqual(result["by_symbol"]["AMD"]["volatility"],"MISSING")
+

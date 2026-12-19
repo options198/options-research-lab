@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import sqlite3
+import astronaut_benbsp as ben
 from statistics import mean
 
 from ameiva_integrity import stamp, session_class, option_quote_integrity
@@ -93,6 +94,9 @@ def remember(root, bundle, engines, observed):
                         for h,v in packet.get("horizons",{}).items()} if accepted and not packet.get("blockers") else {},
                  valuation_status={h:v["status"] for h,v in packet.get("horizons",{}).items()},
                  **FLAGS)
+    structure=ben.event_context(root,symbol,decision)
+    if structure:
+        context["benbsp"]=structure
     clock=EquitySessionClock()
     with closing(database(root)) as db, db:
         if not db.execute("INSERT OR IGNORE INTO memory VALUES(?,?,?,?,?)",
@@ -121,6 +125,10 @@ def remember(root, bundle, engines, observed):
                           registered_at=at.isoformat(),target=target.isoformat(),horizon=h,
                           quote_hash=digest(q),expected_net=c["modeled_net_ev"],
                           fee_per_side=.65,slip_per_share=.02,**FLAGS)
+                if structure and structure["direction"]:
+                    case["benbsp"]=structure
+                    case["structure_agrees"]=(structure["direction"]>0)==(q["side"].upper() in ("C","CALL"))
+                    case["early_at"]=clock.end(decision,int(h)//2).isoformat()
                 db.execute("INSERT INTO cases VALUES(?,?,?,?,?,?,?)",
                            (digest([POLICY,key,h]),key,q["contract_id"],at.isoformat(),
                             target.isoformat(),encode(case),digest(case)))
@@ -208,15 +216,20 @@ def reconcile(root,at=None):
                 entry=first_quote(source,case["contract_id"],start,at)
                 exit_quote=first_quote(source,case["contract_id"],end,at)
                 result=score(case,entry,exit_quote)
+                if "early_at" in case:
+                    result["ben_exit"]=ben.exit_comparison(source,case,entry,exit_quote,at)
                 result.update(case_id=key,case_digest=fp)
                 db.execute("INSERT INTO outcomes VALUES(?,?,?,?)",
                            (key,at.isoformat(),encode(result),digest(result)))
             states=Counter()
+            comparisons=[]
             net=[]; stress=[]; attribution=Counter()
             for key,raw,fp in db.execute("SELECT id,payload,fingerprint FROM outcomes WHERE observed<=?",(at.isoformat(),)):
                 row=json.loads(raw)
                 if digest(row)!=fp or row["case_id"]!=key:
                     raise ValueError("invalid outcome")
+                if row.get("ben_exit",{}).get("status")=="HYPOTHETICAL_TWO_CONTRACTS":
+                    comparisons.append(row["ben_exit"]["incremental_net"])
                 states[row["status"]]+=1
                 if row["status"]=="HYPOTHETICAL":
                     attribution[row["attribution"]]+=1
@@ -225,6 +238,7 @@ def reconcile(root,at=None):
             total=db.execute("SELECT count(*) FROM cases WHERE registered<=?",(at.isoformat(),)).fetchone()[0]
             return dict(asof=at.isoformat(),events=events,cases=total,pending=total-sum(states.values()),
                         outcomes=dict(states),error_attribution=dict(attribution),supervised_ledger_present=source is not None,
+                        ben_exit_pairs=len(comparisons),ben_scaled_minus_fixed_mean=mean(comparisons) if comparisons else None,
                         resolved_only_mean=mean(net) if net else None,
                         double_cost_mean=mean(stress) if stress else None,
                         independent_review="REQUIRED",policy=POLICY,**FLAGS)
@@ -334,6 +348,8 @@ def replay(root):
                     days[case["registered_at"][:10]]+=expected["double_cost_net"]
                 else:
                     missing+=1
+                if "early_at" in case:
+                    expected["ben_exit"]=ben.exit_comparison(source,case,entry,exit_quote,at)
                 expected.update(case_id=key,case_digest=fp)
                 if digest(actual)!=rfp or expected!=actual:
                     errors["OUTCOME"]+=1
