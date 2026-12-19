@@ -5,7 +5,7 @@ import numpy as np
 from ameiva_integrity import calendar
 from astronaut_research_cache import SYMBOLS,folder,write
 from astronaut_quant_r38 import compute,cycle,read_models,ledger,track,series,stock_analogs,daily_variance,VERSION
-from astronaut_ticker_ai import cycle as qwen_cycle,review_state
+from astronaut_ticker_ai import cycle as qwen_cycle,review_state,observed_inputs
 from test_astronaut_r36 import cache as qwen_cache,transport,market
 
 AT=datetime(2026,12,19,3,tzinfo=timezone.utc)
@@ -67,6 +67,21 @@ class Quant(unittest.TestCase):
                 self.assertEqual(m["computed"],len(SYMBOLS))
                 self.assertEqual(len(m["rows"]),len(SYMBOLS))
                 self.assertEqual(ledger(root,AT)["frozen"],len(SYMBOLS))
+    def test_existing_intraday_models_only_on_aligned_fresh_data(self):
+        t=datetime(2026,12,18,17,tzinfo=timezone.utc);end=(t-timedelta(seconds=20)).isoformat()
+        def row(s,sector,ch,m5,m15):
+            return dict(ticker=s,sector=sector,fresh=True,current_session="REGULAR",session_class="REGULAR",
+                        bar_end_at=end,price=101.,change=ch,momentum_5m_pct=m5,momentum_15m_pct=m15,
+                        vwap_est=100.,opening_low=98.,opening_high=100.)
+        rows=[row("SPY","MARKET",.5,.1,.2),row("QQQ","MARKET",.6,.15,.3),row("SMH","MARKET",1.,.2,.3),row("NVDA","SEMIS",2.,.4,.6)]
+        input=observed_inputs(qwen_cache(),{"rows":rows},{},"NVDA",t,{"stocks":[],"options":[]})
+        self.assertIn("tape_NVDA",input)
+        self.assertEqual(input["tape_NVDA"]["market_regime"],"RISK_ON_TAPE")
+        self.assertEqual(input["tape_NVDA"]["relative_state"]["momentum_state"],"ALIGNED_STRENGTH")
+        self.assertEqual(input["tape_NVDA"]["structure_hypothesis"]["hypothesis"],"BULLISH_CONTINUATION_RESEARCH")
+        self.assertFalse(input["tape_NVDA"]["execution_authorized"])
+        rows[1]["bar_end_at"]=(t-timedelta(seconds=40)).isoformat()
+        self.assertNotIn("tape_NVDA",observed_inputs(qwen_cache(),{"rows":rows},{},"NVDA",t,{"stocks":[],"options":[]}))
     @patch.dict(os.environ,{"AMEIVA_ENABLE_LOCAL_LLM":"1","AMEIVA_OLLAMA_MODEL":"qwen3:4b"})
     def test_qwen_requires_model_source_and_counts_exact_version(self):
         with tempfile.TemporaryDirectory() as root:

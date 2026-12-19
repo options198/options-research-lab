@@ -26,6 +26,9 @@ The existing watchlist and cached historical data are retained.
 - A separate low-bandwidth worker processes already cached bars, persists per
   symbol, rotates failures, and recomputes when stock or benchmark generation
   changes. No additional market-data requests.
+- Existing R5 synchronized-market and R2 trader-hypothesis engines contribute
+  aligned recent ticker/benchmark momentum and market tape regime only when
+  an exact recent regular-session bar is available; no stale fallback.
 - Each runtime Qwen review waits for exact-symbol computed evidence, must cite
   the quantitative source and supply a dedicated model assessment; the real
   Ollama generation receipt gate remains mandatory. Prior R37 text does not
