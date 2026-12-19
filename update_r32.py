@@ -1,0 +1,53 @@
+"""Apply pinned in-place release to the existing R31 checkout only."""
+import os,sys,time,subprocess as sp,json
+from pathlib import Path
+from urllib.request import build_opener,ProxyHandler
+root=Path.cwd()
+stop=Path.home()/'astronaut_autonomous.stop'
+def git(*args):return sp.check_output(['git',*args],text=True).strip()
+def active():
+    cmd="""$ErrorActionPreference='Stop'; @(Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:ASTRO_ROOT) -and $_.CommandLine -match 'astronaut_boot.py.*(worker|tape)|astronaut_autonomous.py|setup_ameiva.py|noesis_workspace.py' }).Count"""
+    return int(sp.check_output(['powershell.exe','-NoProfile','-Command',cmd],text=True))
+def main(target):
+    os.environ['ASTRO_ROOT']=str(root)
+    old=git('rev-parse','HEAD')
+    if old not in ('8436f8fddcc0a1608ac883583d2beea64f11f92c',target) or git('status','--porcelain','--untracked-files=no'):raise SystemExit('Unexpected revision or edits. No changes.')
+    sys.path.insert(0,str(root))
+    from setup_ameiva import profile
+    key=profile(root,{'AMEIVA_MOOMOO_EXISTING_RIGHTS':'1'})[1]
+    env=Path(os.environ['LOCALAPPDATA'])/'Ameiva'/'environments'/('py313-'+key)
+    if (env/'requirements-ready').read_text().strip()!=key:raise SystemExit('Existing environment mismatch')
+    py=env/'Scripts/python.exe'
+    sp.run([str(py),'-c','import numpy,pandas,scipy,exchange_calendars,yfinance,moomoo'],check=True)
+    active()
+    print('Existing dependencies OK. Waiting for graceful stop...',flush=True)
+    stop.touch()
+    try:
+        for _ in range(90):
+            if not active():break
+            time.sleep(2)
+        else:raise SystemExit('Worker still active. Update cancelled.')
+        git('checkout','--detach',target)
+        try:sp.run([str(py),'-m','unittest','test_feeds_r32','test_r31_repair'],check=True)
+        except Exception:
+            git('checkout','--detach',old)
+            stop.unlink(missing_ok=True)
+            sp.run([sys.executable,'astronaut_boot.py'])
+            raise
+    finally:stop.unlink(missing_ok=True)
+    sp.run([sys.executable,'-u','astronaut_boot.py'],check=True)
+    for i in range(20):
+        s=json.loads((Path.home()/'astronaut_autonomous_status.json').read_text())
+        port=s['port']
+        if port not in range(8766,8791):raise ValueError('Invalid local port')
+        with build_opener(ProxyHandler({})).open(f'http://127.0.0.1:{port}/api/feed-check',timeout=10) as f:r=json.load(f)
+        if not i:print(json.dumps(r,indent=2),flush=True)
+        if r['history'].get('recent_check') or i==19:break
+        time.sleep(6)
+    print(json.dumps(r,indent=2))
+    log=Path.home()/'AstronautData'/'tape.log'
+    if log.exists():
+        with log.open('rb') as f:
+            f.seek(max(0,log.stat().st_size-1200))
+            print(f.read().decode(errors='replace')[-800:])
+if __name__=='__main__':main(sys.argv[1])
