@@ -32,7 +32,10 @@ subscription purchase or orders are performed.
   rolling seven days; provider quota is shared and access may be denied. No expired-chain
   backfill or comprehensive OPRA history claimed. Local storage boundary: 250 MB for this
   additional archive, 1 GB minimum remaining free space; existing archives untouched.
-- Free Alpaca indicative support stays optional and uses only existing credentials.
+- Exact-ticker Qwen input also includes selected timestamped broker contract observations,
+  bounded active-contract historical daily bars where collected, and optional Alpaca
+  indicative context when broker snapshots are unavailable; requires citation of each
+  available option evidence group. Free Alpaca indicative support stays optional and uses only existing credentials.
   Indicative quotes are derived and cannot substitute for actual OPRA.
 
 Official source references:

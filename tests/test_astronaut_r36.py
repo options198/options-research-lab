@@ -51,6 +51,15 @@ class R36(unittest.TestCase):
             t+=timedelta(seconds=3);c=cycle(root,market(t),{},"REGULAR",t,transport,lambda:t)
             self.assertEqual(c["symbol"],"SMH");self.assertTrue(c["market_inference"])
             self.assertEqual(review_state(root,t,cache())["ever_reviewed"],1)
+    def test_exact_option_evidence_required(self):
+        with tempfile.TemporaryDirectory() as root,patch("astronaut_ticker_ai.read",return_value=cache()),patch("astronaut_ticker_ai.read_snapshots",return_value={"stocks":[],"options":[dict(underlying="SPY",side="CALL",code="US.SPY261224C100000",expiry="2026-12-24",provider_at=(AT-timedelta(hours=1)).isoformat(),received_at=(AT-timedelta(hours=1)).isoformat(),fresh=False,classification="OLDER_PROVIDER_OBSERVATION",bid_price=1,ask_price=2)]}):
+            with patch("astronaut_ticker_ai.historical_context",return_value=[dict(code="US.SPY261224C100000",bars=[{"session":"2026-12-17","close":1.5}])]):
+                result=cycle(root,market(AT),{},"REGULAR",AT,transport,lambda:AT)
+                self.assertTrue(result["market_inference"])
+                r=review_state(root,AT,cache())["reviews"]["SPY"]
+                self.assertEqual(set(r["sources"]),{"daily_SPY","bar_SPY","options_SPY","option_history_SPY"})
+                self.assertFalse(r["sources"]["options_SPY"][0]["fresh"])
+                self.assertEqual(r["current_observation_at"],market(AT)["rows"][0]["bar_end_at"])
     def test_stale_quotes_not_live(self):
         with tempfile.TemporaryDirectory() as root,patch("astronaut_ticker_ai.read",return_value=cache()):
             r=cycle(root,market(AT-timedelta(hours=1)),{},"REGULAR",AT,transport,lambda:AT)

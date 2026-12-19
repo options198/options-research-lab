@@ -6,7 +6,7 @@ import os, json, sqlite3, shutil
 from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone, timedelta, date
-from ameiva_integrity import ET, stamp, session_class
+from ameiva_integrity import ET, stamp, session_class, session_bounds
 from ameiva_moomoo_discovery_r23 import select
 from astronaut_research_cache import SYMBOLS, folder, write, load, finite, now
 
@@ -73,7 +73,7 @@ def records(q, codes):
     if rc!=0:raise RuntimeError("SNAPSHOT_DENIED_OR_UNAVAILABLE")
     return frame.to_dict("records")
 
-def archive(root,rows,q,at,doc):
+def archive(root,rows,q,at,doc,clock=now):
     """Append unique observed snapshots, and reserve at most 8 new history codes per rolling week.
     History source is option OHLCV, not historical executable bid/ask.
     """
@@ -104,9 +104,9 @@ def archive(root,rows,q,at,doc):
                 for v in frame.to_dict("records"):
                     try:
                         day=date.fromisoformat(str(v["time_key"])[:10]);o,h,l,c,vol=[finite(v[k]) for k in ("open","high","low","close","volume")]
-                        if v.get("code")!=code or not day<at.astimezone(ET).date() or not all(x is not None for x in (o,h,l,c,vol)) or not 0<l<=min(o,c)<=max(o,c)<=h or vol<0:continue
+                        if v.get("code")!=code or not session_bounds(day) or not day<at.astimezone(ET).date() or not all(x is not None for x in (o,h,l,c,vol)) or not 0<l<=min(o,c)<=max(o,c)<=h or vol<0:continue
                         payload=dict(open=o,high=h,low=l,close=c,volume=vol,source="MOOMOO_REPORTED_OPTION_DAILY_BAR",exchange_verified=False)
-                        db.execute("insert or ignore into bars values(?,?,?,?)",(code,day.isoformat(),now().isoformat(),json.dumps(payload,allow_nan=False)));n+=1
+                        db.execute("insert or ignore into bars values(?,?,?,?)",(code,day.isoformat(),stamp(clock()).isoformat(),json.dumps(payload,allow_nan=False)));n+=1
                     except (KeyError,ValueError,TypeError):continue
                 doc["history_status"]="OBSERVED_OPTION_BARS" if n else "NO_VALID_HISTORICAL_BARS"
             except Exception as e:doc["history_status"]="HISTORY_UNAVAILABLE_"+type(e).__name__
@@ -159,7 +159,7 @@ def cycle(root,context_factory=None,clock=now):
                         options=snapshot_rows(raw_options,selected,stamp(clock()),identity)
                         for code,row in options.items():
                             if row["provider_at"]>=doc["options"].get(code,{}).get("provider_at",""):doc["options"][code]=row
-                        archive(root,options,q,at,doc)
+                        archive(root,options,q,at,doc,clock)
                     doc["chain_status"]="OBSERVED_SELECTED_CONTRACTS" if selected else "NO_SELECTED_CONTRACTS"
                 except Exception as e:doc["chain_status"]="OPTION_SOURCE_UNAVAILABLE_"+type(e).__name__
             else:doc["chain_status"]="WAITING_FOR_RECENT_STOCK"
@@ -174,3 +174,20 @@ def cycle(root,context_factory=None,clock=now):
         write(path,doc)
     result=read(root,clock())
     return {k:v for k,v in result.items() if k not in ("stocks","options")}
+
+
+def historical_context(root,at,contracts):
+    path=folder(root)/"moomoo_history.sqlite";at=stamp(at)
+    if not path.exists() or not contracts:return []
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
+            out=[]
+            for code in list(dict.fromkeys(contracts))[:4]:
+                bars=[]
+                for day,seen,payload in db.execute("select bar_at,received_at,payload from bars where code=? and received_at<=? order by bar_at desc limit 14",(code,at.isoformat())):
+                    r=json.loads(payload)
+                    if day>=at.astimezone(ET).date().isoformat() or stamp(seen)>at or r.get("source")!="MOOMOO_REPORTED_OPTION_DAILY_BAR":continue
+                    bars.append(dict(r,session=day,received_at=seen))
+                if bars:out.append(dict(code=code,bars=bars[:5],source="MOOMOO_HISTORICAL_OPTION_OHLCV_NOT_NBBO"))
+            return out
+    except (sqlite3.Error,ValueError,TypeError,KeyError,OSError):return []
