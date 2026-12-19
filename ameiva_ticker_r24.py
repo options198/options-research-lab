@@ -190,10 +190,11 @@ def evidence(bars, benchmark):
 
 
 class TickerService:
-    def __init__(self, history=vendor_history, extended_history=extended_vendor_history, bounds=None, extended=None):
+    def __init__(self, history=vendor_history, extended_history=extended_vendor_history, bounds=None, extended=None, research_root=None):
         if bounds is None:
             from ameiva_integrity import session_bounds
             bounds = session_bounds
+        self.research_root = research_root
         self.history = history
         self.extended = extended
         self.extended_history = extended_history
@@ -207,6 +208,10 @@ class TickerService:
         if at.utcoffset() is None:
             raise ValueError("Chart timestamp must be timezone-aware.")
         at = at.astimezone(timezone.utc)
+        if self.research_root is not None and frame in ("1Y","3M"):
+            from astronaut_research_cache import cached_chart
+            local=cached_chart(self.research_root,symbol,frame,at)
+            if local:return local
         if frame=="24H":
             with self.lock:
                 if self.extended is None:

@@ -89,7 +89,7 @@ def ready():
         if s['state']=='RUNNING' and s['execution_authorized'] is False and s['port'] in range(8766,8791) and 0<=age<60:
             url='http://127.0.0.1:'+str(s['port'])
             with build_opener(ProxyHandler({})).open(url+'/healthz',timeout=3) as f:h=json.load(f)
-            if h.get('service')=='ameiva-terminal' and h.get('desk_revision')=='R30-AUTONOMY' and h.get('modules_ready') is True:return url
+            if h.get('service')=='ameiva-terminal' and h.get('desk_revision')==__import__('ameiva_build').DESK_REVISION and h.get('modules_ready') is True:return url
     except (OSError,ValueError,TypeError,KeyError):pass
 INSTALL=r"""
 $ErrorActionPreference='Stop'
