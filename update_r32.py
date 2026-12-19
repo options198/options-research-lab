@@ -19,6 +19,19 @@ def main(target):
     if (env/'requirements-ready').read_text().strip()!=key:raise SystemExit('Existing environment mismatch')
     py=env/'Scripts/python.exe'
     sp.run([str(py),'-c','import numpy,pandas,scipy,exchange_calendars,yfinance,moomoo'],check=True)
+    import tempfile, zipfile
+    logs=Path.home()/'AstronautData'
+    logs.mkdir(exist_ok=True)
+    logfile=logs/'update-tests.log'
+    with tempfile.TemporaryDirectory() as tmp:
+        archive=Path(tmp)/'stage.zip'
+        sp.run(['git','archive','--format=zip','-o',str(archive),target],check=True)
+        stage=Path(tmp)/'stage'
+        with zipfile.ZipFile(archive) as z:z.extractall(stage)
+        tests=sp.run([str(py),'-B','-m','unittest','-v','test_feeds_r32','test_r31_repair'],cwd=stage,stdout=sp.PIPE,stderr=sp.STDOUT)
+        logfile.write_bytes(tests.stdout)
+        print(tests.stdout.decode(errors='replace'),flush=True)
+        if tests.returncode:raise SystemExit('Preflight failed. Running desk unchanged. See '+str(logfile))
     active()
     print('Existing dependencies OK. Waiting for graceful stop...',flush=True)
     stop.touch()
@@ -28,7 +41,7 @@ def main(target):
             time.sleep(2)
         else:raise SystemExit('Worker still active. Update cancelled.')
         git('checkout','--detach',target)
-        try:sp.run([str(py),'-m','unittest','test_feeds_r32','test_r31_repair'],check=True)
+        try:sp.run([str(py),'-m','py_compile','astronaut_boot.py','astronaut_feeds_r32.py','noesis_workspace.py'],check=True)
         except Exception:
             git('checkout','--detach',old)
             stop.unlink(missing_ok=True)
