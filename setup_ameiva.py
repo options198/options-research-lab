@@ -41,6 +41,8 @@ def main():
     marker=envdir/"requirements-ready"
     try:
         envdir.mkdir(parents=True,exist_ok=True)
+        if args.autonomous and (not py.is_file() or not marker.is_file() or marker.read_text().strip()!=key):
+            raise RuntimeError("Existing environment required for R32")
         if not py.is_file():
             print("Creating isolated Ameiva Python environment...",flush=True)
             venv.EnvBuilder(with_pip=True).create(envdir)
@@ -49,6 +51,7 @@ def main():
         if any(p.name=="requirements-moomoo.txt" for p in paths):imports+=",moomoo"
         def smoke():return subprocess.run([str(py),"-c",imports],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not marker.is_file() or marker.read_text().strip()!=key or not smoke():
+            if args.autonomous:raise RuntimeError("Dependency verification failed. No installation performed.")
             cmd=[str(py),"-m","pip","install","--disable-pip-version-check"]
             for p in paths:cmd.extend(("-r",str(p)))
             subprocess.run(cmd,check=True)
