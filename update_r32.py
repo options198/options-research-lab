@@ -11,7 +11,7 @@ def active():
 def main(target):
     os.environ['ASTRO_ROOT']=str(root)
     old=git('rev-parse','HEAD')
-    if old not in ('8436f8fddcc0a1608ac883583d2beea64f11f92c','a596a8ed5d6be376f5a73a8d9322671a6973def4','4ddc9707e2be288e1fcabc85fc9d63e7ba4b7f77',target) or git('status','--porcelain','--untracked-files=no'):raise SystemExit('Unexpected revision or edits. No changes.')
+    if old not in ('8436f8fddcc0a1608ac883583d2beea64f11f92c','a596a8ed5d6be376f5a73a8d9322671a6973def4','4ddc9707e2be288e1fcabc85fc9d63e7ba4b7f77','caf475c91591195aad98c20184c9289bfc496b8c',target) or git('status','--porcelain','--untracked-files=no'):raise SystemExit('Unexpected revision or edits. No changes.')
     sys.path.insert(0,str(root))
     from setup_ameiva import profile
     key=profile(root,{'AMEIVA_MOOMOO_EXISTING_RIGHTS':'1'})[1]
@@ -28,7 +28,7 @@ def main(target):
         sp.run(['git','archive','--format=zip','-o',str(archive),target],check=True)
         stage=Path(tmp)/'stage'
         with zipfile.ZipFile(archive) as z:z.extractall(stage)
-        tests=sp.run([str(py),'-B','-m','unittest','-v','test_feeds_r32','test_r31_repair','test_brief_r33'],cwd=stage,stdout=sp.PIPE,stderr=sp.STDOUT)
+        tests=sp.run([str(py),'-B','-m','unittest','-v','test_feeds_r32','test_r31_repair','test_brief_r33','test_r34'],cwd=stage,stdout=sp.PIPE,stderr=sp.STDOUT)
         logfile.write_bytes(tests.stdout)
         print(tests.stdout.decode(errors='replace'),flush=True)
         if tests.returncode:raise SystemExit('Preflight failed. Running desk unchanged. See '+str(logfile))
@@ -55,7 +55,7 @@ def main(target):
         if port not in range(8766,8791):raise ValueError('Invalid local port')
         with build_opener(ProxyHandler({})).open(f'http://127.0.0.1:{port}/api/feed-check',timeout=10) as f:r=json.load(f)
         if not i:print(json.dumps(r,indent=2),flush=True)
-        if r['history'].get('recent_check') and (r['qwen'].get('result') or {}).get('market_inference'):break
+        if r.get('option_history',{}).get('last_success') and r.get('issuer_news',{}).get('last_success') and r['history'].get('recent_check') and (r['qwen'].get('result') or {}).get('market_inference'):break
         if i%5==0:print('Qwen:',(r['qwen'].get('result') or {}).get('status'),r['qwen'].get('state'),flush=True)
         time.sleep(6)
     print(json.dumps(r,indent=2))
