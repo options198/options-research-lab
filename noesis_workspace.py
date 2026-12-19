@@ -630,6 +630,11 @@ def serve(root,port=8766,collect_context=False):
                 from ameiva_integrity import session_class
                 at=datetime.now(timezone.utc)
                 audit=feed_report(root,at,lambda:raw_books.snapshot(at,session_class(at)=="REGULAR"),lambda:read_global_news(root,at))
+                from astronaut_feeds_r34 import detail,headlines
+                audit['options'].update(detail(raw_books.snapshot(at,session_class(at)=='REGULAR'),at))
+                audit['option_history']=supervisor.status().get('option_history',{})
+                audit['issuer_news']=supervisor.status().get('issuer_news',{})
+                audit['headlines_last_hour']=headlines(read_global_news(root,at),at)
                 audit['session']=session_class(at)
                 audit['qwen']=supervisor.status().get('local_brief',{'state':'DISABLED'})
                 audit['model_probe']=supervisor.status().get('local_model',{}).get('result',{})
@@ -762,6 +767,8 @@ def serve(root,port=8766,collect_context=False):
     supervisor.start("quote_bridge",quote_bridge.cycle,2,max_backoff=60)
     # Private public-feed reader; explicit disable available. Continues even when the equity session is closed.
     if os.environ.get("AMEIVA_DISABLE_GLOBAL_NEWS")!="1":
+        from astronaut_feeds_r34 import issuer_news
+        supervisor.start("issuer_news",lambda:issuer_news(root),90,max_backoff=900)
         supervisor.start("global_news",lambda:global_news_cycle(root),180,max_backoff=900)
     if collect_context or os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
         supervisor.start("global_tape",lambda:global_tape_cycle(root),300,max_backoff=1800)
@@ -793,6 +800,8 @@ def serve(root,port=8766,collect_context=False):
     if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
         supervisor.start("moomoo_preflight",moomoo_preflight,300,max_backoff=900)
         from ameiva_live_capture_r27 import cycle as live_capture_cycle
+        from astronaut_feeds_r34 import archive
+        supervisor.start("option_history",lambda:archive(root),120,max_backoff=900)
         supervisor.start("moomoo_raw",lambda:live_capture_cycle(root,raw_books,stop),10,max_backoff=300)
         supervisor.start("scenario_monitor",scenario_monitor.cycle,10,max_backoff=120)
     if local_enabled():
