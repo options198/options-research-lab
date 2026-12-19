@@ -64,7 +64,7 @@ def read(root,at):
     stock=rows("stocks");options=rows("options")
     return dict(status=doc.get("status","WAITING_FOR_EXISTING_OPEND_RIGHTS"),stocks=stock,options=options,
                 stock_recent=sum(r["fresh"] for r in stock),option_recent=sum(r["fresh"] for r in options),
-                expected=len(SYMBOLS),archived_snapshots=doc.get("archived_snapshots",0),historical_bars=doc.get("historical_bars",0),
+                expected=len(SYMBOLS),catalog_status=doc.get("catalog_status","WAITING"),archived_snapshots=doc.get("archived_snapshots",0),historical_bars=doc.get("historical_bars",0),
                 history_status=doc.get("history_status","WAITING"),last_attempt=doc.get("last_attempt"),
                 decision="PASS",execution_authorized=False,exchange_verified=False)
 
@@ -150,6 +150,12 @@ def cycle(root,context_factory=None,clock=now):
                     rc,frame=q.get_option_chain("US."+sym,start=day.isoformat(),end=(day+timedelta(days=14)).isoformat())
                     if rc!=0:raise RuntimeError("CHAIN_DENIED")
                     chain=frame.to_dict("records")
+                    from astronaut_feeds_r34 import catalog
+                    try:
+                        catalog(root,sym,chain,stamp(clock()))
+                        doc["catalog_status"]="RECORDED"
+                    except (OSError,sqlite3.Error,ValueError) as exc:
+                        doc["catalog_status"]="BLOCKED_"+type(exc).__name__
                     selected=[]
                     for expiry in sorted({r.get("strike_time") for r in chain if isinstance(r.get("strike_time"),str)})[:3]:
                         selected.extend(select([r for r in chain if r.get("strike_time")==expiry],sym,spot["price"],day,per_side=2))

@@ -498,6 +498,11 @@ def forecast_freeze_worker(root,stop,interval=1.0):
                 from ameiva_supervisor import persist_alerts
                 publish_at=datetime.now(timezone.utc)
                 persist_alerts(root,current_alerts({"research":result},publish_at),publish_at)
+                try:
+                    from astronaut_shadow_r45 import remember
+                    FORECAST_FREEZE_STATUS["shadow"]=remember(root,bundle,result,datetime.now(timezone.utc))
+                except Exception as exc:
+                    FORECAST_FREEZE_STATUS["shadow"]="BLOCKED_"+type(exc).__name__
                 freeze=result.get("forecast_freeze") or {}
                 if freeze.get("status")=="FROZEN":
                     FORECAST_FREEZE_STATUS.update(last_case_id=freeze.get("case_id"),last_bundle=source_status.get("file"),last_error=None)
@@ -672,6 +677,9 @@ def serve(root,port=8766,collect_context=False):
                 from astronaut_recovery_r39 import summary
                 from astronaut_research_cache import folder
                 audit["recovery_r39"]=summary(folder(root))
+                audit["shadow_r45"]=supervisor.status().get("shadow_r45",{})
+                audit["event_ingest"]=FORECAST_FREEZE_STATUS.get("shadow","WAITING_FOR_PROSPECTIVE_EVENT")
+                audit["stream_state"]=supervisor.status().get("option_stream",{}).get("state","NOT_ENABLED")
                 audit['quant_ledger']=ledger(root,at)
                 audit['quant_worker']=supervisor.status().get('quant_models_r38',{})
                 feed=read_free_feed(root,at)
@@ -824,6 +832,8 @@ def serve(root,port=8766,collect_context=False):
             Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
             from ameiva_feed_audit_r23 import cycle as feed_audit
             if collect_context:
+                from astronaut_shadow_r45 import run as shadow_cycle
+                supervisor.start("shadow_r45",lambda:shadow_cycle(root),60,max_backoff=300)
                 from astronaut_feeds_r34 import audit_segments
                 supervisor.start("archive_audit_r39",lambda:audit_segments(root),60,max_backoff=900)
                 from astronaut_research_cache import cycle as research_cycle

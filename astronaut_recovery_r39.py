@@ -166,6 +166,9 @@ if __name__ == "__main__":
 
     directory = Path.home() / "AstronautData" / "research_cache"
     report = {"local_journal": summary(directory)}
+    if "--replay" in __import__("sys").argv:
+        from astronaut_shadow_r45 import replay
+        report["replay"]=replay(Path.home())
     if (directory / "r39.sqlite").exists():
         report["verified_local_chain"] = verify(directory)
     status = json.loads((Path.home()/"astronaut_autonomous_status.json").read_text(encoding="utf8"))
@@ -177,10 +180,10 @@ if __name__ == "__main__":
         with opener.open(f"http://127.0.0.1:{port}/api/{endpoint}", timeout=20) as response:
             return json.load(response)
     pulse = get("pulse")
-    if (pulse.get("desk_revision") != "R39-RESEARCH-RECOVERY" or
+    if (pulse.get("desk_revision") != "R45-INTEGRATED-SHADOW" or
             pulse.get("process_id") != status.get("child_pid") or
             pulse.get("execution_authorized") is not False):
-        raise SystemExit("Owned R39 backend not verified")
+        raise SystemExit("Owned R45 backend not verified")
     feed = get("feed-check")
     coverage = feed["ticker_ai_coverage"]
     report.update(revision=pulse["desk_revision"],asof=feed["asof"],
@@ -189,6 +192,10 @@ if __name__ == "__main__":
                   complete_daily=feed["quant_models"]["coverage"]["complete_daily"],
                   expected=coverage["expected"], model_backed=coverage["model_integrated_reviewed"],
                   fresh_dual=coverage["fresh_dual_reviewed"],
+                  event_ingest=feed.get("event_ingest"),
+                  stream=feed.get("stream_state"), shadow=feed.get("shadow_r45"),
                   archive=feed.get("archive_audit_r39",{}).get("result"),
                   decision=feed["decision"],execution_authorized=feed["execution_authorized"])
     print(json.dumps(report, indent=2))
+    if report.get("replay",{}).get("status")=="MISMATCH" or report["execution_authorized"] is not False:
+        raise SystemExit("Research audit failed")
