@@ -558,12 +558,13 @@ def serve(root,port=8766,collect_context=False):
         from astronaut_ticker_ai import review_state
         cached=read_research(root,at)
         ai=review_state(root,at,cached)
+        from astronaut_quant_r38 import read_models,ledger
         from astronaut_free_feed import read as read_free_feed
         from astronaut_indicative import read as read_indicative
         jobs=supervisor.status()
         job=jobs.get("quote_bridge",{})
         from ameiva_integrity import session_class
-        return {"research_cache":cached,"ticker_briefs":ai["reviews"],"ticker_ai_coverage":{k:v for k,v in ai.items() if k!="reviews"},"free_broker_data":read_free_feed(root,at),"indicative_options":read_indicative(root,at),"indicative_worker":jobs.get("indicative_options",{}),"scenario_monitor":scenario_monitor.snapshot(at),"runtime_readiness":runtime_readiness(at),"moomoo_research":raw_books.snapshot(at,session_class(at)=="REGULAR"),
+        return {"research_cache":cached,"quant_models":read_models(root,at,cached),"quant_ledger":ledger(root,at),"ticker_briefs":ai["reviews"],"ticker_ai_coverage":{k:v for k,v in ai.items() if k!="reviews"},"free_broker_data":read_free_feed(root,at),"indicative_options":read_indicative(root,at),"indicative_worker":jobs.get("indicative_options",{}),"scenario_monitor":scenario_monitor.snapshot(at),"runtime_readiness":runtime_readiness(at),"moomoo_research":raw_books.snapshot(at,session_class(at)=="REGULAR"),
                 "moomoo_preflight":jobs.get("moomoo_preflight",{}).get("result") or {"status":"WAITING_FOR_CHECK" if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1" else "OPT_IN_REQUIRED"},
                 "opra_preflight":jobs.get("opra_preflight",{}).get("result") or opra_config(),
                 "local_model":jobs.get("local_model",{}).get("result") or {"status":"WAITING_FOR_CHECK" if local_enabled() else "DISABLED","inference_verified":False},
@@ -664,6 +665,11 @@ def serve(root,port=8766,collect_context=False):
                 ai=review_state(root,at,cache)
                 audit['ticker_briefs']=ai['ever_reviewed']
                 audit['ticker_ai_coverage']={k:v for k,v in ai.items() if k!='reviews'}
+                from astronaut_quant_r38 import read_models,ledger
+                models=read_models(root,at,cache)
+                audit['quant_models']={k:v for k,v in models.items() if k!='rows'}
+                audit['quant_ledger']=ledger(root,at)
+                audit['quant_worker']=supervisor.status().get('quant_models_r38',{})
                 feed=read_free_feed(root,at)
                 audit['free_broker_data']={k:v for k,v in feed.items() if k not in ('stocks','options')}
                 audit['ticker_worker']=supervisor.status().get('ticker_brief',{})
@@ -681,7 +687,8 @@ def serve(root,port=8766,collect_context=False):
                 at=datetime.now(timezone.utc)
                 cache=read_research(root,at)
                 ai=review_state(root,at,cache)
-                self.send_json(dict(cache,ticker_briefs=ai["reviews"],ticker_ai_coverage={k:v for k,v in ai.items() if k!="reviews"},free_broker_data=read_free_feed(root,at)))
+                from astronaut_quant_r38 import read_models,ledger
+                self.send_json(dict(cache,quant_models=read_models(root,at,cache),quant_ledger=ledger(root,at),ticker_briefs=ai["reviews"],ticker_ai_coverage={k:v for k,v in ai.items() if k!="reviews"},free_broker_data=read_free_feed(root,at)))
                 return
             elif self.path.startswith("/api/indicative-options?"):
                 from urllib.parse import urlsplit,parse_qs
@@ -780,7 +787,7 @@ def serve(root,port=8766,collect_context=False):
                 return
             elif self.path=="/healthz":
                 import sys,importlib.util
-                required=("astronaut_ticker_ai","astronaut_free_feed","astronaut_research_cache","astronaut_indicative","astronaut_data_readiness_r30","astronaut_treasury_r30","ameiva_market_snapshot_r29","ameiva_session_prep_r26","ameiva_packet_freshness_r27","ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
+                required=("astronaut_quant_r38","astronaut_ticker_ai","astronaut_free_feed","astronaut_research_cache","astronaut_indicative","astronaut_data_readiness_r30","astronaut_treasury_r30","ameiva_market_snapshot_r29","ameiva_session_prep_r26","ameiva_packet_freshness_r27","ameiva_scenario_r28","ameiva_live_capture_r27","ameiva_readiness_r27","ameiva_ollama_r26","ameiva_moomoo_research_r26","ameiva_preflight_r26","ameiva_global_tape_r25","ameiva_overnight_r25","ameiva_global_news_r25","ameiva_session_prep_r25","ameiva_quote_bridge_r25","ameiva_ticker_r24","ameiva_build","ameiva_feed_audit_r23","ameiva_moomoo_discovery_r23","ameiva_alert_history_r22","ameiva_history_audit_r21","ameiva_evidence_inbox_r21","ameiva_contract_discovery_r21","ameiva_supervisor","ameiva_managed_scanner","ameiva_shadow_r14","ameiva_option_stream_r14","ameiva_autodossier_r14","ameiva_moomoo_observations_r14","ameiva_desk_r12","ameiva_agent","ameiva_assistant","ameiva_opportunities","ameiva_flow","ameiva_stream_status","ameiva_validation","ameiva_integrity","ameiva_dossier","ameiva_adversarial","noesis_reasoning","noesis_decision_packet","noesis_chart_intelligence","session_clock","empirical_contract","volatility_intelligence","catalyst_integration")
                 modules={}
                 for name in required:
                     try:importlib.import_module(name);modules[name]="loaded"
@@ -815,6 +822,8 @@ def serve(root,port=8766,collect_context=False):
             if collect_context:
                 from astronaut_research_cache import cycle as research_cycle
                 supervisor.start("research_cache",lambda:research_cycle(root,batch=3),15,max_backoff=900)
+                from astronaut_quant_r38 import cycle as quant_cycle
+                supervisor.start("quant_models_r38",lambda:quant_cycle(root,batch=2),3,max_backoff=300)
             supervisor.start("quote_bridge",quote_bridge.cycle,2,max_backoff=60)
             # Private public-feed reader; explicit disable available. Continues even when the equity session is closed.
             if os.environ.get("AMEIVA_DISABLE_GLOBAL_NEWS")!="1":
@@ -874,8 +883,8 @@ def serve(root,port=8766,collect_context=False):
                     from astronaut_research_cache import read as read_research,model_inputs
                     from astronaut_ticker_ai import review_state
                     coverage=review_state(root,at)
-                    if coverage["ever_reviewed"]<coverage["expected"]:
-                        return {"status":"WAITING_FOR_INITIAL_TICKER_REVIEWS","completed":coverage["ever_reviewed"],"expected":coverage["expected"],"market_inference":False,"execution_authorized":False,"decision":"PASS"}
+                    if coverage["model_integrated_reviewed"]<coverage["expected"]:
+                        return {"status":"WAITING_FOR_INITIAL_TICKER_REVIEWS","completed":coverage["model_integrated_reviewed"],"expected":coverage["expected"],"market_inference":False,"execution_authorized":False,"decision":"PASS"}
                     books=raw_books.snapshot(at,session=='REGULAR')
                     news=read_global_news(root,at)
                     feeds=check(root,at,lambda:books,lambda:news)
@@ -900,7 +909,7 @@ def serve(root,port=8766,collect_context=False):
                     from ameiva_market_snapshot_r29 import canonicalize
                     from ameiva_integrity import session_class
                     at=datetime.now(timezone.utc)
-                    return model_cycle(root,canonicalize(local_market(root,at),at),read_global_news(root,at),session_class(at),at)
+                    return model_cycle(root,canonicalize(local_market(root,at),at),read_global_news(root,at),session_class(at),at,require_quant=True)
                 supervisor.start("ticker_brief",ticker_brief,2,max_backoff=300)
             if os.environ.get("AMEIVA_OPRA_PREFLIGHT_APPROVED")=="1":
                 supervisor.start("opra_preflight",opra_sample,300,max_backoff=900)

@@ -3,7 +3,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from math import isfinite
 from hashlib import sha256
-import json, os, tempfile, re
+import json, os, tempfile, re, time
 from statistics import mean, stdev
 from ameiva_managed_scanner import UNIVERSE
 from ameiva_integrity import calendar, stamp, ET, session_class
@@ -24,7 +24,15 @@ def write(path,value):
     with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
         temp=Path(f.name)
         f.write(raw)
-    try:os.replace(temp,path)
+    try:
+        # Windows readers may briefly hold the destination open; retry the atomic
+        # replacement rather than deleting an observed cache or losing progress.
+        for attempt in range(6):
+            try:
+                os.replace(temp,path);break
+            except PermissionError:
+                if attempt==5:raise
+                time.sleep(.05*(attempt+1))
     finally:temp.unlink(missing_ok=True)
 def load(path,max_size=600_000):
     try:
