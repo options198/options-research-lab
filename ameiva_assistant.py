@@ -20,6 +20,7 @@ def choose(question,state,last_symbol=None):
     if len(symbols)>5:raise ValueError("Ask about at most five symbols at once.")
     q=question.lower()
     routes=[]
+    if re.search(r"\bjtsla4\b|weekly support|daily bands|horizon levels|blademap",q):routes+=["horizon_levels"]
     if re.search(r"remzz?trades|\bremz\b|sector rotation|group rotation",q):routes+=["rotation"]
     if re.search(r"option|contract|strike|call|put|premium|profit|\bev\b|expiry|expiration",q):routes+=["contracts","dossiers"]
     if re.search(r"chart|technical|vwap|breakout|support|resistance|momentum|trend|selling|rally",q):routes+=["charts","theses"]
@@ -131,6 +132,16 @@ def research(question,state,last_symbol=None):
             for r in rows[:10]:
                 lines.append(f"{r['ticker']}: {r['hypothesis']}; vs {r['benchmark']} daily/5m/15m relative pp {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])}; missing {', '.join(r['missing']) or 'none in this descriptive screen'}. PASS.")
             if not rows:lines.append("No fresh aligned regular-session trader hypotheses available.")
+        elif route=="horizon_levels":
+            from astronaut_horizons import describe
+            report=describe(context,state.get("asof"),symbols)
+            data[route]=report
+            lines.append("Adjusted historical closes: "+report["status"]+". Institutional positioning unavailable. No intraday trigger or options valuation. PASS.")
+            for r in report["rows"][:10]:
+                lines.append(f"{r['symbol']} weekly {r['weekly_end']} close {fmt(r['weekly_close'])} {r['weekly_state']} (13 EMA {fmt(r['ema13'])}, 20 SMA {fmt(r['sma20'])}). Daily {r['daily_end']} close {fmt(r['daily_close'])} {r['daily_state']} (20-day bands {fmt(r['lower'])} to {fmt(r['upper'])}).")
+            for sym in symbols:
+                if not any(r["symbol"]==sym for r in report["rows"]):
+                    lines.append(f"{sym} horizons unavailable. Need refreshed daily history and 26 complete weekly endpoints.")
         elif route=="rotation":
             from astronaut_rotation import rotation
             report=rotation(market,state.get("asof"))
