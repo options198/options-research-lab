@@ -9,7 +9,8 @@ def collect(root,provider=None):
         import yfinance as yf
         provider=yf.Ticker
     charts={}
-    for symbol in CHART_SYMBOLS:
+    from ameiva_managed_scanner import UNIVERSE
+    for symbol in dict.fromkeys((*CHART_SYMBOLS,*UNIVERSE)):
         try:charts[symbol]=capture(provider(symbol))
         except Exception as exc:charts[symbol]={"status":"PASS","bars":[],"reason":type(exc).__name__}
     payload={"captured_at":datetime.now(timezone.utc).isoformat(),"charts":charts,"verified":False}

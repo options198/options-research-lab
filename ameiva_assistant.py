@@ -36,6 +36,19 @@ def choose(question,state,last_symbol=None):
 
 def research(question,state,last_symbol=None):
     if not isinstance(question,str) or not 1<=len(question.strip())<=1000:raise ValueError("Enter a question of 1–1000 characters.")
+    if question.strip().lower().startswith("stress contract "):
+        from ameiva_lab import manual
+        parts=question.strip().split()[2:]
+        keys="spot strike target paid iv drop hours spread rate quantity".split()
+        if len(parts)!=11:
+            raise ValueError("Use stress contract C/P spot strike target paid IV% dropPoints hours spread rate% quantity")
+        lab=manual(dict(zip(keys,map(float,parts[1:])),side=parts[0].upper()))
+        mid=lab["rows"][len(lab["rows"])//2]
+        answer=(f"Manual scenario only. PASS. Premium ${lab['premium']}. Expiry break-even before fees {lab['expiry_breakeven_before_fees']}. "
+                f"At {mid['hours']} elapsed hours and your target, modeled net ${mid['base']['target_net']} vs ${mid['stress']['target_net']} after the IV drop. "
+                f"At unchanged spot with lower IV, modeled net ${mid['stress']['unchanged_net']}. European approximation with intrinsic floor. No forecast.")
+        return dict(mode="LOCAL_RESEARCH_ROUTER",symbols=[],tools=["manual_scenario"],answer=answer,
+                    evidence={"manual_scenario":lab},decision="PASS",asof=state.get("asof"))
     symbols,routes=choose(question,state,last_symbol)
     market=state.get("market",{});context=state.get("historical_context",{});tape=state.get("tape",{});contracts=state.get("contracts",{});research=state.get("research",{})
     keep=lambda r:not symbols or r.get("ticker",r.get("symbol")) in symbols
