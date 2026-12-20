@@ -59,6 +59,20 @@ def levels(rows, at):
         return out
 
 
+def consistent(x):
+    if not isinstance(x,dict):
+        return False
+    values = [x.get(k) for k in ("weekly_close","daily_close","ema13","sma20","upper","lower")]
+    if any(type(v) not in (int,float) or not isfinite(v) for v in values):
+        return False
+    w,d,e,s,u,l = values
+    if min(w,d,e,s,u)<=0 or u<l:
+        return False
+    week = "ABOVE_BOTH" if w>max(e,s) else "BELOW_BOTH" if w<min(e,s) else "BETWEEN_OR_TOUCH"
+    day = "FLAT" if u==l else "UPPER" if d>=u else "LOWER" if d<=l else "INSIDE"
+    return (week,day)==(x.get("weekly_state"),x.get("daily_state"))
+
+
 def describe(context, asof, symbols):
     result = dict(status="WAIT_CONTEXT", rows=[], decision="PASS", execution_authorized=False)
     try:
@@ -72,7 +86,7 @@ def describe(context, asof, symbols):
         items = context["symbols"]
         for sym in symbols or sorted(items):
             x = items.get(sym, {}).get("horizon_levels", {})
-            if (x.get("status") == "DESCRIPTIVE_UNVERIFIED" and
+            if (consistent(x) and x.get("status") == "DESCRIPTIVE_UNVERIFIED" and
                     (x.get("daily_end"), x.get("weekly_end")) == (daily[-1], weekly[-1])):
                 result["rows"].append(dict(x, symbol=sym))
         if result["rows"]:
