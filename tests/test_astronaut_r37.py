@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from astronaut_autonomous import backend_command
 from ameiva_build import DESK_REVISION
 import astronaut_boot as boot
 import ameiva_ollama_r26 as llm
@@ -54,6 +54,7 @@ class Recovery(unittest.TestCase):
         from http.client import HTTPConnection
         script = """import sys, threading
 from pathlib import Path
+sys.path.insert(0,sys.argv.pop(1))
 import noesis_workspace as n
 import ameiva_supervisor as a
 n.forecast_freeze_worker=lambda *args:None
@@ -71,7 +72,13 @@ n.serve(sys.argv[1],int(sys.argv[2]),True)
                 sock.bind(("127.0.0.1",0))
                 port=sock.getsockname()[1]
             marker=Path(root)/"registering"
-            with subprocess.Popen([sys.executable,"-B","-u","-c",script,root,str(port)],
+            # Use the same direct interpreter launch as the watchdog. Windows
+            # venv python.exe can be a redirector with its own PID.
+            probe_script=Path(root)/"listener_probe.py"
+            probe_script.write_text(script,encoding="utf-8")
+            repo=Path(__file__).resolve().parents[1]
+            command=backend_command(probe_script)+[str(repo),root,str(port)]
+            with subprocess.Popen(command,cwd=repo,
                                   stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                                   stdin=subprocess.DEVNULL,env=env,close_fds=True) as proc:
                 try:
