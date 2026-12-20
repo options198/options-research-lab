@@ -80,6 +80,8 @@ def compact(symbol,bars,bench,head,at,captured,news_at=None):
     # The two inputs are contiguous suffixes, aligned at their latest completed session.
     hist=metrics({b["session"]:{"close":b["close"],"open":b["open"]} for b in bars},
                  {b["session"]:{"close":b["close"],"open":b["open"]} for b in bench} if aligned else {})
+    from astronaut_horizons import levels
+    hist["horizon_levels"]=levels({b["session"]:b for b in bars},at)
     d=evidence(bars,bench if aligned else [])
     pct=hist["returns_pct"];rel=hist["relative_returns_pp"]
     direction="MIXED"
@@ -182,6 +184,10 @@ def model_inputs(cache,market,global_news,symbol):
     daily=next((r for r in cache.get("rows",[]) if r.get("symbol")==symbol and r.get("status")=="COMPLETED_SESSION_CONTEXT"),None)
     if not daily:return {}
     d={k:daily[k] for k in ("symbol","last_session","captured_at","raw_close","day_return_pct","returns_pct","relative_returns_pp","close_vol_20_pct","trend","bull","bear","analogs","benchmark","limitations")}
+    from astronaut_horizons import consistent
+    h=daily.get("horizon_levels")
+    if consistent(h):
+        d["adjusted_completed_levels"]={k:h[k] for k in ("weekly_state","daily_state","weekly_end","daily_end") if k in h}
     values={"daily_"+symbol:d}
     row=next((r for r in market.get("rows",[]) if r.get("ticker")==symbol and r.get("fresh") is True and r.get("session_class")=="REGULAR"),None)
     if row:values["bar_"+symbol]={k:row.get(k) for k in ("price","change","bar_end_at","vwap_est","momentum_5m_pct","momentum_15m_pct","opening_high","opening_low")}
