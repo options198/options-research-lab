@@ -48,33 +48,62 @@ class Recovery(unittest.TestCase):
             with patch.object(boot,"ready",return_value="http://127.0.0.1:8766"):boot.resume_existing()
             launch.assert_not_called()
     def test_listener_available_during_slow_registration(self):
-        # Actual HTTP in full feature mode; provider jobs are replaced with an intentional registration delay.
-        # No network data or model requests in CI. This reproduces the startup dependency boundary.
-        with tempfile.TemporaryDirectory() as root,socket.socket() as s:
-            s.bind(("127.0.0.1",0));port=s.getsockname()[1];s.close()
-            script="""import sys,time
+        # Cold imports on Windows are separate from listener responsiveness.
+        # Use a closed marker for synchronization. Never give the subprocess
+        # an inheritable log file inside the directory we must remove.
+        from http.client import HTTPConnection
+        script = """import sys, threading
+from pathlib import Path
 import noesis_workspace as n
 import ameiva_supervisor as a
 n.forecast_freeze_worker=lambda *args:None
-def slow(*args,**kwargs):time.sleep(12)
+gate = threading.Event()
+def slow(*args, **kwargs):
+    (Path(sys.argv[1]) / "registering").touch()
+    gate.wait(120)
 a.Supervisor.start=slow
 n.serve(sys.argv[1],int(sys.argv[2]),True)
 """
-            env=dict(os.environ,AMEIVA_ENABLE_LOCAL_LLM="1",AMEIVA_MOOMOO_EXISTING_RIGHTS="1")
-            with (Path(root)/"test.log").open("wb") as out:
-                proc=subprocess.Popen([sys.executable,"-u","-c",script,root,str(port)],stdout=out,stderr=subprocess.STDOUT,env=env)
+        env=dict(os.environ,AMEIVA_ENABLE_LOCAL_LLM="1",AMEIVA_MOOMOO_EXISTING_RIGHTS="1",
+                 PYTHONIOENCODING="utf-8")
+        with tempfile.TemporaryDirectory() as root:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1",0))
+                port=sock.getsockname()[1]
+            marker=Path(root)/"registering"
+            with subprocess.Popen([sys.executable,"-B","-u","-c",script,root,str(port)],
+                                  stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                  stdin=subprocess.DEVNULL,env=env,close_fds=True) as proc:
                 try:
-                    end=time.monotonic()+20;pulse=None
-                    while time.monotonic()<end and proc.poll() is None:
-                        try:
-                            with urlopen(f"http://127.0.0.1:{port}/api/pulse",timeout=1) as f:pulse=json.load(f)
-                            break
-                        except OSError:time.sleep(.15)
-                    self.assertIsNotNone(pulse,(Path(root)/"test.log").read_text(errors="replace"))
+                    deadline=time.monotonic()+120
+                    while not marker.exists() and proc.poll() is None and time.monotonic()<deadline:
+                        time.sleep(.1)
+                    if not marker.exists():
+                        self.fail(f"Worker registration did not start within 120s (exit={proc.poll()})")
+                    # Direct loopback avoids Windows proxy discovery. Registration
+                    # is still blocked when this real HTTP request is served.
+                    conn=HTTPConnection("127.0.0.1",port,timeout=10)
+                    try:
+                        conn.request("GET","/api/pulse")
+                        response=conn.getresponse()
+                        self.assertEqual(response.status,200)
+                        pulse=json.load(response)
+                    finally:
+                        conn.close()
+                    self.assertEqual(pulse["process_id"],proc.pid)
                     self.assertEqual(pulse["desk_revision"],DESK_REVISION)
                     self.assertEqual(pulse["worker_initialization"]["phase"],"INITIALIZING_WORKERS")
+                    self.assertTrue(pulse["research_only"])
                     self.assertFalse(pulse["execution_authorized"])
                 finally:
-                    proc.terminate();proc.wait(timeout=15)
+                    if proc.poll() is None:
+                        proc.terminate()
+                    try:
+                        output,_=proc.communicate(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        output,_=proc.communicate(timeout=10)
+                    if sys.exc_info()[0] is not None:
+                        print("Listener subprocess output:",output[-4000:].decode("utf-8","replace"))
 
 if __name__=="__main__":unittest.main()
