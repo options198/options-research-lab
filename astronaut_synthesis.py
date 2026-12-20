@@ -89,15 +89,16 @@ def costs(state, sym):
     if book.get("report_recent") is not True:
         return []
     out = []
-    seen = set()
+    from collections import Counter
+    counts = Counter(q.get("contract_id") for q in book.get("rows") or []
+                     if isinstance(q,dict) and q.get("ticker")==sym and isinstance(q.get("contract_id"),str))
     for q in book.get("rows") or []:
         try:
             if q.get("ticker") != sym or q["quote_integrity"]["metadata_valid"] is not True:
                 continue
             ident = q["contract_id"]
-            if not ident or ident in seen:
-                return []
-            seen.add(ident)
+            if not ident or counts[ident] != 1:
+                continue
             t = stamp(q["quote_at"])
             if not 0 <= (stamp(state["asof"])-t).total_seconds() <= 5:
                 continue
