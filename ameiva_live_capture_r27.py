@@ -120,6 +120,11 @@ def choose(q,root,at,market_reader=None,session_reader=None,et=None):
             chain_rows.extend(r for r in records if r.get("code") in selected)
             results[sym]={"status":"DISCOVERED" if selected else "CHAIN_EMPTY_OR_DENIED","selected":len(selected)}
             codes.extend(selected)
+            if records and os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
+                try:
+                    from astronaut_feeds_r34 import catalog
+                    results[sym]["listed"]=catalog(root,sym,records,datetime.now(timezone.utc))
+                except Exception as err:results[sym]["catalog_error"]=type(err).__name__
         except Exception as exc:results[sym]={"status":"CHAIN_REQUEST_FAILED","error":type(exc).__name__}
     counts=Counter(codes);codes=[c for c in codes if counts[c]==1]
     option_snapshots=[]

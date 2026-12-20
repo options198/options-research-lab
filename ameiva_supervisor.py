@@ -7,18 +7,20 @@ from ameiva_integrity import stamp,session_class
 def now():return datetime.now(timezone.utc)
 
 class Supervisor:
-    def __init__(self,root,stop):
-        self.root=Path(root);self.stop=stop;self.lock=threading.Lock();self.jobs={};self.threads={}
+    def __init__(self,root,stop,stagger_seconds=0):
+        self.root=Path(root);self.stop=stop;self.lock=threading.Lock();self.jobs={};self.threads={};self.stagger_seconds=max(0,min(float(stagger_seconds),5))
     def status(self):
         with self.lock:return {k:dict(v) for k,v in self.jobs.items()}
     def start(self,name,fn,interval,max_backoff=300):
         if interval<1 or max_backoff<interval:raise ValueError("invalid interval")
         with self.lock:
             if name in self.jobs:raise ValueError("duplicate job")
-            self.jobs[name]={"state":"STARTING","failures":0}
+            delay=self.stagger_seconds*len(self.jobs)
+            self.jobs[name]={"state":"STARTING","failures":0,"initial_delay_seconds":delay}
         def loop():
             failures=0
             try:
+                if delay and self.stop.wait(delay):return
                 while not self.stop.is_set():
                     with self.lock:self.jobs[name].update(state="RUNNING",started_at=now().isoformat())
                     try:

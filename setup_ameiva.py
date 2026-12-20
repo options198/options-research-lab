@@ -11,6 +11,27 @@ def profile(root,environ=None):
     for p in paths:h.update(p.name.encode()+b"\0"+p.read_bytes()+b"\0")
     return paths,h.hexdigest()[:20]
 
+def choose_local_qwen(environ=None, transport=None):
+    """Only choose among already installed local tags. Never pull any model."""
+    env=os.environ if environ is None else environ
+    if env.get("AMEIVA_OLLAMA_MODEL") and env["AMEIVA_OLLAMA_MODEL"]!="qwen3:4b-instruct":
+        return env["AMEIVA_OLLAMA_MODEL"]
+    import re
+    if transport is None:
+        import json
+        from urllib.request import build_opener,ProxyHandler
+        def transport():
+            with build_opener(ProxyHandler({})).open("http://127.0.0.1:11434/api/tags",timeout=3) as response:
+                return json.loads(response.read(500_000))
+    try:
+        names=[m.get("name") or m.get("model") for m in transport().get("models",[])]
+        eligible=[s for s in names if isinstance(s,str) and re.fullmatch(r"qwen[a-zA-Z0-9_.-]*(?::[a-zA-Z0-9_.-]+)?",s,re.I) and "cloud" not in s.lower()]
+        for preferred in ("qwen3:4b-instruct","qwen3:4b","qwen3:latest","qwen2.5:7b","qwen2.5:3b"):
+            if preferred in eligible:return preferred
+        if eligible:return sorted(eligible)[0]
+    except Exception:pass
+    return env.get("AMEIVA_OLLAMA_MODEL","qwen3:4b-instruct")
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--autonomous",action="store_true")
@@ -25,7 +46,7 @@ def main():
                           AMEIVA_MOOMOO_AUTO_DISCOVERY="1" if args.existing_moomoo_rights else "0",
                           AMEIVA_MOOMOO_SYMBOLS="SPY,QQQ",AMEIVA_MOOMOO_ROTATING_WATCH="1",
                           AMEIVA_MOOMOO_CODES="",AMEIVA_ENABLE_LOCAL_LLM="1" if args.local_model else "0")
-        os.environ.setdefault("AMEIVA_OLLAMA_MODEL","qwen3:4b-instruct")
+        if args.local_model:os.environ["AMEIVA_OLLAMA_MODEL"]=choose_local_qwen()
         # SEC requires a real identifying contact provided locally, not fabricated by the app.
         if os.environ.get("SEC_USER_AGENT"):
             os.environ.setdefault("AMEIVA_SEC_CIKS","1318605,1045810,723125")
@@ -41,6 +62,8 @@ def main():
     marker=envdir/"requirements-ready"
     try:
         envdir.mkdir(parents=True,exist_ok=True)
+        if args.autonomous and (not py.is_file() or not marker.is_file() or marker.read_text().strip()!=key):
+            raise RuntimeError("Existing environment required for R32")
         if not py.is_file():
             print("Creating isolated Ameiva Python environment...",flush=True)
             venv.EnvBuilder(with_pip=True).create(envdir)
@@ -49,6 +72,7 @@ def main():
         if any(p.name=="requirements-moomoo.txt" for p in paths):imports+=",moomoo"
         def smoke():return subprocess.run([str(py),"-c",imports],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not marker.is_file() or marker.read_text().strip()!=key or not smoke():
+            if args.autonomous:raise RuntimeError("Dependency verification failed. No installation performed.")
             cmd=[str(py),"-m","pip","install","--disable-pip-version-check"]
             for p in paths:cmd.extend(("-r",str(p)))
             subprocess.run(cmd,check=True)

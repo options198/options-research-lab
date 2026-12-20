@@ -40,8 +40,27 @@ def status_write(root,**state):
                revision=DESK_REVISION,research_only=True,execution_authorized=False,**state)
     try:
         tmp.write_text(json.dumps(value,indent=2,allow_nan=False),encoding="utf-8")
-        os.replace(tmp,path)
+        for retry in range(8):
+            try:
+                os.replace(tmp,path)
+                break
+            except PermissionError:
+                if retry==7:raise
+                time.sleep(.05*(retry+1))
     finally:tmp.unlink(missing_ok=True)
+
+def backend_command(script):
+    # Start the actual interpreter directly on Windows. Keep the exact import
+    # paths of the verified venv, without a second launcher PID.
+    base=getattr(sys,'_base_executable',None)
+    if sys.platform!='win32' or not base or sys.prefix==sys.base_prefix:
+        return [sys.executable,'-u',str(script)]
+    import base64
+    config=base64.b64encode(json.dumps([sys.executable,sys.prefix,sys.exec_prefix,sys.path]).encode()).decode()
+    code=("import sys,json,base64,runpy;"
+          "sys.executable,sys.prefix,sys.exec_prefix,sys.path=json.loads(base64.b64decode(sys.argv.pop(1)));"
+          "sys.argv.pop(0);runpy.run_path(sys.argv[0],run_name='__main__')")
+    return [base,'-I','-u','-c',code,config,str(script)]
 
 def probe(port):
     try:
@@ -63,10 +82,10 @@ def stop_child(child):
 def restart_delay(failures):
     return min(300,5*2**min(max(failures-1,0),6))
 
-def supervise(code_root,data_root,*,poll_seconds=10,startup_seconds=90,max_failures=3,clock=time.monotonic,sleep=time.sleep,popen=subprocess.Popen,probe_fn=probe,select=select_port,occupied=None,status=status_write,max_cycles=None):
+def supervise(code_root,data_root,*,poll_seconds=10,startup_seconds=180,max_failures=3,clock=time.monotonic,sleep=time.sleep,popen=subprocess.Popen,probe_fn=probe,select=select_port,occupied=None,status=status_write,max_cycles=None):
     """Restart only our own child; never adopt/kill old or unrelated services."""
     root=Path(data_root);code_root=Path(code_root);attempts=0;cycles=0
-    occupied=occupied or (lambda:any(not available(p) and health(p).get("service")=="ameiva-terminal" for p in WORKSPACE_PORTS))
+    occupied=occupied or (lambda:any(not available(p) and (probe(p).get("service")=="ameiva-terminal" or health(p).get("service")=="ameiva-terminal") for p in WORKSPACE_PORTS))
     while max_cycles is None or cycles<max_cycles:
         if (root/"astronaut_autonomous.stop").exists():
             status(root,state="STOPPED_BY_REQUEST");return 0
@@ -86,11 +105,13 @@ def supervise(code_root,data_root,*,poll_seconds=10,startup_seconds=90,max_failu
             if log.exists() and log.stat().st_size>10_000_000:
                 os.replace(log,root/"astronaut_terminal.previous.log")
             with log.open("a",encoding="utf-8") as output:
-                child=popen([sys.executable,"-u",str(code_root/"noesis_workspace.py"),"--root",str(root),"--port",str(port),"--collect-context"],cwd=code_root,stdout=output,stderr=subprocess.STDOUT)
+                child=popen(backend_command(code_root/"noesis_workspace.py")+["--root",str(root),"--port",str(port),"--collect-context"],cwd=code_root,stdout=output,stderr=subprocess.STDOUT)
                 while child.poll() is None:
                     if (root/"astronaut_autonomous.stop").exists():
                         stop_child(child);status(root,state="STOPPED_BY_REQUEST");return 0
                     p=probe_fn(port);healthy=matches(p,child.pid)
+                    if not healthy:
+                        print(utc(),"pulse mismatch expected",child.pid,"reported",p.get("process_id"),"revision",p.get("desk_revision"),file=output,flush=True)
                     if healthy:
                         was_healthy=True;misses=0
                         if clock()-started>=300:attempts=0
@@ -103,11 +124,13 @@ def supervise(code_root,data_root,*,poll_seconds=10,startup_seconds=90,max_failu
                     elif clock()-started>=startup_seconds:
                         break
                     sleep(poll_seconds)
+                print(utc(),"backend exit or heartbeat timeout",child.pid,child.poll(),file=output,flush=True)
         except KeyboardInterrupt:
             if child is not None:stop_child(child)
             status(root,state="STOPPED")
             return 0
         except OSError as exc:
+            print(utc(),"supervisor error",repr(exc),flush=True)
             status(root,state="RESTART_REQUIRED",error=type(exc).__name__)
         finally:
             if child is not None:stop_child(child)
@@ -133,3 +156,4 @@ def main():
         print("Autonomy unavailable: "+type(exc).__name__,flush=True)
         return 2
 if __name__=="__main__":raise SystemExit(main())
+
