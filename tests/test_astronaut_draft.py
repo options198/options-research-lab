@@ -47,3 +47,16 @@ class LabTest(unittest.TestCase):
             self.assertEqual(len(SYMBOLS),47)
             self.assertEqual(set(data["charts"]),set(SYMBOLS))
             self.assertTrue(all(v["symbol"]==k for k,v in data["charts"].items()))
+
+    def test_friday_cache_survives_weekend(self):
+        from astronaut_research_cache import compact,calendar,stamp
+        from astronaut_horizons import describe
+        at=stamp("2026-12-18T22:00:00Z")
+        bars=[dict(session=str(x.date()),open=100,close=101,high=102,low=99,volume=100,raw_close=101)
+              for x in calendar().sessions_in_range("2026-01-05","2026-12-18")]
+        item=compact("MU",bars,bars,[],at,at.isoformat())
+        item["status"]="COMPLETED_SESSION_CONTEXT"
+        ctx=dict(research_cache_status="OBSERVED_DAILY_CONTEXT",symbols={"MU":item})
+        r=describe(ctx,"2026-12-20T18:00:00Z",["MU"])
+        self.assertEqual(r["rows"][0]["weekly_end"],"2026-12-18")
+        self.assertFalse(describe(ctx,"2026-12-21T22:00:00Z",["MU"])["rows"])
