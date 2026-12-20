@@ -40,6 +40,18 @@ class Synthesis(unittest.TestCase):
         q.update(bid=1,quote_at="2026-12-16T14:54:54Z")
         self.assertFalse(costs(s,"MU"))
 
+    def test_duplicate_isolation(self):
+        q=dict(ticker="MU",contract_id="dup",quote_at=AT,bid=1,ask=2,
+               quote_integrity=dict(metadata_valid=True))
+        s=dict(asof=AT,contracts=dict(report_recent=True,rows=[q,q,dict(q,contract_id="good")]))
+        self.assertEqual([r["contract"] for r in costs(s,"MU")],["good"])
+
+    def test_invalid_cache(self):
+        from astronaut_horizons import consistent
+        self.assertFalse(consistent({}))
+        self.assertFalse(consistent(dict(weekly_close=10,daily_close=10,ema13=8,sma20=7,
+            upper=11,lower=8,weekly_state="BELOW_BOTH",daily_state="INSIDE")))
+
     def test_model_payload(self):
         state=dict(asof=AT,tape=dict(charts={"MU":{"bars":bars()}}))
         local=research("MU",state)
