@@ -48,6 +48,6 @@ class Launch(unittest.TestCase):
         partial=deepcopy(self.feed)
         partial["ticker_ai_coverage"]["symbols"]["0"]["current_model_integrated"]=False
         partial["ticker_ai_coverage"]["model_integrated_reviewed"]=46
-        with patch.object(a,"request",side_effect=[partial,self.feed]),patch.object(a,"resident",return_value=True),patch.object(a,"verify_ai",return_value=True),patch.object(a.time,"sleep") as sleep:
+        with patch("builtins.print"),patch.object(a,"request",side_effect=[partial,self.feed]),patch.object(a,"resident",return_value=True),patch.object(a,"verify_ai",return_value=True),patch.object(a.time,"sleep") as sleep:
             self.assertEqual(a.watch(Mock(ready=lambda:"http://127.0.0.1:8766"),self.digest,self.lock),0)
             sleep.assert_called_once()
