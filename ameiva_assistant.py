@@ -20,6 +20,7 @@ def choose(question,state,last_symbol=None):
     if len(symbols)>5:raise ValueError("Ask about at most five symbols at once.")
     q=question.lower()
     routes=[]
+    if re.search(r"remzz?trades|\bremz\b|sector rotation|group rotation",q):routes+=["rotation"]
     if re.search(r"option|contract|strike|call|put|premium|profit|\bev\b|expiry|expiration",q):routes+=["contracts","dossiers"]
     if re.search(r"chart|technical|vwap|breakout|support|resistance|momentum|trend|selling|rally",q):routes+=["charts","theses"]
     if re.search(r"news|why|catalyst|earning|guidance|fundamental",q):routes+=["news","theses"]
@@ -45,7 +46,7 @@ def research(question,state,last_symbol=None):
             if symbols:
                 for sym in symbols:
                     r=next((r for r in rows if r["ticker"]==sym),None)
-                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r["bar_at"]}; bar session {r.get("session_class","UNKNOWN")}; current session {r.get("current_session","UNKNOWN")}; freshness {r.get("freshness_status","FRESH" if r.get("fresh") else "STALE/UNASSESSED")}; '+("fresh regular-session vendor bar, not a verified quote" if r.get("fresh") else "not a live regular-session observation"))
+                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r.get("bar_at","unavailable")}; bar session {r.get("session_class","UNKNOWN")}; current session {r.get("current_session","UNKNOWN")}; freshness {r.get("freshness_status","FRESH" if r.get("fresh") else "STALE/UNASSESSED")}; '+("fresh regular-session vendor bar, not a verified quote" if r.get("fresh") else "not a live regular-session observation"))
                     else:lines.append(f"{sym}: no scanner observation.")
             else:lines.append(f"Scanner: {sum(bool(r.get('fresh')) for r in rows)} recent bars in {len(rows)} observations; {market.get('status')}.")
         elif route=="charts":
@@ -130,6 +131,16 @@ def research(question,state,last_symbol=None):
             for r in rows[:10]:
                 lines.append(f"{r['ticker']}: {r['hypothesis']}; vs {r['benchmark']} daily/5m/15m relative pp {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])}; missing {', '.join(r['missing']) or 'none in this descriptive screen'}. PASS.")
             if not rows:lines.append("No fresh aligned regular-session trader hypotheses available.")
+        elif route=="rotation":
+            from astronaut_rotation import rotation
+            report=rotation(market,state.get("asof"))
+            selected=[r for r in report["rows"] if keep(r)]
+            data[route]={**report,"rows":selected}
+            lines.append(f"Rotation vs QQQ: {report['status']}. Earlier 10m leader: {report.get('early_leader','unavailable')}. {report['limitation']} PASS.")
+            if report["rows"] and not selected:
+                lines.append("Selected symbol is outside the qualifying follower groups.")
+            for r in selected[:10]:
+                lines.append(f"{r['symbol']} ({r['group']}): {r['state']}. Earlier 10m / latest 5m excess {fmt(r['early_10m_pp'])} / {fmt(r['latest_5m_pp'])} pp. Early resilience {r['early_resilience']}. Peers beating QQQ {r['positive_peers']}/{r['peers']}.")
         elif route=="unified_intelligence":
             from ameiva_unified_r5 import snapshot
             try: report=snapshot(market,state["asof"])
