@@ -11,6 +11,7 @@ from contextlib import closing
 import json, math, sqlite3
 import numpy as np
 import astronaut_benbsp as ben
+import astronaut_learning_r46 as learning
 from ameiva_integrity import calendar, stamp
 from astronaut_research_cache import SYMBOLS, folder, load, write, read, now, finite
 from quant_alpha_library import causal_trend, sector_residual
@@ -150,6 +151,7 @@ def track(root,model,at):
     prices=dict(zip(data["days"],data["prices"]));cal=calendar();basis=model["last_session"]
     with closing(database(root)) as db:
         ben.track(db,model,data,at,cal)
+        learning.track(root,db,model,data,at,cal)
         for version,previous,target,created in db.execute("select version,basis,target,created_at from frozen where symbol=? and target<=? and not exists(select 1 from resolved where resolved.symbol=frozen.symbol and resolved.version=frozen.version and resolved.target=frozen.target)",(s,data["days"][-1])):
             if previous in prices and target in prices and stamp(created)<cal.session_open(target).to_pydatetime() and stamp(data["captured_at"])>=cal.session_close(target).to_pydatetime():
                 actual=float(np.log(prices[target]/prices[previous]))
@@ -171,6 +173,7 @@ def ledger(root,at):
     try:
         with closing(sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as db:
             base["benbsp"]=ben.report(db,at)
+            base["learning"]=learning.report(db,at)
             base["frozen"]=db.execute("select count(*) from frozen where created_at<=? and version=?",(at,VERSION)).fetchone()[0]
             mae={};losses={}
             for payload,actual in db.execute("select f.payload,r.actual_log_return from frozen f join resolved r on f.symbol=r.symbol and f.version=r.version and f.target=r.target where f.created_at<=? and r.resolved_at<=? and f.version=?",(at,at,VERSION)):
@@ -239,15 +242,15 @@ def cycle(root,at=None,batch=2,clock=now):
         benchmark_changed=bool(bench and bench["symbol"]!=s and prior.get("benchmark_captured_at")!=bench["captured_at"] and prior.get("relative_strength",{}).get("status")!="SELF_BENCHMARK")
         unchanged=prior.get("benbsp",{}).get("version")==ben.VERSION and prior.get("version")==VERSION and prior.get("daily_captured_at")==item["captured_at"] and not benchmark_changed
         last=attempts.get(s,{})
-        if unchanged and last.get("status")=="COMPLETE" and last.get("journaled_r39"):continue
+        if unchanged and last.get("status")=="COMPLETE" and last.get("learning_version")==learning.VERSION:continue
         if last.get("at") and (at-stamp(last["at"])).total_seconds()<30:continue
         processed+=1
         try:
             model=compute(root,item,stamp(clock()));rows[s]=model
             from astronaut_recovery_r39 import freeze
-            freeze(folder(root),model)
             track(root,model,stamp(clock()))
-            attempts[s]={"at":stamp(clock()).isoformat(),"status":"COMPLETE","journaled_r39":True}
+            freeze(folder(root),model)
+            attempts[s]={"at":stamp(clock()).isoformat(),"status":"COMPLETE","journaled_r39":True,"learning_version":learning.VERSION}
         except Exception as exc:
             attempts[s]={"at":stamp(clock()).isoformat(),"status":"FAILED_"+type(exc).__name__}
         write(path,doc)

@@ -78,7 +78,9 @@ def remember(root, bundle, engines, observed):
     accepted=(expectation.get("public") is True and expectation.get("rights_cleared") is True
               and expectation.get("source_id") and expectation.get("fingerprint") and
               stamp(expectation["asof"])<=stamp(expectation["available_at"])<stamp(query["published_at"]))
-    context=dict(event_key=key, symbol=symbol, observed=at.isoformat(),
+    reaction=query["features"]["reaction"]["value"]
+    context=dict(reaction_sign=(1 if reaction>0 else -1 if reaction<0 else 0) if accepted else None,
+                 event_key=key, symbol=symbol, observed=at.isoformat(),
                  decision_at=decision.isoformat(), bundle_hash=digest(bundle),
                  expectation_reaction=hypothesis(query) if accepted else "MISSING_PRE_EVENT_EXPECTATIONS", hypothesis_only=True,
                  engine_status={k:engines.get(k,{}).get("status","MISSING_EVIDENCE")

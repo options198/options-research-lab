@@ -180,10 +180,10 @@ if __name__ == "__main__":
         with opener.open(f"http://127.0.0.1:{port}/api/{endpoint}", timeout=20) as response:
             return json.load(response)
     pulse = get("pulse")
-    if (pulse.get("desk_revision") != "R45-INTEGRATED-SHADOW" or
+    if (pulse.get("desk_revision") != "R46-ADAPTIVE-RESEARCH" or
             pulse.get("process_id") != status.get("child_pid") or
             pulse.get("execution_authorized") is not False):
-        raise SystemExit("Owned R45 backend not verified")
+        raise SystemExit("Owned R46 backend not verified")
     feed = get("feed-check")
     coverage = feed["ticker_ai_coverage"]
     report.update(revision=pulse["desk_revision"],asof=feed["asof"],
@@ -192,6 +192,7 @@ if __name__ == "__main__":
                   complete_daily=feed["quant_models"]["coverage"]["complete_daily"],
                   expected=coverage["expected"], model_backed=coverage["model_integrated_reviewed"],
                   fresh_dual=coverage["fresh_dual_reviewed"],
+                  learning=feed.get("quant_ledger",{}).get("learning"),
                   event_ingest=feed.get("event_ingest"),
                   stream=feed.get("stream_state"), shadow=feed.get("shadow_r45"),
                   archive=feed.get("archive_audit_r39",{}).get("result"),
