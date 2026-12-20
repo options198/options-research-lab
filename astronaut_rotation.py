@@ -36,7 +36,7 @@ def rotation(market, asof):
         groups = defaultdict(dict)
         for r in report["rows"]:
             sym, sector = r["symbol"], r["sector"]
-            if sym in {"QQQ", "SPY", "SMH"} or not sector:
+            if sym in {"QQQ", "SPY", "SMH"} or not isinstance(sector,str) or not sector.strip():
                 continue
             pair = windows(raw[sym])
             excess = tuple(a - b for a, b in zip(pair, base))
