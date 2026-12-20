@@ -20,6 +20,8 @@ def choose(question,state,last_symbol=None):
     if len(symbols)>5:raise ValueError("Ask about at most five symbols at once.")
     q=question.lower()
     routes=[]
+    if re.search(r"\bjtsla4\b|weekly support|daily bands|horizon levels|blademap",q):routes+=["horizon_levels"]
+    if re.search(r"remzz?trades|\bremz\b|sector rotation|group rotation",q):routes+=["rotation"]
     if re.search(r"option|contract|strike|call|put|premium|profit|\bev\b|expiry|expiration",q):routes+=["contracts","dossiers"]
     if re.search(r"chart|technical|vwap|breakout|support|resistance|momentum|trend|selling|rally",q):routes+=["charts","theses"]
     if re.search(r"news|why|catalyst|earning|guidance|fundamental",q):routes+=["news","theses"]
@@ -45,7 +47,7 @@ def research(question,state,last_symbol=None):
             if symbols:
                 for sym in symbols:
                     r=next((r for r in rows if r["ticker"]==sym),None)
-                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r["bar_at"]}; bar session {r.get("session_class","UNKNOWN")}; current session {r.get("current_session","UNKNOWN")}; freshness {r.get("freshness_status","FRESH" if r.get("fresh") else "STALE/UNASSESSED")}; '+("fresh regular-session vendor bar, not a verified quote" if r.get("fresh") else "not a live regular-session observation"))
+                    if r:lines.append(f'{sym}: observed price {fmt(r["price"])}, daily change {fmt(r["change"])}%; bar {r.get("bar_at","unavailable")}; bar session {r.get("session_class","UNKNOWN")}; current session {r.get("current_session","UNKNOWN")}; freshness {r.get("freshness_status","FRESH" if r.get("fresh") else "STALE/UNASSESSED")}; '+("fresh regular-session vendor bar, not a verified quote" if r.get("fresh") else "not a live regular-session observation"))
                     else:lines.append(f"{sym}: no scanner observation.")
             else:lines.append(f"Scanner: {sum(bool(r.get('fresh')) for r in rows)} recent bars in {len(rows)} observations; {market.get('status')}.")
         elif route=="charts":
@@ -130,6 +132,26 @@ def research(question,state,last_symbol=None):
             for r in rows[:10]:
                 lines.append(f"{r['ticker']}: {r['hypothesis']}; vs {r['benchmark']} daily/5m/15m relative pp {fmt(r['relative_daily_pp'])}/{fmt(r['relative_5m_pp'])}/{fmt(r['relative_15m_pp'])}; missing {', '.join(r['missing']) or 'none in this descriptive screen'}. PASS.")
             if not rows:lines.append("No fresh aligned regular-session trader hypotheses available.")
+        elif route=="horizon_levels":
+            from astronaut_horizons import describe
+            report=describe(context,state.get("asof"),symbols)
+            data[route]=report
+            lines.append("Adjusted historical closes: "+report["status"]+". Institutional positioning unavailable. No intraday trigger or options valuation. PASS.")
+            for r in report["rows"][:10]:
+                lines.append(f"{r['symbol']} weekly {r['weekly_end']} close {fmt(r['weekly_close'])} {r['weekly_state']} (13 EMA {fmt(r['ema13'])}, 20 SMA {fmt(r['sma20'])}). Daily {r['daily_end']} close {fmt(r['daily_close'])} {r['daily_state']} (20-day bands {fmt(r['lower'])} to {fmt(r['upper'])}).")
+            for sym in symbols:
+                if not any(r["symbol"]==sym for r in report["rows"]):
+                    lines.append(f"{sym} horizons unavailable. Need refreshed daily history and 26 complete weekly endpoints.")
+        elif route=="rotation":
+            from astronaut_rotation import rotation
+            report=rotation(market,state.get("asof"))
+            selected=[r for r in report["rows"] if keep(r)]
+            data[route]={**report,"rows":selected}
+            lines.append(f"Rotation vs QQQ: {report['status']}. Earlier 10m leader: {report.get('early_leader','unavailable')}. {report['limitation']} PASS.")
+            if report["rows"] and not selected:
+                lines.append("Selected symbol is outside the qualifying follower groups.")
+            for r in selected[:10]:
+                lines.append(f"{r['symbol']} ({r['group']}): {r['state']}. Earlier 10m / latest 5m excess {fmt(r['early_10m_pp'])} / {fmt(r['latest_5m_pp'])} pp. Early resilience {r['early_resilience']}. Peers beating QQQ {r['positive_peers']}/{r['peers']}.")
         elif route=="unified_intelligence":
             from ameiva_unified_r5 import snapshot
             try: report=snapshot(market,state["asof"])
@@ -171,6 +193,11 @@ def research(question,state,last_symbol=None):
         lines.append(f"Daily sample {day.get('daily_bars',0)} through {day.get('last_session','unavailable')}; 5/20-session returns {fmt(day.get('returns_pct',{}).get('5'))}% / {fmt(day.get('returns_pct',{}).get('20'))}%; realized volatility {fmt(day.get('realized_vol_20_pct'))}%; 20-session relative vs SPY {fmt(day.get('relative_20_pp'))} pp.")
         lines.append("On-demand bull evidence: "+"; ".join(day.get("bull",[]))+" | Bear evidence: "+"; ".join(day.get("bear",[])))
         lines.append("Historical regime analogs are exploratory and cannot determine contract EV without verified option evidence. "+day.get("limitations","Daily history unavailable."))
+    if symbols:
+        from astronaut_synthesis import synthesis, summary
+        data["synthesis"]=synthesis(state,symbols)
+        lines[:0]=summary(data["synthesis"])
+        routes.append("synthesis")
     local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
                   "answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
     dossier=state.get("dossier") or build_dossier(state)

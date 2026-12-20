@@ -86,6 +86,7 @@ def collect(root,*,symbols=UNIVERSE,provider=None,news=True):
     symbols=list(dict.fromkeys(symbols))
     if not symbols or len(symbols)>40 or any(s not in UNIVERSE for s in symbols):
         raise ValueError("unsupported context universe")
+    from astronaut_horizons import levels
     started=datetime.now(timezone.utc)
     prices={};errors={};news_items={};tickers={};charts={}
     for s in symbols:
@@ -108,7 +109,7 @@ def collect(root,*,symbols=UNIVERSE,provider=None,news=True):
             "started_at":started.isoformat(),"status":"DESCRIPTIVE_UNVERIFIED","errors":errors,
             "independent_validation":False,"training_authorized":False,"execution_authorized":False,
             "symbols":{s:dict(metrics(rows,prices.get(BENCHMARK.get(s,"QQQ"),{})),
-                               benchmark=BENCHMARK.get(s,"QQQ"),headlines=news_items.get(s,[]))
+                               horizon_levels=levels(rows,started),benchmark=BENCHMARK.get(s,"QQQ"),headlines=news_items.get(s,[]))
                        for s,rows in prices.items() if rows}}
     # Unique snapshots preserve history; atomically expose latest only after full write.
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
