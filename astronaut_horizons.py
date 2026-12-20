@@ -77,6 +77,20 @@ def describe(context, asof, symbols):
     result = dict(status="WAIT_CONTEXT", rows=[], decision="PASS", execution_authorized=False)
     try:
         at = stamp(asof)
+        if context.get("research_cache_status")=="OBSERVED_DAILY_CONTEXT":
+            from astronaut_research_cache import expected
+            end = expected(at)
+            items = context.get("symbols",{})
+            for sym in symbols or sorted(items):
+                row = items.get(sym,{})
+                h = row.get("horizon_levels")
+                if (row.get("symbol")==sym and row.get("status")=="COMPLETED_SESSION_CONTEXT"
+                        and end and end==row.get("last_session") and consistent(h)
+                        and h.get("daily_end")==end and stamp(row["captured_at"])<=at
+                        and h.get("weekly_end")==endpoints(stamp(end+"T17:00:00Z").date()+timedelta(days=1))[1][-1]):
+                    result["rows"].append(dict(h,symbol=sym))
+            if result["rows"]:
+                return dict(result,status="DESCRIPTIVE_UNVERIFIED")
         captured = stamp(context["captured_at"])
         start = stamp(context["started_at"])
         if (context.get("status") != "DESCRIPTIVE_UNVERIFIED" or start > captured
