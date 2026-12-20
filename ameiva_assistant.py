@@ -193,6 +193,11 @@ def research(question,state,last_symbol=None):
         lines.append(f"Daily sample {day.get('daily_bars',0)} through {day.get('last_session','unavailable')}; 5/20-session returns {fmt(day.get('returns_pct',{}).get('5'))}% / {fmt(day.get('returns_pct',{}).get('20'))}%; realized volatility {fmt(day.get('realized_vol_20_pct'))}%; 20-session relative vs SPY {fmt(day.get('relative_20_pp'))} pp.")
         lines.append("On-demand bull evidence: "+"; ".join(day.get("bull",[]))+" | Bear evidence: "+"; ".join(day.get("bear",[])))
         lines.append("Historical regime analogs are exploratory and cannot determine contract EV without verified option evidence. "+day.get("limitations","Daily history unavailable."))
+    if symbols:
+        from astronaut_synthesis import synthesis, summary
+        data["synthesis"]=synthesis(state,symbols)
+        lines[:0]=summary(data["synthesis"])
+        routes.append("synthesis")
     local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
                   "answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
     dossier=state.get("dossier") or build_dossier(state)
