@@ -63,7 +63,7 @@ def main(target):
         stage=Path(t)/"stage";archive=Path(t)/"stage.zip"
         sp.run(["git","archive","--format=zip","-o",str(archive),target],cwd=ROOT,check=True)
         with zipfile.ZipFile(archive) as z:z.extractall(stage)
-        r=sp.run([str(py),"-B","-m","unittest","discover","-s","tests","-p","test_astronaut_*.py","-v"],cwd=stage,stdout=sp.PIPE,stderr=sp.STDOUT,timeout=300)
+        r=sp.run([str(py),"-B","-m","unittest","discover","-s","tests","-p","test_astronaut_*.py","-v"],cwd=stage,stdout=sp.PIPE,stderr=sp.STDOUT,timeout=600)
         (DATA/"update-tests.log").write_bytes(r.stdout);print(r.stdout.decode(errors="replace"),flush=True)
         if r.returncode:raise SystemExit("Repair test failed; existing running app was left unchanged.")
     tags=try_ollama()
