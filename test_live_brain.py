@@ -175,3 +175,42 @@ class Live(unittest.TestCase):
         b.pending["US.SPY"]=(T,a.packet("US.SPY",*samples("US.SPY"),T,bounds),bounds[1])
         b.step(T)
         self.assertIn("TimeoutError",b.failures["US.SPY"])
+
+    def test_overnight_restart_and_open(self):
+        import astronaut_overnight as night
+        def runner(data,session,stamp):
+            key=next(iter(data))
+            r=dict(inputs=data,cited=[key],model="qwen3:4b-instruct",tokens=45,input_hash="f"*64)
+            return dict(receipt=r,market_inference=True,execution_authorized=False,decision="PASS",sources=data,answer="Historical only")
+        codes=o.universe()
+        with tempfile.TemporaryDirectory() as root:
+            cp=night.Checkpoint("2026-12-21",Path(root))
+            b=a.Brain(codes,runner)
+            b.phase="CLOSED"
+            b.checkpoint=cp
+            for n in range(47):
+                at=datetime.fromisoformat("2026-12-21T23:40:00-05:00")+timedelta(minutes=n)
+                b.daily={c[3:]:dict(date=at.date(),session=cp.target,analogs={}) for c in codes}
+                if n==21:
+                    b=a.Brain(codes,runner)
+                    b.phase="CLOSED"
+                    b.checkpoint=cp
+                    b.closed_reviews=cp.restore(codes)
+                    self.assertEqual(len(b.closed_reviews),21)
+                    b.daily={c[3:]:dict(date=at.date(),session=cp.target,analogs={}) for c in codes}
+                b.step(at)
+            self.assertEqual(len(cp.restore(codes)),47)
+            self.assertFalse(night.Checkpoint("2026-12-22",Path(root)).restore(codes))
+            opened=datetime.fromisoformat("2026-12-22T08:30:00-06:00")
+            cal=types.SimpleNamespace(session_bounds=lambda day:(opened,opened+timedelta(hours=6.5)))
+            with patch.dict(sys.modules,ameiva_integrity=cal):
+                self.assertFalse(night.session(opened-timedelta(seconds=1)))
+                self.assertTrue(night.session(opened))
+                b.update({}, {}, {}, {},opened,["<section></section>"]*47)
+                self.assertEqual(b.phase,"REGULAR")
+                self.assertFalse(b.full or b.pending)
+                self.assertEqual(len(b.closed_reviews),47)
+
+    def test_reject_false_checkpoint(self):
+        from astronaut_overnight import valid
+        self.assertFalse(valid("US.QQQ",dict(session="2026-12-21",receipt={}),"2026-12-21"))
