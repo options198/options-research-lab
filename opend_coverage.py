@@ -150,6 +150,19 @@ def draw(codes, rows, bars, pairs, books, errors, sdk, stamp, port, pins):
     return [f"<p>Port {port} · {summary}</p>Age checks only: 15s quotes and both book sides, 360s bars. Near-money pair at discovery.", *pinned, *sections], summary
 
 
+def accept_book(books,code,candidate,stamp):
+    try:
+        if not book(candidate,code,stamp).startswith("bid $"):
+            return
+        old=books.get(code)
+        if old and any(age(candidate[key],stamp)>age(old[key],stamp)
+                       for key in ("svr_recv_time_bid","svr_recv_time_ask")):
+            return
+        books[code]=candidate
+    except (ValueError,TypeError,KeyError,IndexError,OverflowError):
+        return
+
+
 def monitor(ctx, sdk, port, codes, brain=None):
     day = now().astimezone(NY).date()
     pins = [c for c in OPTIONS if datetime.strptime(c.split(".")[1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")[:6],"%y%m%d").date() >= day]
@@ -210,7 +223,7 @@ def monitor(ctx, sdk, port, codes, brain=None):
             except (KeyError, ValueError, TypeError, OverflowError) as exc:
                 errors[c,"chain"] = reason(exc)
                 pending.append(c)
-        for _ in range(5):
+        for _ in range(min(10,len(codes))):
             c = codes[index % len(codes)]
             index += 1
             if (c,st.K_5M) in active:
@@ -218,25 +231,41 @@ def monitor(ctx, sdk, port, codes, brain=None):
                 if ret == 0:
                     # Some gateways include a future-labelled interval. Never use it.
                     stamp=now()
-                    bars[c]=[]
+                    valid=[]
                     for item in frame.to_dict("records"):
                         try:
                             age(item["time_key"],stamp)
                         except (ValueError,TypeError,KeyError):
                             continue
-                        bars[c].append(item)
+                        valid.append(item)
+                    if valid:
+                        bars[c]=valid
+                        errors.pop((c,st.K_5M),None)
+                    else:
+                        errors[c,st.K_5M]="No valid provider timestamps"
                 else:
-                    bars.pop(c,None)
                     errors[c,st.K_5M] = html.escape(str(frame)[:100])
         wanted=list(dict.fromkeys(pins+[o for pair in pairs.values() for o in pair]))
         if streaming and wanted:
-            books.update(pushed.copy())
-            wanted=[wanted[(book_index+j)%len(wanted)] for j in range(min(4,len(wanted)))]
-            book_index+=4
+            # Consume each push once. A cached callback must not overwrite later polls.
+            for key in list(pushed):
+                candidate=pushed.pop(key,None)
+                if candidate is not None:
+                    accept_book(books,key,candidate,now())
+            rotated=wanted[book_index:]+wanted[:book_index]
+            def needs_poll(c):
+                try:
+                    return not book(books[c],c,now()).startswith("bid $")
+                except (TypeError,ValueError,KeyError,IndexError,OverflowError):
+                    return True
+            book_index=(book_index+8)%len(wanted)
+            wanted=sorted(rotated,key=lambda c:not needs_poll(c))[:8]
         for c in wanted:
             if c in active:
                 ret,data = ctx.get_order_book(c,num=1)
-                books[c] = data if ret == 0 else None
+                if ret==0:
+                    accept_book(books,c,data,now())
+                    errors.pop((c,st.ORDER_BOOK),None)
                 if ret:
                     errors[c,st.ORDER_BOOK] = html.escape(str(data)[:100])
         if brain is not None:
