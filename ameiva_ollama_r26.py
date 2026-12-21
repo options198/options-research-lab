@@ -62,6 +62,7 @@ def chat(system,payload,schema,transport,*,max_tokens=500,timeout=120,num_ctx=81
         # Older local servers can reject structured schemas; one JSON-mode retry only.
         # Caller still validates model generation receipt and all mandatory evidence.
         body=dict(body,format="json",messages=[dict(body["messages"][0],content=system+" JSON schema: "+json.dumps(schema)),body["messages"][1]])
+        body.pop("think",None)
         result=transport("/api/chat",body,timeout)
     if result.get("done") is not True or result.get("done_reason")=="length":raise ValueError("incomplete inference")
     parsed=json.loads(result["message"]["content"])
