@@ -98,6 +98,9 @@ def spot(row, stamp):
 def contracts(ctx, code, value, day):
     rows = checked(ctx.get_option_chain(code, start=day.isoformat(),
                         end=(day+timedelta(days=14)).isoformat())).to_dict("records")
+    if os.getenv("ASTRONAUT_REMOTE")=="1":
+        # The research screen requires a full session of remaining time.
+        rows=[r for r in rows if str(r.get("strike_time",""))>day.isoformat()]
     pair = select(rows, code[3:], value, day, per_side=1)
     if len(pair) != 2:
         raise ValueError("No eligible call/put pair")
