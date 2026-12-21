@@ -14,6 +14,8 @@ def handler(base):
         def do_GET(self):
             if self.authorized():return super().do_GET()
             if self.path!="/" or self.headers.get("Host")!=self.server.local:return self.send_error(403)
+            if getattr(self.server,"private",False):
+                return self.send(b"""<meta name=viewport content="width=device-width,initial-scale=1"><body style="background:#091627;color:white;font:17px system-ui;padding:8%"><h2>Astronaut</h2>Private network verified. Enter the code displayed on your PC.<form action=/pair method=post><input style="font-size:18px" name=code type=password required placeholder="Pairing code"><button>Pair phone</button></form>""","text/html")
             self.send(b"""<meta name=viewport content="width=device-width,initial-scale=1"><body style="background:#091627;color:white;font:17px system-ui;padding:8%"><h2>Astronaut</h2>Check the certificate fingerprint on your PC before pairing.<form action=/pair method=post><input style="font-size:18px" name=code type=password required placeholder="PC pairing code"><button>Pair phone</button></form>""","text/html")
         def do_POST(self):
             srv=self.server
