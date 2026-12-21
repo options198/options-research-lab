@@ -106,3 +106,42 @@ class Live(unittest.TestCase):
         data=a.packet("US.QQQ",*samples("US.QQQ"),T,bounds)
         with tempfile.TemporaryDirectory() as root,patch.object(a.llm,"_LOCK",ModelLock(Path(root))),patch.dict(os.environ,AMEIVA_ENABLE_LOCAL_LLM="1"),patch.object(a.llm,"request",return_value=dict(model="wrong",done=True,eval_count=1)):
             self.assertFalse(a.local_review(data,"REGULAR",T)["market_inference"])
+
+    def test_live_receipts_all_symbols(self):
+        class Clock(datetime):
+            @classmethod
+            def now(cls,tz=None):
+                return T.astimezone(tz)
+        codes=o.universe()
+        b=a.Brain(codes)
+        for c in codes:
+            b.pending[c]=(T,a.packet(c,*samples(c),T,bounds),bounds[1])
+        partial=False
+        def reply(path,body,timeout):
+            obs=json.loads(body["messages"][1]["content"])["observations"]
+            refs=[next(iter(obs))] if partial else list(obs)
+            msg=dict(interpretation="Offline test",countercase="Other outcome",missing_evidence="No calibration",sources=refs)
+            return dict(done=True,model=body["model"],eval_count=33,message=dict(content=json.dumps(msg)))
+        with tempfile.TemporaryDirectory() as root,patch.object(a.llm,"_LOCK",ModelLock(Path(root))),patch.dict(os.environ,AMEIVA_ENABLE_LOCAL_LLM="1",AMEIVA_OLLAMA_MODEL="qwen3:4b-instruct"),patch.object(a.llm,"request",side_effect=reply),patch.object(a,"datetime",Clock):
+            for _ in codes:
+                b.step(T)
+            self.assertEqual(len(b.full),47)
+            for c,r in b.full.items():
+                self.assertTrue(a.required(c)<=set(r["cited"]))
+                self.assertEqual(r["tokens"],33)
+            b.full.clear()
+            partial=True
+            b.step(T)
+            self.assertFalse(b.full)
+            partial=False
+            for _,data,_ in b.pending.values():
+                data.pop("put")
+            b.step(T)
+            self.assertFalse(b.full)
+
+    def test_reject_older_book(self):
+        _,_,pair,books=samples("US.QQQ")
+        c=pair[0]
+        prev=books[c]
+        o.accept_book(books,c,dict(prev,svr_recv_time_bid=(T-timedelta(seconds=5)).isoformat()),T)
+        self.assertIs(books[c],prev)
