@@ -303,10 +303,14 @@ class Brain:
             review=self.results.get(c)
             if review:
                 t,answer=review
+                audit[c]["review"]=dict(asof=t.isoformat(),answer=answer)
                 desc+=f"<p>Historical Qwen review · inputs {t.astimezone(NY):%m-%d %H:%M:%S} ET · PASS<br>{html.escape(answer)}</p>"
             lines[i]=lines[i].replace("</section>","<br>"+desc+"</section>")
         self.pending=pending
         if self.worker.is_alive():
+            from astronaut_desk import capture
+            try:capture(self,bars,stamp)
+            except (ValueError,TypeError,OSError) as e:print("Snapshot failed",type(e).__name__)
             dest=Path.home()/"Astronaut-Verification.json"
             try:
                 tmp=dest.with_suffix(".tmp")
