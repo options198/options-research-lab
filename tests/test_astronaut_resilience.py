@@ -96,3 +96,31 @@ class Supervisor(unittest.TestCase):
                             select=lambda:8766,max_cycles=1)
             self.assertIn("7 PROCESS_EXIT",Path(root,"astronaut_terminal.log").read_text())
             child.terminate.assert_not_called()
+
+
+class Continuity(unittest.TestCase):
+    def test_miss_and_replacement_reset_measurement(self):
+        import update_r46 as update
+        t=[0]
+        def sleep(n):
+            t[0]+=n
+        def ready(fetch):
+            if t[0]==30:
+                return None
+            fetch("local")
+            return "desk"
+        def pulse(url,timeout):
+            return dict(process_id=3 if t[0]<70 else 4,local_qwen_enabled=True,
+                        worker_initialization={"phase":"WORKERS_REGISTERED"})
+        with patch.object(update,"local_json",pulse):
+            _,p=update.stable(Mock(ready=ready),lambda:t[0],sleep)
+        self.assertEqual((p["process_id"],t[0]),(4,370))
+
+    def test_no_false_success_during_outage(self):
+        import update_r46 as update
+        t=[0]
+        def sleep(n):
+            t[0]+=n
+        with self.assertRaises(RuntimeError):
+            update.stable(Mock(ready=lambda fetch:None),lambda:t[0],sleep)
+        self.assertEqual(t[0],600)

@@ -71,6 +71,9 @@ def tape():
             if ctx:ctx.close()
         time.sleep(60)
 def worker():
+    # Bound native math parallelism per worker on low-core Windows machines.
+    for name in ("OPENBLAS_NUM_THREADS","MKL_NUM_THREADS","OMP_NUM_THREADS","NUMEXPR_NUM_THREADS"):
+        os.environ[name]="1"
     from setup_ameiva import profile
     key=profile(ROOT,{'AMEIVA_MOOMOO_EXISTING_RIGHTS':'1'})[1]
     env=Path(os.environ['LOCALAPPDATA'])/'Ameiva'/'environments'/('py313-'+key)

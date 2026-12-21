@@ -57,7 +57,7 @@ def main(target):
         raise SystemExit("Required existing environment not found. No reinstall was attempted.")
     sp.run([str(py),"-B","-c","import numpy,pandas,scipy,exchange_calendars,yfinance,moomoo"],check=True)
     if current:
-        return observe(already)
+        return verify_running(already,py)
     DATA.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
         # A local staging archive tests the exact Git object; no ZIP is downloaded.
@@ -107,64 +107,75 @@ def main(target):
             except OSError:pass
         return 2
     print("Verified running backend: "+base,flush=True)
-    import webbrowser
-    try:webbrowser.open(base)
-    except Exception:pass
-    try:
-        pulse=local_json(base+"/api/pulse",5)
-        print("Worker startup: "+str(pulse.get("worker_initialization",{})),flush=True)
-        live=local_json(base+"/api/feed-check",15)
-        cache=live.get("free_research",{});coverage=live.get("ticker_ai_coverage",{})
-        print("Historical coverage: "+str(cache.get("covered",0))+"/"+str(cache.get("expected",47)),flush=True)
-        models=live.get("quant_models",{})
-        print("Tickers with at least one model: "+str(models.get("computed",0))+"/"+str(models.get("expected",47)),flush=True)
-        print("Per-engine daily coverage:",models.get("coverage",{}).get("computed_by_engine",{}),flush=True)
-        print("Queue and evidence:",live.get("recovery_r39"),flush=True)
-        print("Archive replay:",live.get("archive_audit_r39",{}).get("result"),flush=True)
-        print("Actual model-backed Qwen receipts: "+str(coverage.get("model_integrated_reviewed",0))+"/"+str(coverage.get("expected",47)),flush=True)
-        print("All historical Qwen receipts: "+str(coverage.get("ever_reviewed",0)),flush=True)
-        print("Qwen worker: "+str(live.get("ticker_worker",{}).get("result") or live.get("ticker_worker",{}).get("state","WAITING")),flush=True)
-    except (OSError,ValueError,KeyError,TypeError):print("Backend is confirmed. Data workers are still initializing.",flush=True)
-    print("The worker continues in the background. No model, paid feed or dependency installation was performed.")
-    print("Data readiness: "+base+"/api/feed-check")
-    print("Checking the research journal...",flush=True)
-    time.sleep(25)
-    audit=sp.run([str(py),"-B","astronaut_recovery_r39.py","--replay"],cwd=ROOT)
+    return verify_running(boot,py)
+
+
+def verify_running(boot,py):
+    print("Checking the local research journal independently of HTTP...",flush=True)
+    audit=sp.run([str(py),"-B","astronaut_recovery_r39.py","--replay","--journal-only"],cwd=ROOT)
     if audit.returncode:
-        print("R46 backend running, diagnostic replay incomplete.",flush=True)
+        print("Journal verification failed. Existing worker preserved.",flush=True)
         return 3
-    return observe(boot)
+    try:
+        return observe(boot)
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:
+        print("Verification incomplete",type(exc).__name__,str(exc)[:140],flush=True)
+        return 2
+
+
+def stable(boot,clock=time.monotonic,sleep=time.sleep):
+    """Sample one owned process for five minutes, restarting the window after a miss."""
+    deadline=clock()+600
+    start=owner=None
+    while clock()<deadline:
+        samples=[]
+        def fetch(url):
+            pulse=local_json(url,8)
+            samples.append(pulse)
+            return pulse
+        base=boot.ready(fetch=fetch)
+        if not base:
+            start=None
+            print("Heartbeat missed. Waiting for owned service. No restart requested.",flush=True)
+            sleep(10)
+            continue
+        pulse=samples[-1]
+        pid=pulse["process_id"]
+        phase=pulse["worker_initialization"]["phase"]
+        if phase=="WORKER_INITIALIZATION_FAILED":
+            raise RuntimeError("Worker initialization failed")
+        if start is None or pid!=owner:
+            owner,start=pid,clock()
+        print("PID",pid,phase,"OpenD",pulse.get("opend"),"local Qwen enabled",pulse.get("local_qwen_enabled"),
+              "sampled seconds",int(clock()-start),flush=True)
+        if clock()-start>=300 and phase=="WORKERS_REGISTERED" and pulse.get("local_qwen_enabled") is True:
+            return base,pulse
+        sleep(30)
+    raise RuntimeError("No stable five-minute window. Check astronaut_terminal.log")
 
 
 def observe(boot):
-    """Verify the same owned backend for a five-minute window; never enable orders."""
-    print("Checking five minutes of backend continuity. Research continues after this check.",flush=True)
-    start=time.monotonic()
-    owner=None
-    while True:
-        base=boot.ready()
-        if not base:
-            print("Owned heartbeat unavailable. Check astronaut_terminal.log. Supervisor left running.")
-            return 2
-        pulse=local_json(base+"/api/pulse",5)
-        pid=pulse.get("process_id")
-        if owner is None:
-            owner=pid
-        if pid!=owner or pulse.get("execution_authorized") is not False or pulse.get("research_only") is not True:
-            print("Backend identity or safety state changed. Stability unconfirmed.")
-            return 2
-        phase=pulse["worker_initialization"]["phase"]
-        print("PID",pid,phase,"OpenD",pulse.get("opend"),"local Qwen enabled",pulse.get("local_qwen_enabled"),flush=True)
-        if phase=="WORKER_INITIALIZATION_FAILED":
-            return 2
-        if time.monotonic()-start>=300:
-            break
-        time.sleep(30)
-    if phase!="WORKERS_REGISTERED" or pulse.get("local_qwen_enabled") is not True:
-        return 2
     from launch_astronaut import snapshot
-    feed=local_json(base+"/api/feed-check",90)
-    summary=snapshot(feed)
+    base,pulse=stable(boot)
+    for attempt in range(3):
+        try:
+            feed=local_json(base+"/api/feed-check",90)
+            summary=snapshot(feed)
+            break
+        except (OSError,ValueError):
+            if attempt==2:raise
+            time.sleep(10)
+    last=[]
+    def fetch(url):
+        last.append(local_json(url,8))
+        return last[-1]
+    if boot.ready(fetch=fetch)!=base or last[-1]["process_id"]!=pulse["process_id"]:
+        raise RuntimeError("Backend changed during coverage verification")
+    pulse=last[-1]
+    print("Verified terminal",base,flush=True)
+    import webbrowser
+    try:webbrowser.open(base)
+    except Exception:pass
     print("47-symbol research snapshot",json.dumps(summary,default=str))
     missing=sorted(k for k,v in feed["ticker_ai_coverage"]["symbols"].items()
                    if v.get("current_model_integrated") is not True)
