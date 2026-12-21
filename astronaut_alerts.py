@@ -50,25 +50,40 @@ def candidates(data,now):
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kw):return None
 
-def notify(topic):
+def notify(topic,*,test=False):
     if not re.fullmatch("[a-f0-9]{48}",topic):raise ValueError("Invalid notification topic")
-    req=Request("https://ntfy.sh/"+topic,data=b"New research candidate. Check the private desk for current status.",headers={"Cache":"no"})
+    req=Request("https://ntfy.sh/"+topic,data=b"Astronaut notification test. No market signal." if test else b"New research candidate. Check the private desk for current status.",headers={"Cache":"no"})
     with build_opener(NoRedirect()).open(req,timeout=6) as response:
         return response.status==200
+
+_test_lock=threading.Lock()
+_test_after=0
+
+def test_delivery():
+    global _test_after
+    topic=os.getenv("ASTRONAUT_NOTIFY_TOPIC")
+    if not topic:return "Notifications disabled"
+    with _test_lock:
+        if time.monotonic()<_test_after:return "Wait one minute before testing again"
+        _test_after=time.monotonic()+60
+    try:
+        if notify(topic,test=True):return "Accepted by ntfy. Check your phone for the test message."
+    except Exception:pass
+    return "Notification request failed"
 
 def start(state):
     topic=os.getenv("ASTRONAUT_NOTIFY_TOPIC")
     if not topic:return
     def loop():
         recent={}
-        previous=set()
+        previous={}
         next_send=0
         while True:
             try:
                 picks=state()["alerts"]
-                active={a["contract"] for a in picks}
+                active={a["contract"]:a["asof"] for a in picks}
                 at=time.monotonic()
-                eligible=[c for c in active & previous if recent.get(c,0)<at]
+                eligible=[c for c in active.keys() & previous.keys() if active[c]!=previous[c] and recent.get(c,0)<at]
                 previous=active
                 if eligible and at>=next_send:
                     next_send=at+300
@@ -76,7 +91,7 @@ def start(state):
                         recent.update({c:at+1800 for c in eligible})
                         print("Private desk reminder sent",flush=True)
             except Exception as ex:
-                previous=set()
+                previous={}
                 print("Alert check failed",type(ex).__name__,flush=True)
             time.sleep(7)
     threading.Thread(target=loop,daemon=True).start()
