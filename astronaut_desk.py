@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from astronaut_opend import NY, age
+import astronaut_broker as broker
 from opend_coverage import universe
 
 ROOT=Path.home()/"AstronautData"
@@ -62,7 +63,7 @@ def capture(brain,bars,stamp):
         try:journal(output,stamp)
         except (ValueError,sqlite3.Error) as e:print("Memory write skipped",type(e).__name__)
     temp=SNAP.with_suffix(".tmp")
-    temp.write_text(json.dumps(dict(at=stamp.timestamp(),data=output),allow_nan=False),encoding="utf8")
+    temp.write_text(json.dumps(dict(at=stamp.timestamp(),data=output,metrics=getattr(brain,"metrics",{})),allow_nan=False),encoding="utf8")
     os.replace(temp,SNAP)
 
 def current(record,now):
@@ -72,7 +73,7 @@ def current(record,now):
     out=dict(quote=quote)
     for side in ("call","put"):
         v=packet.get(side)
-        if v and max(age(v[k],now) for k in ("bid_time","ask_time"))<=15:out[side]=v
+        if v and max(age(v[k],now) for k in ("bid_time","ask_time"))<=15:out[side]=dict(v)
     bars=record.get("bars",[])
     if bars and age(bars[-1][0],now)<=360:
         out["bars"]=bars
@@ -113,11 +114,13 @@ def state():
             row["analogs"]=row["history"].get("receipt",{}).get("inputs",{}).get("daily_"+s,{}).get("historical_analogs",{})
             row["history"]={k:row["history"].get(k) for k in ("answer","session")}
         if live:
-            try:row.update(current(snap["data"].get(code,{}),now))
+            try:
+                row.update(current(snap["data"].get(code,{}),now))
+                broker.enrich(s,row,snap.get("metrics",{}),bars,now)
             except (KeyError,ValueError,TypeError):pass
         rows[s]=row
     memory=sorted([p.stem for p in (ROOT/"overnight").glob("*.json") if re.fullmatch(r"\d{4}-\d{2}-\d{2}",p.stem)],reverse=True)
-    return dict(scores=scores(),memory=memory,phase=phase,at=audit.get("asof"),status=audit.get("status"),probe=audit.get("probe"),
+    return dict(portfolio=broker.portfolio(),scores=scores(),memory=memory,phase=phase,at=audit.get("asof"),status=audit.get("status"),probe=audit.get("probe"),
                 full=audit.get("full_since_connect",0),rows=rows)
 
 def ask(symbol,q,prior):
@@ -159,7 +162,7 @@ class Desk(BaseHTTPRequestHandler):
         if self.path=="/state":return self.send(state())
         return self.send_error(404)
     def do_POST(self):
-        if self.path!="/ask" or self.headers.get("Host")!=self.server.local or self.headers.get("Origin")!="http://"+self.server.local:return self.send_error(403)
+        if self.path!="/ask" or self.headers.get("Host")!=self.server.local or self.headers.get("Origin")!=self.server.scheme+"://"+self.server.local:return self.send_error(403)
         try:
             n=int(self.headers["Content-Length"])
             if not 0<n<10000:return self.send_error(400)
@@ -172,5 +175,12 @@ class Desk(BaseHTTPRequestHandler):
 def serve():
     srv=ThreadingHTTPServer(("127.0.0.1",8787),Desk)
     srv.local="127.0.0.1:8787"
+    srv.scheme="http"
+    if os.environ.get("ASTRONAUT_READ_POSITIONS")=="1":
+        threading.Thread(target=broker.poll,daemon=True).start()
+    if os.environ.get("ASTRONAUT_PHONE_IP"):
+        from astronaut_phone import serve_phone
+        try:serve_phone(Desk,os.environ["ASTRONAUT_PHONE_IP"])
+        except Exception as exc:print("Phone unavailable",type(exc).__name__,flush=True)
     threading.Thread(target=srv.serve_forever,daemon=True).start()
     return "http://"+srv.local+"/"
