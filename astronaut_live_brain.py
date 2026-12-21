@@ -135,6 +135,7 @@ class Brain:
         self.daily={}
         self.daily_status="pending"
         self.closed_reviews={}
+        self.checkpoint=None
         self.phase="STARTING"
         self.failures={}
         self.worker=threading.Thread(target=self.loop,daemon=True)
@@ -156,16 +157,26 @@ class Brain:
             key="daily_"+c[3:]
             if not d or d["date"]!=day or self.closed_reviews.get(c,{}).get("session")==d["session"]:
                 continue
+            cp=self.checkpoint
             self.status="Historical review "+c
             result=self.runner({key:dict(symbol=c,last_session=d["session"],historical_analogs=d["analogs"])},
                                "CLOSED_HISTORICAL_ONLY",at)
-            if self.generation!=gen or self.phase!="CLOSED":
+            if self.generation!=gen or self.phase!="CLOSED" or cp is not self.checkpoint:
                 return
             self.cursor=(i+1)%len(self.codes)
             if (result.get("market_inference") is True and result.get("execution_authorized") is False
                 and result.get("decision")=="PASS" and key in result.get("sources",{}) and result.get("receipt")):
-                self.closed_reviews[c]=dict(session=d["session"],reviewed=at.isoformat(),answer=result["answer"],
+                entry=dict(session=d["session"],reviewed=at.isoformat(),answer=result["answer"],
                                             receipt=result["receipt"])
+                updated={**self.closed_reviews,c:entry}
+                if cp:
+                    from astronaut_overnight import valid
+                    if not valid(c,entry,cp.target):
+                        self.failures[c]="INVALID_CHECKPOINT_RECEIPT"
+                        return
+                    cp.save(updated)
+                self.closed_reviews=updated
+                self.failures.pop(c,None)
                 self.status="Historical review complete "+c
             else:
                 self.status=result.get("status","FAILED")+" "+result.get("error","")+" "+c
@@ -224,21 +235,8 @@ class Brain:
         os.environ["AMEIVA_OLLAMA_MODEL"]="qwen3:4b-instruct"
         next_start=0
         child=None
-        refresh=0
         while True:
             try:
-                if time.monotonic()>=refresh:
-                    refresh=time.monotonic()+300
-                    try:
-                        from astronaut_quant_r38 import read_models
-                        at=datetime.now(timezone.utc)
-                        models=read_models(Path.home(),at)["rows"]
-                        self.daily={s:dict(date=at.astimezone(NY).date(),session=r["last_session"],analogs=r["analogs"])
-                                    for s,r in models.items() if r["status"]=="MODELS_COMPUTED" and r["symbol"]==s}
-                        self.daily_status=str(len(self.daily))
-                    except Exception as exc:
-                        self.daily={}
-                        self.daily_status="unavailable "+type(exc).__name__
                 state=llm.status()["status"]
                 if state=="OLLAMA_UNAVAILABLE" and time.monotonic()>=next_start and (child is None or child.poll() is not None):
                     next_start=time.monotonic()+90
@@ -274,7 +272,6 @@ class Brain:
             if phase=="REGULAR":
                 self.failures={}
                 self.reset()
-            self.closed_reviews={}
             self.phase=phase
         pending={}
         forecasts=0
