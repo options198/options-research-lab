@@ -53,7 +53,7 @@ for py in [*candidates, Path(sys.executable)]:
     if not check.returncode:
         print("Reusing", py, flush=True)
         print("Offline tests only (no broker login)", flush=True)
-        sp.run([str(py), "-B", "-m", "unittest", "-b", "test_astronaut_opend", "test_opend_coverage", "test_live_brain", "test_astronaut_desk"], cwd=root, check=True)
+        sp.run([str(py), "-B", "-m", "unittest", "-b", "test_astronaut_opend", "test_opend_coverage", "test_live_brain", "test_astronaut_desk", "test_astronaut_broker"], cwd=root, check=True)
         print("Starting real gateway check", flush=True)
         gateway()
         raise SystemExit(sp.call([str(py), "-B", "-u", "astronaut_opend.py", *(sys.argv[1:] or ["--coverage"])], cwd=root))
