@@ -11,7 +11,7 @@ from statistics import mean, stdev
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 
-FRAMES = {"1D": ("5d", "5m", 300), "5D": ("5d", "15m", 900),
+FRAMES = {"24H": ("2d", "5m", 300), "1D": ("5d", "5m", 300), "5D": ("5d", "15m", 900),
           "1M": ("1mo", "30m", 1800), "3M": ("3mo", "1d", 0),
           "1Y": ("1y", "1d", 0)}
 
@@ -138,13 +138,21 @@ def evidence(bars, benchmark):
 
 
 class TickerService:
-    def __init__(self, history=vendor_history):
+    def __init__(self, history=vendor_history, extended=None):
         self.history = history
+        self.extended = extended
         self.cache = OrderedDict()
         self.lock = Lock()
         self.slots = BoundedSemaphore(2)
 
     def chart(self, symbol, frame, at):
+        validate(symbol,frame)
+        if frame=="24H":
+            with self.lock:
+                if self.extended is None:
+                    from ameiva_overnight_r25 import OvernightService
+                    self.extended=OvernightService()
+            return self.extended.chart(symbol,at)
         key = symbol, frame
         now = monotonic()
         ttl = 60 if frame in ("1D","5D") else 300
@@ -177,7 +185,11 @@ class TickerService:
             selected = self.chart(symbol,frame,at)
             daily = selected if frame == "1Y" else self.chart(symbol,"1Y",at)
             bench = daily if symbol == "SPY" else self.chart("SPY","1Y",at)
-            return {"symbol":symbol,"frame":frame,"status":selected["status"],"chart":selected,
+            session_context=None
+            if frame=="24H":
+                from ameiva_session_prep_r25 import row,last_completed_session
+                session_context=row(symbol,selected,daily,at,last_completed_session(at))
+            return {"symbol":symbol,"frame":frame,"status":selected["status"],"chart":selected,"session_context":session_context,
                     "daily":evidence(daily["bars"],bench["bars"]),
                     "decision":"PASS","execution_authorized":False}
         finally:
@@ -188,7 +200,7 @@ def compact_research(result):
     chart=result.get("chart",{})
     bars=chart.get("bars",[])
     return {"symbol":result.get("symbol"),"status":result.get("status"),"last_bar":bars[-1] if bars else None,
-            "source":chart.get("source"),"captured_at":chart.get("captured_at"),"daily":result.get("daily",{}),
+            "source":chart.get("source"),"captured_at":chart.get("captured_at"),"daily":result.get("daily",{}),"session_context":result.get("session_context"),"frame":result.get("frame"),
             "execution_authorized":False,"decision":"PASS"}
 
 
@@ -212,3 +224,4 @@ def packet_summary(wrapped, at):
     return {"symbol":p["symbol"],"decision_at":p.get("decision_at"),"data_kind":p.get("data_kind"),"discrepancy":discrepancy,
             "cached":bool(wrapped.get("cached")),"blockers":p.get("blockers",[]),"horizons":horizons,
             "limitations":p.get("limitations",[]),"decision":"PASS","execution_authorized":False}
+

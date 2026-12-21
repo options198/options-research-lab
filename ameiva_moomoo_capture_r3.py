@@ -27,7 +27,7 @@ def normalize(data, received_at):
                 provider_ask_time=at,bid=safe(bid),ask=safe(ask),bid_size=safe(bs),ask_size=safe(az),
                 flags=flags,exchange_quote_at=None,feed_authenticated=False,execution_authorized=False)
 
-def run(codes,output,seconds,port=11111):
+def run(codes,output,seconds,port=11111,observer=None):
     from moomoo import OpenQuoteContext,OrderBookHandlerBase,SubType,RET_OK
     from ameiva_integrity import session_class
     if not 1<=len(codes)<=20 or len(set(codes))!=len(codes) or any(not re.fullmatch(r"US\.[A-Z0-9.]{1,40}",c) for c in codes):
@@ -55,11 +55,13 @@ def run(codes,output,seconds,port=11111):
                             if session_class(received)!="REGULAR":return ret,data
                             counts[row["code"]]+=1;row["sequence"]=counts[row["code"]]
                             f.write(json.dumps(row,allow_nan=False)+"\n");f.flush()
+                            if observer is not None:observer.observe(row)
                         except (ValueError,TypeError,IndexError,KeyError,AttributeError,OSError):
                             errors.append("callback normalization/write failure")
                 return ret,data
         try:
             q=OpenQuoteContext(host="127.0.0.1",port=port);q.set_handler(Handler())
+            if observer is not None:observer.start(codes)
             for code in codes:
                 ret,data=q.subscribe([code],[SubType.ORDER_BOOK],is_first_push=False,subscribe_push=True)
                 subscriptions[code]={"accepted":ret==RET_OK,"message":str(data)[:300]}
@@ -70,6 +72,7 @@ def run(codes,output,seconds,port=11111):
         except Exception as e:errors.append(type(e).__name__);raise
         finally:
             with lock:stopped=True
+            if observer is not None:observer.finish()
             try:
                 if q is not None:q.close()
             finally:
@@ -90,3 +93,4 @@ if __name__=="__main__":
     x=a.parse_args()
     if not x.confirm_existing_rights:a.error("confirm existing feed access and recording rights; no subscription purchase")
     print(json.dumps(run(x.codes,x.out,x.seconds,x.port),indent=2))
+
