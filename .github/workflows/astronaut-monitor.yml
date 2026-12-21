@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'astronaut*.py'
+      - 'astronaut_desk.html'
+      - 'desk_smoke.cjs'
       - 'opend_coverage.py'
       - 'test*.py'
       - '.github/workflows/astronaut-monitor.yml'
@@ -20,5 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install numpy scipy tzdata
-      - run: python -m unittest -b test_astronaut_opend test_opend_coverage test_live_brain
+      - run: python -m pip install numpy scipy tzdata playwright
+      - run: python -m unittest -b test_astronaut_opend test_opend_coverage test_live_brain test_astronaut_desk test_astronaut_broker
+      - run: node desk_smoke.cjs
+      - run: python astronaut_browser_check.py
