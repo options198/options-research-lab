@@ -167,7 +167,10 @@ class Desk(BaseHTTPRequestHandler):
         if self.path=="/state":return self.send(state())
         return self.send_error(404)
     def do_POST(self):
-        if self.path!="/ask" or self.headers.get("Host")!=self.server.local or self.headers.get("Origin")!=self.server.scheme+"://"+self.server.local:return self.send_error(403)
+        if self.path not in ("/ask","/test-notification") or self.headers.get("Host")!=self.server.local or self.headers.get("Origin")!=self.server.scheme+"://"+self.server.local:return self.send_error(403)
+        if self.path=="/test-notification":
+            from astronaut_alerts import test_delivery
+            return self.send(dict(status=test_delivery()))
         try:
             n=int(self.headers["Content-Length"])
             if not 0<n<10000:return self.send_error(400)
