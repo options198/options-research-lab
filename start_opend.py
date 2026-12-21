@@ -3,21 +3,9 @@ import os
 from pathlib import Path
 import subprocess as sp
 import sys
-import socket
-import time
-
-def listening(port):
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=1):
-            return True
-    except OSError:
-        return False
 
 
-def gateway(port):
-    if listening(port):
-        return
-    print(f"No listener at 127.0.0.1:{port}. Checking installed OpenD...", flush=True)
+def gateway():
     script = r"""
 $ErrorActionPreference = 'Stop'
 $running = @(Get-Process | Where-Object { $_.ProcessName -match '(?i)(moomoo|futu).*opend|^opend$' })
@@ -52,15 +40,7 @@ if ($valid.Count -eq 1) {
         sp.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], timeout=30, check=True)
     except (OSError, sp.SubprocessError):
         print("Automatic discovery unavailable. Open OpenD manually.")
-    print(f"Sign in inside OpenD. Verify its API port is {port}. Waiting up to 120 seconds.", flush=True)
-    for _ in range(60):
-        if listening(port):
-            return
-        time.sleep(2)
-    raise SystemExit(f"No connection to 127.0.0.1:{port}. Check OpenD API settings. For a different API port set ASTRONAUT_OPEND_PORT and rerun.")
-
-
-
+    print("Sign in inside OpenD if prompted. Detecting API port.",flush=True)
 
 root = Path(__file__).resolve().parent
 base = Path(os.environ["LOCALAPPDATA"])/"Ameiva"/"environments"
@@ -73,8 +53,8 @@ for py in [*candidates, Path(sys.executable)]:
     if not check.returncode:
         print("Reusing", py, flush=True)
         print("Offline tests only (no broker login)", flush=True)
-        sp.run([str(py), "-B", "-m", "unittest", "-b", "test_astronaut_opend"], cwd=root, check=True)
+        sp.run([str(py), "-B", "-m", "unittest", "-b", "test_astronaut_opend", "test_opend_coverage"], cwd=root, check=True)
         print("Starting real gateway check", flush=True)
-        gateway(int(os.getenv("ASTRONAUT_OPEND_PORT", "11111")))
-        raise SystemExit(sp.call([str(py), "-B", "-u", "astronaut_opend.py", *sys.argv[1:]], cwd=root))
+        gateway()
+        raise SystemExit(sp.call([str(py), "-B", "-u", "astronaut_opend.py", *(sys.argv[1:] or ["--coverage"])], cwd=root))
 raise SystemExit("No working existing Astronaut Python with moomoo and New York timezone data. Nothing installed.")
