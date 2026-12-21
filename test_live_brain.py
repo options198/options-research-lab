@@ -145,3 +145,33 @@ class Live(unittest.TestCase):
         prev=books[c]
         o.accept_book(books,c,dict(prev,svr_recv_time_bid=(T-timedelta(seconds=5)).isoformat()),T)
         self.assertIs(books[c],prev)
+
+    def test_historical_never_counts_as_live(self):
+        def runner(data,session,stamp):
+            self.assertEqual(session,"CLOSED_HISTORICAL_ONLY")
+            return dict(market_inference=True,execution_authorized=False,decision="PASS",
+                        sources=data,answer="Historical only",receipt={"tokens":12})
+        codes=o.universe()
+        b=a.Brain(codes,runner)
+        b.daily={c[3:]:dict(date=T.date(),session="2026-12-18",analogs={}) for c in codes}
+        b.phase="CLOSED"
+        for c in codes:
+            b.step(T)
+        self.assertEqual(len(b.closed_reviews),47)
+        self.assertFalse(b.full or b.results)
+
+    def test_late_start(self):
+        c="US.QQQ"
+        b=a.Brain([c])
+        row,bars,pair,books=samples(c)
+        with patch.dict(sys.modules,ameiva_integrity=types.SimpleNamespace(session_bounds=lambda day:(bounds[0],T+timedelta(seconds=129)))):
+            status=b.update({c:row},{c:bars},{c:pair},books,T,["</section>"])
+            self.assertIn("UNDER_5_MIN_TO_CLOSE",status)
+            self.assertEqual(b.pending[c][1]["forecast_wait"],"near session close")
+            self.assertNotIn("forecast",b.pending[c][1])
+
+    def test_reason_retained(self):
+        b=a.Brain(["US.SPY"],lambda *args:dict(status="INFERENCE_FAILED",error="TimeoutError"))
+        b.pending["US.SPY"]=(T,a.packet("US.SPY",*samples("US.SPY"),T,bounds),bounds[1])
+        b.step(T)
+        self.assertIn("TimeoutError",b.failures["US.SPY"])
