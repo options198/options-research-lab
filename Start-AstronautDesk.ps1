@@ -5,6 +5,7 @@ $env:AMEIVA_ENABLE_LOCAL_LLM = '1'
 $env:AMEIVA_OLLAMA_MODEL = 'qwen3:4b-instruct'
 $env:Path += ";$env:LOCALAPPDATA\Programs\Ollama"
 Remove-Item Env:ASTRONAUT_PHONE_IP -ErrorAction SilentlyContinue
+if ($env:ASTRONAUT_REMOTE -ne "1") {
 try {
     $net = Get-NetConnectionProfile | Where-Object {
         $_.NetworkCategory -eq 'Private' -and $_.IPv4Connectivity -ne 'Disconnected'
@@ -17,6 +18,7 @@ try {
     }
 } catch { Write-Warning 'Private network discovery failed.' }
 if (!$env:ASTRONAUT_PHONE_IP) { Write-Warning 'No private LAN available. Desktop only.' }
+}
 if (-not ('AstronautPower' -as [type])) {
     Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class AstronautPower { [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags); }'
 }
