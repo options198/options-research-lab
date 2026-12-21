@@ -156,14 +156,15 @@ def cycle(root,view,stop,*,context_factory=None,handler_base=None,subtype=None,s
                     errors=list(errors),authenticated=False,complete=False,execution_authorized=False,**extra)
     try:
         if context_factory is None:
+            port=int(os.getenv("ASTRONAUT_OPEND_PORT","11111"))
             # Avoid SDK reconnect loop on a stopped local OpenD process.
             try:
-                with socket.create_connection(("127.0.0.1",11111),timeout=2):pass
+                with socket.create_connection(("127.0.0.1",port),timeout=2):pass
             except OSError:
                 view.set_status("OPEND_PORT_UNAVAILABLE")
                 return result("OPEND_PORT_UNAVAILABLE")
             from moomoo import OpenQuoteContext,OrderBookHandlerBase,SubType
-            context_factory=lambda:OpenQuoteContext(host="127.0.0.1",port=11111)
+            context_factory=lambda:OpenQuoteContext(host="127.0.0.1",port=port)
             handler_base=OrderBookHandlerBase;subtype=SubType.ORDER_BOOK
         q=context_factory()
         ret,state=q.get_global_state()
@@ -224,8 +225,14 @@ def cycle(root,view,stop,*,context_factory=None,handler_base=None,subtype=None,s
                         view.set_subscription(code,subscriptions[code]["accepted"])
                         note_error("subscribe_or_poll:"+type(exc).__name__)
                 deadline=time.monotonic()+seconds
+                next_login=time.monotonic()+15
                 next_disk=0
                 while any(v["accepted"] for v in subscriptions.values()) and not stop.is_set() and not fatal and not guard and time.monotonic()<deadline and session_reader(clock())=="REGULAR":
+                    if time.monotonic()>=next_login:
+                        ret,state=q.get_global_state()
+                        if ret!=0 or state.get("qot_logined") is not True:
+                            guard="QUOTE_LOGIN_NOT_READY";break
+                        next_login=time.monotonic()+15
                     if time.monotonic()>=next_disk:
                         if disk_free(root)<MIN_FREE_BYTES:guard="LOW_DISK_CAPTURE_PAUSED";break
                         next_disk=time.monotonic()+5
