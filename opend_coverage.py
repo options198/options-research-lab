@@ -163,7 +163,7 @@ def accept_book(books,code,candidate,stamp):
         return
 
 
-def monitor(ctx, sdk, port, codes, brain=None):
+def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
     day = now().astimezone(NY).date()
     pins = [c for c in OPTIONS if datetime.strptime(c.split(".")[1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")[:6],"%y%m%d").date() >= day]
     errors, bars, pairs, books = {}, {}, {}, {}
@@ -191,6 +191,9 @@ def monitor(ctx, sdk, port, codes, brain=None):
     previous = None
     st = sdk.SubType
     while now().astimezone(NY).date() == day:
+        if session_check is not None:
+            if not session_check(now()):
+                return
         login(ctx)
         if time.monotonic() >= retry:
             for c in pins:
@@ -301,16 +304,29 @@ def run():
     from astronaut_live_brain import Brain
     codes = universe()
     brain=Brain(codes)
-    brain.worker.start()
+    from astronaut_overnight import start,session
+    start(brain)
+    previous=None
     while True:
         ctx = None
         try:
+            while not session(now()):
+                stamp=now()
+                lines=[f"<section><b>{c}</b></section>" for c in codes]
+                status=brain.update({}, {}, {}, {}, stamp, lines)
+                publish(["<p>"+html.escape(status)+"</p>",*lines])
+                if status!=previous:
+                    print(status,flush=True)
+                    previous=status
+                time.sleep(5)
+            brain.phase="CONNECTING"
+            brain.reset()
             port = discover()
             if not port:
                 raise ConnectionError("No authenticated OpenD listener. Check login and API settings.")
             ctx = connect(sdk,port)
             print("OpenD quote login confirmed on",port,flush=True)
-            monitor(ctx,sdk,port,codes,brain)
+            monitor(ctx,sdk,port,codes,brain,session)
         except Exception as e:
             msg = f"{type(e).__name__}: {reason(e)}. Rediscovering in 15s."
             publish([msg])
@@ -319,7 +335,7 @@ def run():
             brain.reset()
             if ctx is not None:
                 ctx.close()
-        time.sleep(15)
+        time.sleep(5)
 
 
 if __name__ == "__main__":
