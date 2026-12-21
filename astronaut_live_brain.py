@@ -104,7 +104,9 @@ def local_review(data,session,stamp):
         if not fresh(data,sent):
             raise ValueError("expired inputs")
         body["messages"][0]["content"]+=" Discuss the supplied chart closes, experimental ranges and both spreads when present. Include every available bar, chart, forecast, call and put key in sources."
-        result=llm.request(path,body,timeout)
+        body["options"].update(num_ctx=4096,num_predict=320)
+        body["messages"][0]["content"]+=" Limit each field to one short sentence. For closed sessions discuss only historical evidence."
+        result=llm.request(path,body,180)
         if (result.get("model")!=llm.model() or result.get("eval_count",0)<=0
                 or result.get("done") is not True):
             raise ValueError("missing local generation receipt")
@@ -132,6 +134,9 @@ class Brain:
         self.generation=0
         self.daily={}
         self.daily_status="pending"
+        self.closed_reviews={}
+        self.phase="STARTING"
+        self.failures={}
         self.worker=threading.Thread(target=self.loop,daemon=True)
 
     def reset(self):
@@ -141,7 +146,36 @@ class Brain:
         self.full={}
         self.attempts={}
 
+    def historical(self,at):
+        day=at.astimezone(NY).date()
+        gen=self.generation
+        for j in range(len(self.codes)):
+            i=(self.cursor+j)%len(self.codes)
+            c=self.codes[i]
+            d=self.daily.get(c[3:])
+            key="daily_"+c[3:]
+            if not d or d["date"]!=day or self.closed_reviews.get(c,{}).get("session")==d["session"]:
+                continue
+            self.status="Historical review "+c
+            result=self.runner({key:dict(symbol=c,last_session=d["session"],historical_analogs=d["analogs"])},
+                               "CLOSED_HISTORICAL_ONLY",at)
+            if self.generation!=gen or self.phase!="CLOSED":
+                return
+            self.cursor=(i+1)%len(self.codes)
+            if (result.get("market_inference") is True and result.get("execution_authorized") is False
+                and result.get("decision")=="PASS" and key in result.get("sources",{}) and result.get("receipt")):
+                self.closed_reviews[c]=dict(session=d["session"],reviewed=at.isoformat(),answer=result["answer"],
+                                            receipt=result["receipt"])
+                self.status="Historical review complete "+c
+            else:
+                self.status=result.get("status","FAILED")+" "+result.get("error","")+" "+c
+                self.failures[c]=self.status
+            return
+        self.status="Historical research complete or waiting for eligible daily models"
+
     def step(self,at):
+        if self.phase=="CLOSED":
+            return self.historical(at)
         gen=self.generation
         pending=self.pending
         order=[(self.cursor+j)%len(self.codes) for j in range(len(self.codes))]
@@ -166,6 +200,9 @@ class Brain:
             if self.generation!=gen:
                 return
             status=result.get("status","NO_RESULT")
+            if result.get("error"):
+                status+=" "+str(result["error"])
+                self.failures[code]=status
             self.status=status+" "+code
             if status!="MODEL_BUSY":
                 self.cursor=(i+1)%len(self.codes)
@@ -185,7 +222,8 @@ class Brain:
     def loop(self):
         os.environ["AMEIVA_ENABLE_LOCAL_LLM"]="1"
         os.environ["AMEIVA_OLLAMA_MODEL"]="qwen3:4b-instruct"
-        attempted=False
+        next_start=0
+        child=None
         refresh=0
         while True:
             try:
@@ -195,20 +233,22 @@ class Brain:
                         from astronaut_quant_r38 import read_models
                         at=datetime.now(timezone.utc)
                         models=read_models(Path.home(),at)["rows"]
-                        self.daily={s:dict(date=at.astimezone(NY).date(),analogs=r["analogs"])
+                        self.daily={s:dict(date=at.astimezone(NY).date(),session=r["last_session"],analogs=r["analogs"])
                                     for s,r in models.items() if r["status"]=="MODELS_COMPUTED" and r["symbol"]==s}
                         self.daily_status=str(len(self.daily))
                     except Exception as exc:
                         self.daily={}
                         self.daily_status="unavailable "+type(exc).__name__
                 state=llm.status()["status"]
-                if state=="OLLAMA_UNAVAILABLE" and not attempted:
-                    attempted=True
+                if state=="OLLAMA_UNAVAILABLE" and time.monotonic()>=next_start and (child is None or child.poll() is not None):
+                    next_start=time.monotonic()+90
+                    llm.remember(False)
                     exe=Path(os.environ.get("LOCALAPPDATA",""))/"Programs"/"Ollama"/"ollama.exe"
                     if exe.is_file():
-                        subprocess.Popen([str(exe),"serve"],env=dict(os.environ,OLLAMA_HOST="127.0.0.1:11434"),
+                        child=subprocess.Popen([str(exe),"serve"],env=dict(os.environ,OLLAMA_HOST="127.0.0.1:11434"),
                                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                 if state in ("OLLAMA_UNAVAILABLE","MODEL_NOT_INSTALLED"):
+                    llm.remember(False)
                     self.probe=state
                     self.status=state
                     time.sleep(15)
@@ -228,6 +268,14 @@ class Brain:
     def update(self,rows,bars,pairs,books,stamp,lines):
         from ameiva_integrity import session_bounds
         bounds=session_bounds(stamp.astimezone(NY).date())
+        phase="CLOSED" if not bounds or not bounds[0]<=stamp<bounds[1] else (
+            "UNDER_5_MIN_TO_CLOSE" if stamp+timedelta(minutes=5)>bounds[1] else "REGULAR")
+        if self.phase!=phase:
+            if phase=="REGULAR":
+                self.failures={}
+                self.reset()
+            self.closed_reviews={}
+            self.phase=phase
         pending={}
         forecasts=0
         audit={}
@@ -247,10 +295,14 @@ class Brain:
             except (ValueError,TypeError,KeyError,OverflowError):
                 desc="Waiting for fresh regular-session quote"
             missing=sorted(required(c)-pending[c][1].keys()) if c in pending else ["fresh session quote"]
-            audit[c]=dict(missing_now=missing,last_attempt=self.attempts.get(c,"PENDING"),last_full=full.get(c))
+            history=self.closed_reviews.get(c) if phase=="CLOSED" else None
+            audit[c]=dict(phase=phase,last_error=self.failures.get(c),historical=history,
+                          reason=pending[c][1].get("forecast_wait") if c in pending else desc,missing_now=missing,last_attempt=self.attempts.get(c,"PENDING"),last_full=full.get(c))
             desc+="<br>"+("Current inputs missing: "+", ".join(missing) if missing else "Current inputs complete")
             if c in full:
                 desc+=" · Full review sent "+html.escape(full[c]["sent"])
+            if history:
+                desc+="<p>Daily historical only · "+html.escape(str(history["session"]))+" · "+html.escape(history["answer"])+"</p>"
             review=self.results.get(c)
             if review:
                 t,answer=review
@@ -261,9 +313,9 @@ class Brain:
             dest=Path.home()/"Astronaut-Verification.json"
             try:
                 tmp=dest.with_suffix(".tmp")
-                tmp.write_text(json.dumps(dict(asof=stamp.isoformat(),status=self.status,probe=self.probe,
+                tmp.write_text(json.dumps(dict(asof=stamp.isoformat(),phase=phase,historical_only=len(self.closed_reviews),status=self.status,probe=self.probe,
                     full_since_connect=len(full),symbols=audit),allow_nan=False,indent=2),encoding="utf8")
                 os.replace(tmp,dest)
             except (OSError,ValueError,TypeError) as exc:
                 print("Audit write failed",type(exc).__name__,flush=True)
-        return f"Full reviews since connect {len(full)}/{len(self.codes)} | Forecasts {forecasts}/{len(self.codes)} | Qwen reviewed since connect {len(self.results)}/{len(self.codes)} | {self.probe} | daily models {self.daily_status} | {self.status}"
+        return f"{phase} | Historical only {len(self.closed_reviews)}/{len(self.codes)} | Full reviews since connect {len(full)}/{len(self.codes)} | Forecasts {forecasts}/{len(self.codes)} | Qwen reviewed since connect {len(self.results)}/{len(self.codes)} | {self.probe} | daily models {self.daily_status} | {self.status}"
