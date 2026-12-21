@@ -540,6 +540,8 @@ def serve(root,port=8766,collect_context=False):
     from ameiva_scenario_r28 import ScenarioMonitor
     scenario_monitor=ScenarioMonitor(root,raw_books)
     stop=Event();supervisor=Supervisor(root,stop,stagger_seconds=0.75);stream_slots=BoundedSemaphore(4)
+    from astronaut_gateway import Gateway
+    gateway = Gateway()
     boot_status={"phase":"INITIALIZING_WORKERS"}
     def runtime_readiness(at):
         from ameiva_integrity import session_class
@@ -641,7 +643,7 @@ def serve(root,port=8766,collect_context=False):
                 self.send_json(scenario_monitor.snapshot(datetime.now(timezone.utc)))
                 return
             elif self.path=="/api/pulse":
-                self.send_json({"service":"ameiva-terminal","desk_revision":DESK_REVISION,"process_id":os.getpid(),"research_only":True,"execution_authorized":False,"worker_initialization":dict(boot_status),"workers_registered":len(supervisor.status())})
+                self.send_json({"service":"ameiva-terminal","desk_revision":DESK_REVISION,"process_id":os.getpid(),"research_only":True,"execution_authorized":False,"worker_initialization":dict(boot_status),"workers_registered":len(supervisor.jobs),"opend":gateway.status(),"local_qwen_enabled":local_enabled()})
                 return
             elif self.path=="/api/data-readiness":
                 self.send_json(data_readiness(datetime.now(timezone.utc)))
@@ -826,7 +828,10 @@ def serve(root,port=8766,collect_context=False):
             self.send_header("Referrer-Policy","no-referrer")
             self.send_header("Content-Length",str(len(content)));self.end_headers();self.wfile.write(content)
     print("AMEIVA INTELLIGENCE — Python research backend — http://127.0.0.1:"+str(port),flush=True)
-    server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    class DeskServer(ThreadingHTTPServer):
+        # Keep room for health checks during a dashboard request burst.
+        request_queue_size = 64
+    server=DeskServer(("127.0.0.1",port),Handler)
     def initialize_workers():
         try:
             Thread(target=forecast_freeze_worker,args=(root,stop),daemon=True,name="forecast-freeze").start()
@@ -876,13 +881,14 @@ def serve(root,port=8766,collect_context=False):
                 supervisor.start("indicative_options",lambda:indicative_cycle(root,next(indicative_symbols)),300,max_backoff=1800)
                 supervisor.start("charts",lambda:{"symbols":len(collect_charts(root)["charts"])},300,max_backoff=1800)
             if os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1":
-                supervisor.start("moomoo_preflight",moomoo_preflight,300,max_backoff=900)
+                supervisor.start("opend_session",gateway.poll,5,max_backoff=60)
+                supervisor.start("moomoo_preflight",gateway.guard(moomoo_preflight),300,max_backoff=900)
                 from astronaut_free_feed import cycle as free_feed_cycle
-                supervisor.start("free_broker_data",lambda:free_feed_cycle(root),20,max_backoff=300)
+                supervisor.start("free_broker_data",gateway.guard(lambda:free_feed_cycle(root)),20,max_backoff=300)
                 from ameiva_live_capture_r27 import cycle as live_capture_cycle
                 from astronaut_feeds_r34 import archive
                 supervisor.start("option_history",lambda:archive(root),120,max_backoff=900)
-                supervisor.start("moomoo_raw",lambda:live_capture_cycle(root,raw_books,stop),10,max_backoff=300)
+                supervisor.start("moomoo_raw",gateway.guard(lambda:live_capture_cycle(root,raw_books,stop)),10,max_backoff=300)
                 supervisor.start("scenario_monitor",scenario_monitor.cycle,10,max_backoff=120)
             if local_enabled():
                 from ameiva_ollama_r26 import status as ollama_status

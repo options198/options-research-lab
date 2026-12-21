@@ -33,6 +33,7 @@ def try_ollama():
 def main(target):
     if sys.platform!="win32" or not re.fullmatch(r"[0-9a-f]{40}",target):raise SystemExit("Windows and exact commit required.")
     if git("rev-parse","--show-toplevel").replace("\\","/").lower()!=str(ROOT).replace("\\","/").lower():raise SystemExit("Run only in your existing repository root.")
+    if STOP.exists():raise SystemExit("Existing stop request preserved.")
     old=git("rev-parse","HEAD")
     if git("status","--porcelain","--untracked-files=no"):raise SystemExit("Local tracked edits exist. Repair stopped without changing anything.")
     if sp.run(["git","merge-base","--is-ancestor",old,target],cwd=ROOT).returncode:
@@ -56,7 +57,7 @@ def main(target):
         raise SystemExit("Required existing environment not found. No reinstall was attempted.")
     sp.run([str(py),"-B","-c","import numpy,pandas,scipy,exchange_calendars,yfinance,moomoo"],check=True)
     if current:
-        return sp.run([str(py),"-B","astronaut_recovery_r39.py","--replay"],cwd=ROOT).returncode
+        return observe(already)
     DATA.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
         # A local staging archive tests the exact Git object; no ZIP is downloaded.
@@ -126,11 +127,51 @@ def main(target):
     except (OSError,ValueError,KeyError,TypeError):print("Backend is confirmed. Data workers are still initializing.",flush=True)
     print("The worker continues in the background. No model, paid feed or dependency installation was performed.")
     print("Data readiness: "+base+"/api/feed-check")
-    print("Waiting for first research worker cycle...",flush=True)
+    print("Checking the research journal...",flush=True)
     time.sleep(25)
     audit=sp.run([str(py),"-B","astronaut_recovery_r39.py","--replay"],cwd=ROOT)
     if audit.returncode:
         print("R46 backend running, diagnostic replay incomplete.",flush=True)
         return 3
+    return observe(boot)
+
+
+def observe(boot):
+    """Verify the same owned backend for a five-minute window; never enable orders."""
+    print("Checking five minutes of backend continuity. Research continues after this check.",flush=True)
+    start=time.monotonic()
+    owner=None
+    while True:
+        base=boot.ready()
+        if not base:
+            print("Owned heartbeat unavailable. Check astronaut_terminal.log. Supervisor left running.")
+            return 2
+        pulse=local_json(base+"/api/pulse",5)
+        pid=pulse.get("process_id")
+        if owner is None:
+            owner=pid
+        if pid!=owner or pulse.get("execution_authorized") is not False or pulse.get("research_only") is not True:
+            print("Backend identity or safety state changed. Stability unconfirmed.")
+            return 2
+        phase=pulse["worker_initialization"]["phase"]
+        print("PID",pid,phase,"OpenD",pulse.get("opend"),"local Qwen enabled",pulse.get("local_qwen_enabled"),flush=True)
+        if phase=="WORKER_INITIALIZATION_FAILED":
+            return 2
+        if time.monotonic()-start>=300:
+            break
+        time.sleep(30)
+    if phase!="WORKERS_REGISTERED" or pulse.get("local_qwen_enabled") is not True:
+        return 2
+    from launch_astronaut import snapshot
+    feed=local_json(base+"/api/feed-check",90)
+    summary=snapshot(feed)
+    print("47-symbol research snapshot",json.dumps(summary,default=str))
+    missing=sorted(k for k,v in feed["ticker_ai_coverage"]["symbols"].items()
+                   if v.get("current_model_integrated") is not True)
+    print("Still awaiting current model evidence:",", ".join(missing) or "none")
+    if pulse.get("opend",{}).get("status")!="QUOTE_LOGIN_OK":
+        print("Check OpenD sign-in locally. Automatic retries continue. Options permissions separate.")
+    if missing or summary["daily"]!=47 or summary["complete_daily"]!=47:
+        print("Partial coverage. Workers remain active. PASS / no execution.")
     return 0
 if __name__=="__main__":raise SystemExit(main(sys.argv[1]))
