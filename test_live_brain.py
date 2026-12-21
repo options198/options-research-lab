@@ -1,0 +1,108 @@
+import json, tempfile, unittest, os, sys, types
+from datetime import datetime,timedelta
+from pathlib import Path
+from unittest.mock import patch,Mock
+import astronaut_live_brain as a
+import opend_coverage as o
+from astronaut_recovery_r39 import ModelLock
+
+T=datetime.fromisoformat("2026-12-21T12:52:05-05:00")
+bounds=(T.replace(hour=9,minute=30),T.replace(hour=16,minute=0))
+def samples(c):
+    row=dict(code=c,last_price=100,data_date="2026-12-21",data_time="12:52:00")
+    bars=[dict(code=c,time_key=(T.replace(minute=50,second=0)-timedelta(minutes=5*i)).isoformat(),
+               open=100,high=102,low=99,close=100+i/100) for i in range(15,-1,-1)]
+    pair=[c+"261224"+s+"100000" for s in "CP"]
+    books={k:dict(code=k,Bid=[(1,5)],Ask=[(1.1,5)],svr_recv_time_bid=T.isoformat(),
+                  svr_recv_time_ask=T.isoformat()) for k in pair}
+    return row,bars,pair,books
+
+class Live(unittest.TestCase):
+    def test_pipeline(self):
+        codes=o.universe()
+        data=[dict(zip(codes,x)) for x in zip(*(samples(c) for c in codes))]
+        books={k:v for part in data[3].values() for k,v in part.items()}
+        calls=[]
+        def transport(path,body,timeout):
+            self.assertEqual(path,"/api/chat")
+            obs=json.loads(body["messages"][1]["content"])["observations"]
+            key=next(k for k in obs if k.startswith("bar_"))
+            calls.append(key)
+            self.assertIn("call",obs)
+            self.assertIn("put",obs)
+            self.assertIn("forecast",obs)
+            self.assertEqual(body["model"],"qwen3:4b-instruct")
+            msg=dict(interpretation="Offline fixture",countercase="Market reversal",missing_evidence="No calibration",sources=[key])
+            return dict(done=True,message=dict(content=json.dumps(msg)))
+        b=a.Brain(codes,lambda *args:a.run(*args,transport=transport))
+        lines=["<section></section>"]*47
+        with tempfile.TemporaryDirectory() as root,patch.object(a.llm,"_LOCK",ModelLock(Path(root))),patch.dict(os.environ,AMEIVA_ENABLE_LOCAL_LLM="1",AMEIVA_OLLAMA_MODEL="qwen3:4b-instruct"),patch.dict(sys.modules,ameiva_integrity=types.SimpleNamespace(session_bounds=lambda day:bounds)):
+            report=b.update(*data[:3],books,T,lines)
+            self.assertIn("Forecasts 47/47",report)
+            for _ in codes:
+                b.step(T)
+            self.assertEqual(len(set(calls)),47)
+            self.assertEqual(len(b.results),47)
+            b.step(T+timedelta(seconds=20))
+            self.assertEqual(len(calls),47)
+            b.reset()
+            self.assertFalse(b.results or b.pending)
+
+    def test_gates(self):
+        c="US.QQQ"
+        row,bars,pair,books=samples(c)
+        books[pair[0]]["svr_recv_time_bid"]=(T-timedelta(minutes=20)).isoformat()
+        bars[-1]["close"]=102
+        d=a.packet(c,row,bars,pair,books,T,bounds)
+        self.assertNotIn("call",d)
+        self.assertEqual(d["forecast"]["last_completed_close"],100.01)
+        del bars[-3]
+        self.assertIn("forecast_wait",a.packet(c,row,bars,pair,books,T,bounds))
+        with self.assertRaises(ValueError):
+            a.packet("US.SPY",row,bars,pair,books,T,bounds)
+        with self.assertRaises(ValueError):
+            a.packet(c,row,bars,pair,books,T+timedelta(seconds=16),bounds)
+
+    def test_disconnect_during_inference(self):
+        def disconnect(*args):
+            b.reset()
+            return dict(status="OK",decision="PASS",execution_authorized=False,market_inference=True,sources={"bar_QQQ":1},answer="old")
+        b=a.Brain(["US.QQQ"],disconnect)
+        b.pending["US.QQQ"]=(T,a.packet("US.QQQ",*samples("US.QQQ"),T,bounds),bounds[1])
+        b.step(T)
+        self.assertFalse(b.results)
+
+    def test_monitor_stream(self):
+        c="US.QQQ"
+        row,bars,pair,books=samples(c)
+        class Handler:
+            def on_recv_rsp(self,data):
+                return 0,data
+        sdk=Mock(OrderBookHandlerBase=Handler)
+        ctx=Mock()
+        ctx.get_global_state.return_value=(0,{"qot_logined":True})
+        def frame(rows):
+            f=Mock()
+            f.to_dict.return_value=rows
+            return 0,f
+        ctx.get_stock_quote.return_value=frame([row])
+        ctx.get_option_chain.return_value=frame([dict(code=k,stock_owner=c,strike_price=100,strike_time="2026-12-24",suspension=False,option_type=s) for k,s in zip(pair,["CALL","PUT"])])
+        ctx.get_cur_kline.return_value=frame(bars+[dict(bars[-1],time_key=(T+timedelta(minutes=3)).isoformat())])
+        def sub(cs,kinds,subscribe_push):
+            if subscribe_push:
+                ctx.set_handler.call_args.args[0].on_recv_rsp(books[cs[0]])
+            return 0,None
+        ctx.subscribe.side_effect=sub
+        ctx.get_order_book.side_effect=lambda k,num:(0,books[k])
+        b=a.Brain([c])
+        with patch.dict(sys.modules,ameiva_integrity=types.SimpleNamespace(session_bounds=lambda day:bounds)),patch.object(o,"OPTIONS",[]),patch.object(o,"now",return_value=T),patch.object(o,"publish") as pub,patch.object(o.time,"sleep",side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                o.monitor(ctx,sdk,11111,[c],b)
+            self.assertIn("Forecasts 1/1",pub.call_args.args[0][0])
+            self.assertIn("put",b.pending[c][1])
+            self.assertIn("call",b.pending[c][1])
+
+    def test_receipt_mismatch(self):
+        data=a.packet("US.QQQ",*samples("US.QQQ"),T,bounds)
+        with tempfile.TemporaryDirectory() as root,patch.object(a.llm,"_LOCK",ModelLock(Path(root))),patch.dict(os.environ,AMEIVA_ENABLE_LOCAL_LLM="1"),patch.object(a.llm,"request",return_value=dict(model="wrong",done=True,eval_count=1)):
+            self.assertFalse(a.local_review(data,"REGULAR",T)["market_inference"])
