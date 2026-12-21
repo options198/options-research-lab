@@ -1,0 +1,218 @@
+"""Single pending observation per ticker. Qwen reviews research, never routes orders."""
+from datetime import datetime,timedelta,timezone
+from pathlib import Path
+import html, math, os, threading, time, subprocess
+from astronaut_opend import NY, age, book, price
+from astronaut_brief_r33 import run, llm
+from quant_alpha_library import causal_trend
+
+
+def forecast(rows, code, stamp, value, opened, closed):
+    # Wait for a subsequent bar AND a full interval, regardless of vendor labelling.
+    series=[]
+    previous=None
+    for row in rows:
+        if row["code"]!=code:
+            raise ValueError("wrong ticker")
+        t=datetime.fromisoformat(row["time_key"])
+        if not t.tzinfo:
+            t=t.replace(tzinfo=NY)
+        if t<opened or t>stamp:
+            continue
+        if previous is not None:
+            if t<=previous:
+                raise ValueError("unordered candles")
+            if t-previous!=timedelta(minutes=5):
+                series.clear()
+        previous=t
+        o,h,l,c=[price(row[k]) for k in ("open","high","low","close")]
+        if not l<=min(o,c)<=max(o,c)<=h:
+            raise ValueError("invalid candle")
+        series.append((t,c))
+    if not series or (stamp-series[-1][0]).total_seconds()>360:
+        raise ValueError("waiting for recent 5m bars")
+    bars=[dict(end_at=t+timedelta(minutes=5),available_at=stamp,close=c)
+          for t,c in series[:-1] if t+timedelta(minutes=5)<=stamp]
+    if len(bars)<12:
+        raise ValueError("need 12 contiguous completed bars")
+    trend=causal_trend(bars,stamp,window=8,fast=2,slow=5)
+    closes=[b["close"] for b in bars[-25:]]
+    returns=[math.log(b/a) for a,b in zip(closes,closes[1:])]
+    variance=returns[0]**2
+    for r in returns[1:]:
+        variance=.94*variance+.06*r*r
+    bands={}
+    for minutes in (5,15,30):
+        if stamp+timedelta(minutes=minutes)<=closed:
+            move=math.sqrt(variance*minutes/5)
+            bands[str(minutes)]=[round(value*math.exp(-move),3),round(value*math.exp(move),3)]
+    if not bands:
+        raise ValueError("near session close")
+    return dict(ewma_sigma_ranges_by_minutes=bands,trend_spread=trend["trend_spread"],
+                last_completed_close=closes[-1],n_returns=len(returns),calibrated=False,
+                method="Zero drift EWMA volatility scenarios, no directional probability or trade signal")
+
+
+def packet(code,row,bars,pair,books,stamp,bounds):
+    from opend_coverage import spot
+    opened,closed=bounds
+    if not opened<=stamp<closed or row["code"]!=code:
+        raise ValueError("outside session or mismatched symbol")
+    value,seconds=spot(row,stamp)
+    data={"bar_"+code[3:]:dict(provider="OpenD",symbol=code,price=value,age_seconds=seconds,
+                              provider_time=row["data_date"]+" "+row["data_time"])}
+    try:
+        data["forecast"]=forecast(bars,code,stamp,value,opened,closed)
+    except (ValueError,KeyError,TypeError,OverflowError) as exc:
+        data["forecast_wait"]=str(exc)[:80]
+    for side,contract in zip(("call","put"),pair):
+        import re
+        if not re.fullmatch(re.escape(code)+r"[0-9]{6}"+side[0].upper()+r"[0-9]+",contract):
+            continue
+        try:
+            item=books[contract]
+            if book(item,contract,stamp).startswith("bid $"):
+                data[side]=dict(contract=contract,bid=float(item["Bid"][0][0]),ask=float(item["Ask"][0][0]),
+                                bid_time=item["svr_recv_time_bid"],ask_time=item["svr_recv_time_ask"])
+        except (TypeError,KeyError,IndexError,ValueError,OverflowError):
+            continue
+    return data
+
+
+def fresh(data,at):
+    for k,v in data.items():
+        if k.startswith("bar_"):
+            if age(v["provider_time"],at)>15:
+                return False
+        if k in ("call","put") and max(age(v[f],at) for f in ("bid_time","ask_time"))>15:
+            return False
+    return True
+
+
+def local_review(data,session,stamp):
+    def checked(path,body,timeout):
+        result=llm.request(path,body,timeout)
+        if (result.get("model")!=llm.model() or result.get("eval_count",0)<=0
+                or result.get("done") is not True):
+            raise ValueError("missing local generation receipt")
+        return result
+    return run(data,session,stamp,transport=checked)
+
+
+class Brain:
+    def __init__(self,codes,runner=local_review):
+        self.codes=codes
+        self.runner=runner
+        self.pending={}
+        self.results={}
+        self.status="Waiting for fresh prices"
+        self.probe="checking Ollama"
+        self.cursor=0
+        self.generation=0
+        self.daily={}
+        self.daily_status="pending"
+        self.worker=threading.Thread(target=self.loop,daemon=True)
+
+    def reset(self):
+        self.generation+=1
+        self.pending={}
+        self.results={}
+
+    def step(self,at):
+        gen=self.generation
+        pending=self.pending
+        for offset in range(len(self.codes)):
+            i=(self.cursor+offset)%len(self.codes)
+            code=self.codes[i]
+            if code not in pending:
+                continue
+            stamp,data,close=pending[code]
+            data={k:v for k,v in data.items() if k not in ("call","put") or fresh({k:v},at)}
+            if at>=close or not fresh(data,at):
+                continue
+            daily=self.daily.get(code[3:])
+            if daily and daily["date"]==at.astimezone(NY).date():
+                data=dict(data,historical_daily_analogs=daily["analogs"])
+            self.status="Reviewing "+code
+            result=self.runner(data,"REGULAR",stamp)
+            if self.generation!=gen:
+                return
+            status=result.get("status","NO_RESULT")
+            self.status=status+" "+code
+            if status!="MODEL_BUSY":
+                self.cursor=(i+1)%len(self.codes)
+            if (result.get("market_inference") is True and result.get("decision")=="PASS"
+                    and result.get("execution_authorized") is False and "bar_"+code[3:] in result.get("sources",{})):
+                self.results[code]=(stamp,result["answer"])
+            return
+        self.status="Waiting for fresh regular-session data"
+
+    def loop(self):
+        os.environ["AMEIVA_ENABLE_LOCAL_LLM"]="1"
+        os.environ["AMEIVA_OLLAMA_MODEL"]="qwen3:4b-instruct"
+        attempted=False
+        refresh=0
+        while True:
+            try:
+                if time.monotonic()>=refresh:
+                    refresh=time.monotonic()+300
+                    try:
+                        from astronaut_quant_r38 import read_models
+                        at=datetime.now(timezone.utc)
+                        models=read_models(Path.home(),at)["rows"]
+                        self.daily={s:dict(date=at.astimezone(NY).date(),analogs=r["analogs"])
+                                    for s,r in models.items() if r["status"]=="MODELS_COMPUTED" and r["symbol"]==s}
+                        self.daily_status=str(len(self.daily))
+                    except Exception as exc:
+                        self.daily={}
+                        self.daily_status="unavailable "+type(exc).__name__
+                state=llm.status()["status"]
+                if state=="OLLAMA_UNAVAILABLE" and not attempted:
+                    attempted=True
+                    exe=Path(os.environ.get("LOCALAPPDATA",""))/"Programs"/"Ollama"/"ollama.exe"
+                    if exe.is_file():
+                        subprocess.Popen([str(exe),"serve"],env=dict(os.environ,OLLAMA_HOST="127.0.0.1:11434"),
+                                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                if state in ("OLLAMA_UNAVAILABLE","MODEL_NOT_INSTALLED"):
+                    self.probe=state
+                    self.status=state
+                    time.sleep(15)
+                    continue
+                if state=="MODEL_INSTALLED_UNTESTED":
+                    self.probe="testing inference"
+                    self.probe=llm.probe()["status"]
+                    if self.probe!="INFERENCE_VALIDATED":
+                        time.sleep(10)
+                        continue
+                self.probe="local inference verified"
+                self.step(datetime.now(timezone.utc))
+            except Exception as e:
+                self.status="Review paused "+type(e).__name__
+            time.sleep(2)
+
+    def update(self,rows,bars,pairs,books,stamp,lines):
+        from ameiva_integrity import session_bounds
+        bounds=session_bounds(stamp.astimezone(NY).date())
+        pending={}
+        forecasts=0
+        for i,c in enumerate(self.codes):
+            try:
+                if not bounds:
+                    raise ValueError("market closed")
+                data=packet(c,rows[c],bars.get(c,[]),pairs.get(c,[]),books,stamp,bounds)
+                pending[c]=(stamp,data,bounds[1])
+                if "forecast" in data:
+                    forecasts+=1
+                    f=data["forecast"]
+                    desc="Experimental volatility ranges "+", ".join(f"{m}m {a}–{b}" for m,(a,b) in f["ewma_sigma_ranges_by_minutes"].items())
+                else:
+                    desc="Forecast waiting: "+html.escape(data["forecast_wait"])
+            except (ValueError,TypeError,KeyError,OverflowError):
+                desc="Waiting for fresh regular-session quote"
+            review=self.results.get(c)
+            if review:
+                t,answer=review
+                desc+=f"<p>Historical Qwen review · inputs {t.astimezone(NY):%m-%d %H:%M:%S} ET · PASS<br>{html.escape(answer)}</p>"
+            lines[i]=lines[i].replace("</section>","<br>"+desc+"</section>")
+        self.pending=pending
+        return f"Forecasts {forecasts}/{len(self.codes)} | Qwen reviewed since connect {len(self.results)}/{len(self.codes)} | {self.probe} | daily models {self.daily_status} | {self.status}"
