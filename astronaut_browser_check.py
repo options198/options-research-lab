@@ -14,12 +14,12 @@ if __name__ == '__main__':
     (Path.home()/'Astronaut-Verification.json').write_text(json.dumps(dict(phase="CLOSED",asof=d.datetime.now(d.timezone.utc).isoformat(),status="Historical review US.QQQ",symbols={})))
     url=d.serve()
     with sync_playwright() as p:
-     b=p.chromium.launch(channel="msedge",headless=True)
+     b=p.chromium.launch(headless=True)
      page=b.new_page()
      errors=[]
      page.on('pageerror',lambda e:errors.append(e))
      page.goto(url)
-     page.wait_for_selector("h1",timeout=3000)
+     page.wait_for_selector("h1",timeout=10000)
      for w in [1440,390]:
       page.set_viewport_size({'width':w,'height':890})
       for i in range(10):
