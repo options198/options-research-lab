@@ -106,7 +106,15 @@ def local_review(data,session,stamp):
         body["messages"][0]["content"]+=" Discuss the supplied chart closes, experimental ranges and both spreads when present. Include every available bar, chart, forecast, call and put key in sources."
         body["options"].update(num_ctx=4096,num_predict=320)
         body["messages"][0]["content"]+=" Limit each field to one short sentence. For closed sessions discuss only historical evidence."
-        result=llm.request(path,body,180)
+        try:
+            result=llm.request(path,body,180)
+        except llm.HTTPError as exc:
+            if exc.code!=400:raise
+            if not fresh(data,datetime.now(timezone.utc)):raise ValueError("expired retry")
+            body["messages"][0]["content"]+=" Return JSON matching "+json.dumps(body["format"])
+            body["format"]="json"
+            body.pop("think",None)
+            result=llm.request(path,body,180)
         if (result.get("model")!=llm.model() or result.get("eval_count",0)<=0
                 or result.get("done") is not True):
             raise ValueError("missing local generation receipt")
@@ -164,6 +172,7 @@ class Brain:
             if self.generation!=gen or self.phase!="CLOSED" or cp is not self.checkpoint:
                 return
             self.cursor=(i+1)%len(self.codes)
+            if result.get("status")=="INFERENCE_FAILED":llm.remember(False)
             if (result.get("market_inference") is True and result.get("execution_authorized") is False
                 and result.get("decision")=="PASS" and key in result.get("sources",{}) and result.get("receipt")):
                 entry=dict(session=d["session"],reviewed=at.isoformat(),answer=result["answer"],
@@ -211,6 +220,7 @@ class Brain:
             if self.generation!=gen:
                 return
             status=result.get("status","NO_RESULT")
+            if status=="INFERENCE_FAILED":llm.remember(False)
             if result.get("error"):
                 status+=" "+str(result["error"])
                 self.failures[code]=status
@@ -241,9 +251,10 @@ class Brain:
                 if state=="OLLAMA_UNAVAILABLE" and time.monotonic()>=next_start and (child is None or child.poll() is not None):
                     next_start=time.monotonic()+90
                     llm.remember(False)
-                    exe=Path(os.environ.get("LOCALAPPDATA",""))/"Programs"/"Ollama"/"ollama.exe"
+                    import shutil
+                    exe=Path(shutil.which("ollama.exe") or Path(os.environ.get("LOCALAPPDATA",""))/"Programs"/"Ollama"/"ollama.exe")
                     if exe.is_file():
-                        child=subprocess.Popen([str(exe),"serve"],env=dict(os.environ,OLLAMA_HOST="127.0.0.1:11434"),
+                        child=subprocess.Popen([str(exe),"serve"],env=dict(os.environ,OLLAMA_HOST="127.0.0.1:"+os.getenv("ASTRONAUT_LOCAL_PORT","11434"),OLLAMA_NUM_PARALLEL="1",OLLAMA_MAX_LOADED_MODELS="1"),
                                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                 if state in ("OLLAMA_UNAVAILABLE","MODEL_NOT_INSTALLED"):
                     llm.remember(False)
@@ -253,7 +264,9 @@ class Brain:
                     continue
                 if state=="MODEL_INSTALLED_UNTESTED":
                     self.probe="testing inference"
-                    self.probe=llm.probe()["status"]
+                    probe=llm.probe()
+                    self.probe=probe["status"]
+                    self.status=self.probe+" "+probe.get("error","")
                     if self.probe!="INFERENCE_VALIDATED":
                         time.sleep(10)
                         continue
