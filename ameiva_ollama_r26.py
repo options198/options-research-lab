@@ -27,7 +27,9 @@ def model():
 
 def request(path,body=None,timeout=4):
     if path not in ("/api/tags","/api/chat"):raise ValueError("unsupported local endpoint")
-    req=Request("http://127.0.0.1:11434"+path,data=None if body is None else json.dumps(body,allow_nan=False).encode(),
+    port=os.environ.get("ASTRONAUT_LOCAL_PORT","11434")
+    if port not in ("11434","11439"):raise ValueError("invalid local port")
+    req=Request("http://127.0.0.1:"+port+path,data=None if body is None else json.dumps(body,allow_nan=False).encode(),
                 headers={"Content-Type":"application/json"})
     with build_opener(ProxyHandler({}),NoRedirect()).open(req,timeout=timeout) as response:
         data=response.read(2_000_001)
@@ -74,7 +76,7 @@ def probe(transport=None):
     if not _LOCK.acquire(blocking=False):return dict(s,status="LOCAL_MODEL_BUSY")
     try:
         p=chat("Return only JSON. Use the supplied word.",{"word":"READY"},
-               {"type":"object","properties":{"status":{"type":"string","enum":["READY"]}},"required":["status"],"additionalProperties":False},transport,max_tokens=32,timeout=90)
+               {"type":"object","properties":{"status":{"type":"string","enum":["READY"]}},"required":["status"],"additionalProperties":False},transport,max_tokens=64,timeout=180,num_ctx=4096,json_compat=True)
         if p!={"status":"READY"}:raise ValueError("probe mismatch")
         remember(True)
     except Exception as exc:
@@ -129,3 +131,4 @@ def ask(question,state,local,dispatch,transport=None):
         remember(False)
         return dict(fallback("LOCAL_INFERENCE_FAILED: "+type(exc).__name__),agent_trace=trace)
     finally:_LOCK.release()
+
