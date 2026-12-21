@@ -1,7 +1,7 @@
 """Single pending observation per ticker. Qwen reviews research, never routes orders."""
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
-import html, math, os, threading, time, subprocess
+import json, html, math, os, threading, time, subprocess
 from astronaut_opend import NY, age, book, price
 from astronaut_brief_r33 import run, llm
 from quant_alpha_library import causal_trend
@@ -49,6 +49,7 @@ def forecast(rows, code, stamp, value, opened, closed):
     if not bands:
         raise ValueError("near session close")
     return dict(ewma_sigma_ranges_by_minutes=bands,trend_spread=trend["trend_spread"],
+                chart=dict(latest_label=series[-1][0].isoformat(),completed_closes=closes[-6:]),
                 last_completed_close=closes[-1],n_returns=len(returns),calibrated=False,
                 method="Zero drift EWMA volatility scenarios, no directional probability or trade signal")
 
@@ -63,6 +64,7 @@ def packet(code,row,bars,pair,books,stamp,bounds):
                               provider_time=row["data_date"]+" "+row["data_time"])}
     try:
         data["forecast"]=forecast(bars,code,stamp,value,opened,closed)
+        data["chart"]=data["forecast"].pop("chart")
     except (ValueError,KeyError,TypeError,OverflowError) as exc:
         data["forecast_wait"]=str(exc)[:80]
     for side,contract in zip(("call","put"),pair):
@@ -81,6 +83,8 @@ def packet(code,row,bars,pair,books,stamp,bounds):
 
 def fresh(data,at):
     for k,v in data.items():
+        if k=="chart" and age(v["latest_label"],at)>360:
+            return False
         if k.startswith("bar_"):
             if age(v["provider_time"],at)>15:
                 return False
@@ -89,14 +93,28 @@ def fresh(data,at):
     return True
 
 
+def required(code):
+    return {"bar_"+code[3:],"chart","forecast","call","put"}
+
+
 def local_review(data,session,stamp):
+    receipt={}
     def checked(path,body,timeout):
+        sent=datetime.now(timezone.utc)
+        if not fresh(data,sent):
+            raise ValueError("expired inputs")
+        body["messages"][0]["content"]+=" Discuss the supplied chart closes, experimental ranges and both spreads when present. Include every available bar, chart, forecast, call and put key in sources."
         result=llm.request(path,body,timeout)
         if (result.get("model")!=llm.model() or result.get("eval_count",0)<=0
                 or result.get("done") is not True):
             raise ValueError("missing local generation receipt")
+        receipt.update(sent=sent.isoformat(),tokens=result["eval_count"],model=result["model"])
         return result
-    return run(data,session,stamp,transport=checked)
+    result=run(data,session,stamp,transport=checked)
+    if result.get("market_inference") and receipt:
+        result["receipt"]=dict(receipt,completed=result["completed"],input_hash=result["input_hash"],
+                               cited=list(result["sources"]),inputs=data)
+    return result
 
 
 class Brain:
@@ -105,9 +123,12 @@ class Brain:
         self.runner=runner
         self.pending={}
         self.results={}
+        self.full={}
+        self.attempts={}
         self.status="Waiting for fresh prices"
         self.probe="checking Ollama"
         self.cursor=0
+        self.rounds=0
         self.generation=0
         self.daily={}
         self.daily_status="pending"
@@ -117,12 +138,19 @@ class Brain:
         self.generation+=1
         self.pending={}
         self.results={}
+        self.full={}
+        self.attempts={}
 
     def step(self,at):
         gen=self.generation
         pending=self.pending
-        for offset in range(len(self.codes)):
-            i=(self.cursor+offset)%len(self.codes)
+        order=[(self.cursor+j)%len(self.codes) for j in range(len(self.codes))]
+        def priority(i):
+            c=self.codes[i]
+            complete=c in pending and required(c)<=pending[c][1].keys() and fresh(pending[c][1],at)
+            return (0 if complete and c not in self.full else 1 if c not in self.results else 2)
+        self.rounds+=1
+        for i in (order if self.rounds%4==0 else sorted(order,key=priority)):
             code=self.codes[i]
             if code not in pending:
                 continue
@@ -144,6 +172,13 @@ class Brain:
             if (result.get("market_inference") is True and result.get("decision")=="PASS"
                     and result.get("execution_authorized") is False and "bar_"+code[3:] in result.get("sources",{})):
                 self.results[code]=(stamp,result["answer"])
+                receipt=result.get("receipt")
+                if receipt and required(code)<=data.keys() and required(code)<=result["sources"].keys():
+                    self.full[code]=receipt
+                    status="FULL_REVIEW"
+                else:
+                    status="PARTIAL_REVIEW"
+            self.attempts[code]=status
             return
         self.status="Waiting for fresh regular-session data"
 
@@ -195,6 +230,8 @@ class Brain:
         bounds=session_bounds(stamp.astimezone(NY).date())
         pending={}
         forecasts=0
+        audit={}
+        full=self.full.copy()
         for i,c in enumerate(self.codes):
             try:
                 if not bounds:
@@ -209,10 +246,24 @@ class Brain:
                     desc="Forecast waiting: "+html.escape(data["forecast_wait"])
             except (ValueError,TypeError,KeyError,OverflowError):
                 desc="Waiting for fresh regular-session quote"
+            missing=sorted(required(c)-pending[c][1].keys()) if c in pending else ["fresh session quote"]
+            audit[c]=dict(missing_now=missing,last_attempt=self.attempts.get(c,"PENDING"),last_full=full.get(c))
+            desc+="<br>"+("Current inputs missing: "+", ".join(missing) if missing else "Current inputs complete")
+            if c in full:
+                desc+=" · Full review sent "+html.escape(full[c]["sent"])
             review=self.results.get(c)
             if review:
                 t,answer=review
                 desc+=f"<p>Historical Qwen review · inputs {t.astimezone(NY):%m-%d %H:%M:%S} ET · PASS<br>{html.escape(answer)}</p>"
             lines[i]=lines[i].replace("</section>","<br>"+desc+"</section>")
         self.pending=pending
-        return f"Forecasts {forecasts}/{len(self.codes)} | Qwen reviewed since connect {len(self.results)}/{len(self.codes)} | {self.probe} | daily models {self.daily_status} | {self.status}"
+        if self.worker.is_alive():
+            dest=Path.home()/"Astronaut-Verification.json"
+            try:
+                tmp=dest.with_suffix(".tmp")
+                tmp.write_text(json.dumps(dict(asof=stamp.isoformat(),status=self.status,probe=self.probe,
+                    full_since_connect=len(full),symbols=audit),allow_nan=False,indent=2),encoding="utf8")
+                os.replace(tmp,dest)
+            except (OSError,ValueError,TypeError) as exc:
+                print("Audit write failed",type(exc).__name__,flush=True)
+        return f"Full reviews since connect {len(full)}/{len(self.codes)} | Forecasts {forecasts}/{len(self.codes)} | Qwen reviewed since connect {len(self.results)}/{len(self.codes)} | {self.probe} | daily models {self.daily_status} | {self.status}"
