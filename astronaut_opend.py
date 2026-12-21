@@ -187,7 +187,13 @@ def main():
 
 def supervise():
     publish(["Connecting to OpenD..."])
-    webbrowser.open(REPORT.as_uri())
+    if "--coverage" in sys.argv:
+        from astronaut_desk import serve
+        url=serve()
+        print("ASTRONAUT PLATFORM",url,flush=True)
+        webbrowser.open(url)
+    else:
+        webbrowser.open(REPORT.as_uri())
     while True:
         env = dict(os.environ, ASTRONAUT_QUOTE_CHILD="1")
         proc = subprocess.Popen([sys.executable, "-B", "-u", __file__, *sys.argv[1:]], env=env)
@@ -217,3 +223,4 @@ if __name__ == "__main__":
             supervise()
         finally:
             publish(["Stopped"])
+
