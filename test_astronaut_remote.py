@@ -75,3 +75,21 @@ class Remote(unittest.TestCase):
         row["quote"]["price"]=98
         row["momentum"]=data["rows"]["QQQ"]["momentum"]=-.7
         self.assertEqual(candidates(data,t)[0]["side"],"put")
+
+    def test_reminder(self):
+        import astronaut_alerts as alerts
+        with patch.dict(os.environ,ASTRONAUT_NOTIFY_TOPIC="a"*48),patch.object(alerts,"_test_after",0),patch.object(alerts,"build_opener") as op:
+            op.return_value.open.return_value.__enter__.return_value.status=200
+            self.assertIn("Accepted",alerts.test_delivery())
+            self.assertIn("Wait",alerts.test_delivery())
+            op.return_value.open.assert_called_once()
+            req=op.return_value.open.call_args.args[0]
+            self.assertEqual(req.data,b"Astronaut notification test. No market signal.")
+            self.assertEqual(req.full_url,"https://ntfy.sh/"+"a"*48)
+
+    def test_model_compat(self):
+        def reply(path,body,timeout):
+            if body["format"]!="json":raise llm.HTTPError(path,400,"schema",{},None)
+            self.assertNotIn("think",body)
+            return dict(done=True,message=dict(content='{"status":"READY"}'))
+        self.assertEqual(llm.chat("check",{},{},reply,json_compat=True)["status"],"READY")
