@@ -111,12 +111,19 @@ def publish(lines):
     <title>Astronaut OpenD</title><style>body{{background:#091627;color:#e4efff;font:16px system-ui;
     margin:4% auto;max-width:900px}}section{{padding:10px;border-bottom:1px solid #284056}}
     svg{{display:block;width:100%;max-width:580px}}strong{{color:#ff827b}}</style>
-    <h2>Astronaut / OpenD</h2>Research only · provider data · updates every ~5 seconds
+    <h2>Astronaut / OpenD</h2>Research only · provider data · report refreshed every 5s
     <p>{stamp.astimezone(NY):%Y-%m-%d %H:%M:%S} ET · ages at capture · check broker before use</p>
     <strong id="warning"></strong><main>{''.join(lines)}</main>
     <script>function check(){{if(Math.abs(Date.now()-{int(stamp.timestamp()*1000)})>15000){{
     document.querySelector('main').hidden=true;document.getElementById('warning').textContent='STALE REPORT';}}}}
-    check();setInterval(check,1000)</script>"""
+    check();setInterval(check,1000)
+    try {{
+      document.querySelectorAll("details").forEach(d=>{{
+        const k=d.parentNode.querySelector("b").textContent.split(" ")[0];
+        d.open=sessionStorage.getItem(k)==="1";
+        d.ontoggle=()=>sessionStorage.setItem(k,d.open?"1":"0");
+      }})
+    }} catch(e) {{}}</script>"""
     tmp = REPORT.with_suffix(".tmp")
     tmp.write_text(page, encoding="utf8")
     os.replace(tmp, REPORT)
@@ -200,7 +207,11 @@ def supervise():
 
 if __name__ == "__main__":
     if os.getenv("ASTRONAUT_QUOTE_CHILD") == "1":
-        main()
+        if sys.argv[1:] == ["--coverage"]:
+            from opend_coverage import run
+            run()
+        else:
+            main()
     else:
         try:
             supervise()
