@@ -179,6 +179,7 @@ def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
                 return ret,data
         ctx.set_handler(Books())
     book_index=0
+    next_metrics=0
     def add_book(c):
         if not streaming:
             return subscribe_one(ctx,c,st.ORDER_BOOK,errors)
@@ -273,6 +274,13 @@ def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
                     errors[c,st.ORDER_BOOK] = html.escape(str(data)[:100])
         if brain is not None:
             rows=quotes(ctx,[c for c in codes if (c,st.QUOTE) in active])
+        if brain is not None and time.monotonic()>=next_metrics:
+            from astronaut_broker import analytics
+            next_metrics=time.monotonic()+5
+            try:
+                brain.metrics=analytics(ctx,[c for pair in pairs.values() for c in pair],None)
+            except Exception:
+                brain.metrics={}
         stamp=now()
         lines, summary = draw(codes,rows,bars,pairs,books,errors,sdk,stamp,port,pins)
         if brain is not None:
