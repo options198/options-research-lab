@@ -1,0 +1,82 @@
+"""Research-only momentum screen. No account or order access."""
+import time,threading,os,re
+from datetime import datetime,timezone
+from urllib.request import Request,build_opener,HTTPRedirectHandler
+from astronaut_opend import age,NY
+
+def screen(symbol,row,index,now):
+    q=row["quote"]
+    bars=row["bars"][-6:]
+    if len(bars)!=6 or not row.get("forecast"):return
+    times=[age(b[0],now) for b in bars]
+    if times[-1]>360 or any(a-b!=300 for a,b in zip(times,times[1:])):return
+    if any(b[0][:10]!=now.astimezone(NY).date().isoformat() for b in bars):return
+    momentum=row["momentum"]
+    direction=1 if momentum>0 else -1
+    if abs(momentum)<.35 or direction*index<=0:return
+    if age(q["provider_time"],now)>15:return
+    value=q["price"]
+    if direction*(value-row["window_vwap"])<=0:return
+    trigger=max(b[2] for b in bars[:-2]) if direction==1 else min(b[3] for b in bars[:-2])
+    if min(direction*(v-trigger) for v in (bars[-2][4],value))<=0:return
+    if bars[-2][5]<=0 or bars[-2][5]<1.25*sum(b[5] for b in bars[:-2])/4:return
+    side="call" if direction==1 else "put"
+    opt=row[side]
+    m=opt["greeks"]
+    e=opt["estimate"]
+    if max(age(t,now) for t in [m["asof"],opt["bid_time"],opt["ask_time"]])>15:return
+    code=opt["contract"]
+    if not re.fullmatch("US[.]"+re.escape(symbol)+r"\d{6}"+side[0].upper()+r"\d+",code):return
+    spread=opt["ask"]-opt["bid"]
+    if not (m["implied_volatility"]>0 and 0<opt["bid"]<=opt["ask"] and spread/opt["ask"]<=.06 and .34<=direction*m["delta"]<=.75
+            and e["samples"]>=100 and e["ev"]>100*spread+2 and e["days"]>=1):return
+    return dict(symbol=symbol,contract=code,side=side,ask=opt["ask"],bid=opt["bid"],ev=e["ev"],
+                trigger=round(trigger,2),momentum=round(momentum,2),spot=value,asof=q["provider_time"],
+                invalidation=round(trigger,2),risk=round(100*opt["ask"]+e["cost"],2))
+
+def candidates(data,now):
+    if data["phase"]!="REGULAR":return []
+    rows=data["rows"]
+    picks=[]
+    for sym,row in rows.items():
+        try:
+            bench=rows["SPY" if sym=="QQQ" else "QQQ"]
+            if age(bench["quote"]["provider_time"],now)>15:continue
+            item=screen(sym,row,bench["momentum"],now)
+            if item:picks.append(item)
+        except (KeyError,ValueError,TypeError,IndexError,OverflowError):continue
+    return sorted(picks,key=lambda x:x["ev"]/x["risk"],reverse=True)[:3]
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kw):return None
+
+def notify(topic):
+    if not re.fullmatch("[a-f0-9]{48}",topic):raise ValueError("Invalid notification topic")
+    req=Request("https://ntfy.sh/"+topic,data=b"New research candidate. Check the private desk for current status.",headers={"Cache":"no"})
+    with build_opener(NoRedirect()).open(req,timeout=6) as response:
+        return response.status==200
+
+def start(state):
+    topic=os.getenv("ASTRONAUT_NOTIFY_TOPIC")
+    if not topic:return
+    def loop():
+        recent={}
+        previous=set()
+        next_send=0
+        while True:
+            try:
+                picks=state()["alerts"]
+                active={a["contract"] for a in picks}
+                at=time.monotonic()
+                eligible=[c for c in active & previous if recent.get(c,0)<at]
+                previous=active
+                if eligible and at>=next_send:
+                    next_send=at+300
+                    if notify(topic):
+                        recent.update({c:at+1800 for c in eligible})
+                        print("Private desk reminder sent",flush=True)
+            except Exception as ex:
+                previous=set()
+                print("Alert check failed",type(ex).__name__,flush=True)
+            time.sleep(7)
+    threading.Thread(target=loop,daemon=True).start()
