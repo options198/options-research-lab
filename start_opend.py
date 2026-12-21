@@ -47,14 +47,15 @@ base = Path(os.environ["LOCALAPPDATA"])/"Ameiva"/"environments"
 candidates = sorted(base.glob("py313-*/Scripts/python.exe"), key=lambda p:p.stat().st_mtime, reverse=True)
 for py in [*candidates, Path(sys.executable)]:
     try:
-        check = sp.run([str(py), "-B", "-c", "import moomoo, astronaut_opend"], cwd=root, timeout=45)
+        check = sp.run([str(py), "-B", "-c", "import moomoo, astronaut_opend, astronaut_live_brain, ameiva_integrity"], cwd=root, timeout=45)
     except (OSError, sp.TimeoutExpired):
         continue
     if not check.returncode:
         print("Reusing", py, flush=True)
         print("Offline tests only (no broker login)", flush=True)
-        sp.run([str(py), "-B", "-m", "unittest", "-b", "test_astronaut_opend", "test_opend_coverage"], cwd=root, check=True)
+        sp.run([str(py), "-B", "-m", "unittest", "-b", "test_astronaut_opend", "test_opend_coverage", "test_live_brain"], cwd=root, check=True)
         print("Starting real gateway check", flush=True)
         gateway()
         raise SystemExit(sp.call([str(py), "-B", "-u", "astronaut_opend.py", *(sys.argv[1:] or ["--coverage"])], cwd=root))
-raise SystemExit("No working existing Astronaut Python with moomoo and New York timezone data. Nothing installed.")
+raise SystemExit("No working existing Astronaut Python with moomoo, scipy, exchange_calendars and timezone data. Nothing installed.")
+
