@@ -150,11 +150,30 @@ def draw(codes, rows, bars, pairs, books, errors, sdk, stamp, port, pins):
     return [f"<p>Port {port} · {summary}</p>Age checks only: 15s quotes and both book sides, 360s bars. Near-money pair at discovery.", *pinned, *sections], summary
 
 
-def monitor(ctx, sdk, port, codes):
+def monitor(ctx, sdk, port, codes, brain=None):
     day = now().astimezone(NY).date()
     pins = [c for c in OPTIONS if datetime.strptime(c.split(".")[1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")[:6],"%y%m%d").date() >= day]
     errors, bars, pairs, books = {}, {}, {}, {}
     active, pending = set(), list(codes)
+    pushed = {}
+    streaming = brain is not None and hasattr(sdk, "OrderBookHandlerBase")
+    if streaming:
+        class Books(sdk.OrderBookHandlerBase):
+            def on_recv_rsp(self, rsp):
+                ret, data = super().on_recv_rsp(rsp)
+                if ret == 0 and isinstance(data,dict) and data.get("code"):
+                    pushed[data["code"]] = data
+                return ret,data
+        ctx.set_handler(Books())
+    book_index=0
+    def add_book(c):
+        if not streaming:
+            return subscribe_one(ctx,c,st.ORDER_BOOK,errors)
+        ret,msg=ctx.subscribe([c],[st.ORDER_BOOK],subscribe_push=True)
+        if ret:
+            errors[c,st.ORDER_BOOK]=reason(msg)
+            return False
+        return True
     next_chain = retry = index = 0
     previous = None
     st = sdk.SubType
@@ -162,7 +181,7 @@ def monitor(ctx, sdk, port, codes):
         login(ctx)
         if time.monotonic() >= retry:
             for c in pins:
-                if c not in active and subscribe_one(ctx,c,st.ORDER_BOOK,errors):
+                if c not in active and add_book(c):
                     active.add(c)
             for kind in (st.QUOTE, st.K_5M):
                 missing = [c for c in codes if (c,kind) not in active]
@@ -175,7 +194,7 @@ def monitor(ctx, sdk, port, codes):
                             errors.pop((c,kind),None)
             for pair in pairs.values():
                 for c in pair:
-                    if c not in active and subscribe_one(ctx,c,st.ORDER_BOOK,errors):
+                    if c not in active and add_book(c):
                         active.add(c)
             retry = time.monotonic()+180
         rows = quotes(ctx,[c for c in codes if (c,st.QUOTE) in active])
@@ -186,7 +205,7 @@ def monitor(ctx, sdk, port, codes):
                 next_chain = time.monotonic()+3.3
                 pairs[c] = contracts(ctx,c,value,day)
                 for opt in pairs[c]:
-                    if opt not in active and subscribe_one(ctx,opt,st.ORDER_BOOK,errors):
+                    if opt not in active and add_book(opt):
                         active.add(opt)
             except (KeyError, ValueError, TypeError, OverflowError) as exc:
                 errors[c,"chain"] = reason(exc)
@@ -197,17 +216,39 @@ def monitor(ctx, sdk, port, codes):
             if (c,st.K_5M) in active:
                 ret,frame = ctx.get_cur_kline(c,60,ktype=st.K_5M,autype=sdk.AuType.NONE)
                 if ret == 0:
-                    bars[c] = frame.to_dict("records")
+                    # Some gateways include a future-labelled interval. Never use it.
+                    stamp=now()
+                    bars[c]=[]
+                    for item in frame.to_dict("records"):
+                        try:
+                            age(item["time_key"],stamp)
+                        except (ValueError,TypeError,KeyError):
+                            continue
+                        bars[c].append(item)
                 else:
                     bars.pop(c,None)
                     errors[c,st.K_5M] = html.escape(str(frame)[:100])
-        for c in list(dict.fromkeys(pins+[o for pair in pairs.values() for o in pair])):
+        wanted=list(dict.fromkeys(pins+[o for pair in pairs.values() for o in pair]))
+        if streaming and wanted:
+            books.update(pushed.copy())
+            wanted=[wanted[(book_index+j)%len(wanted)] for j in range(min(4,len(wanted)))]
+            book_index+=4
+        for c in wanted:
             if c in active:
                 ret,data = ctx.get_order_book(c,num=1)
                 books[c] = data if ret == 0 else None
                 if ret:
                     errors[c,st.ORDER_BOOK] = html.escape(str(data)[:100])
-        lines, summary = draw(codes,rows,bars,pairs,books,errors,sdk,now(),port,pins)
+        if brain is not None:
+            rows=quotes(ctx,[c for c in codes if (c,st.QUOTE) in active])
+        stamp=now()
+        lines, summary = draw(codes,rows,bars,pairs,books,errors,sdk,stamp,port,pins)
+        if brain is not None:
+            sections=lines[-len(codes):]
+            detail=brain.update(rows,bars,pairs,books,stamp,sections)
+            lines[-len(codes):]=sections
+            lines.insert(0,"<p>"+html.escape(detail)+" · PASS / no execution</p>")
+            summary+=" | "+detail
         publish(lines)
         if summary != previous:
             print(summary,flush=True)
@@ -228,7 +269,10 @@ def universe():
 
 def run():
     import moomoo as sdk
+    from astronaut_live_brain import Brain
     codes = universe()
+    brain=Brain(codes)
+    brain.worker.start()
     while True:
         ctx = None
         try:
@@ -237,12 +281,13 @@ def run():
                 raise ConnectionError("No authenticated OpenD listener. Check login and API settings.")
             ctx = connect(sdk,port)
             print("OpenD quote login confirmed on",port,flush=True)
-            monitor(ctx,sdk,port,codes)
+            monitor(ctx,sdk,port,codes,brain)
         except Exception as e:
             msg = f"{type(e).__name__}: {reason(e)}. Rediscovering in 15s."
             publish([msg])
             print(msg,flush=True)
         finally:
+            brain.reset()
             if ctx is not None:
                 ctx.close()
         time.sleep(15)
@@ -253,3 +298,4 @@ if __name__ == "__main__":
     ctx = connect(sdk,int(sys.argv[2]))
     ctx.close()
     print("ASTRONAUT_QUOTE_READY",flush=True)
+
