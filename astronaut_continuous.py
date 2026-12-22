@@ -53,6 +53,7 @@ def archive(root,records):
     if not records:return
     with closing(sqlite3.connect(root/"extended.sqlite",timeout=2)) as db,db:
         db.execute("CREATE TABLE IF NOT EXISTS tape(symbol TEXT, minute TEXT, session TEXT, quote_time TEXT, price REAL, PRIMARY KEY(symbol,minute))")
+        db.execute("CREATE INDEX IF NOT EXISTS by_minute ON tape(session,minute)")
         db.executemany("INSERT OR REPLACE INTO tape VALUES(?,?,?,?,?)",
             [(s,r["quote_time"][:16],r["session"],r["quote_time"],r["price"]) for s,r in records.items()])
 
@@ -65,6 +66,8 @@ def extended(sdk,codes):
     root=Path.home()/"AstronautData"
     root.mkdir(exist_ok=True)
     ctx=None
+    from opend_coverage import warm_chain
+    cursor=0
     while True:
         delay=10
         try:
@@ -94,6 +97,15 @@ def extended(sdk,codes):
             rows={s:v for s,row in data.items() if (v:=observation(row,stamp,session_bounds))}
             atomic_report(root/"extended.json",dict(asof=stamp.isoformat(),session=slot,rows=rows,subscribed=len(active)))
             archive(root,rows)
+            if slot=="pre":
+                local=stamp.astimezone(NY)
+                left=(session_bounds(local.date())[0]-stamp).total_seconds()
+                if 15<left<=1800:
+                    code=codes[cursor%len(codes)]
+                    cursor+=1
+                    try:warm_chain(ctx,code,local.date())
+                    except Exception as exc:print("Premarket chain pending",code,type(exc).__name__,flush=True)
+                    delay=5
         except Exception as exc:
             print("Extended quotes unavailable",type(exc).__name__,str(exc)[:80],flush=True)
             if ctx:
@@ -102,3 +114,24 @@ def extended(sdk,codes):
             ctx=None
             delay=30
         time.sleep(delay)
+
+def premarket(root,stamp):
+    """Current NY date only. Keep the observed range separate from executable quotes."""
+    local=stamp.astimezone(NY)
+    day=local.date().isoformat()
+    dbpath=root/"extended.sqlite"
+    if not dbpath.exists() or not 4<=local.hour<=10:return {}
+    out={}
+    try:
+        with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro",uri=True,timeout=.2)) as db:
+            rows=db.execute("""SELECT symbol,quote_time,price FROM tape
+                WHERE session='pre' AND minute>=? AND minute<? ORDER BY minute""",
+                (day+"T04:00",day+"T09:30"))
+            for code,ts,v in rows:
+                p=price(v)
+                when=datetime.fromisoformat(ts).astimezone(NY)
+                if when.date()!=local.date() or when>local:continue
+                r=out.setdefault(code,dict(high=p,low=p,count=0))
+                r.update(high=max(r["high"],p),low=min(r["low"],p),last=p,time=ts,count=r["count"]+1)
+    except (sqlite3.Error,ValueError,TypeError,OSError):return {}
+    return out
