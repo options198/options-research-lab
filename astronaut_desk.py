@@ -62,9 +62,9 @@ def capture(brain,bars,stamp):
     if output:
         try:journal(output,stamp)
         except (ValueError,sqlite3.Error) as e:print("Memory write skipped",type(e).__name__)
-    temp=SNAP.with_suffix(".tmp")
-    temp.write_text(json.dumps(dict(at=stamp.timestamp(),data=output,metrics=getattr(brain,"metrics",{})),allow_nan=False),encoding="utf8")
-    os.replace(temp,SNAP)
+    from astronaut_overnight import atomic_report
+    atomic_report(SNAP,dict(at=stamp.timestamp(),data=output,metrics=getattr(brain,"metrics",{})))
+
 
 def current(record,now):
     packet=record.get("packet",{})
