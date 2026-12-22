@@ -86,13 +86,18 @@ def refresh(brain):
             daily={s:dict(date=at.astimezone(NY).date(),session=target,analogs=r["analogs"])
                    for s,r in models.items() if r.get("symbol")==s and r.get("last_session")==target
                    and r.get("status")=="MODELS_COMPUTED" and "US."+s in brain.codes}
-            from astronaut_continuous import cases
+            from astronaut_continuous import cases,premarket
+            local=at.astimezone(NY)
+            prep=premarket(Path.home()/"AstronautData",at) if "07:00"<=local.strftime("%H:%M")<"09:25" else {}
             from astronaut_research_cache import load,folder
             for s,item in daily.items():
                 for root in (Path.home(),scratch):
                     bars=load(folder(root)/(s+".json")).get("bars",[])
                     if bars and bars[-1]["session"]==target:
                         item["cases"]=cases(bars)
+                        pre=prep.get("US."+s)
+                        if pre and pre["count"]>=3 and float(bars[-1]["raw_close"])>0:
+                            item["pre"]=dict(pre,prior_close=bars[-1]["raw_close"])
                         break
             if brain.checkpoint is None or brain.checkpoint.target!=target:
                 cp=Checkpoint(target)
