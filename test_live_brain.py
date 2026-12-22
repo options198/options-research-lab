@@ -251,3 +251,38 @@ class DesktopVerification(unittest.TestCase):
         b.step(T)
         self.assertNotIn(c,b.failures)
         self.assertEqual(b.attempts[c],"PARTIAL_REVIEW")
+
+class RecoveryTests(unittest.TestCase):
+    def test_busy_preserves_symbol(self):
+        b=a.Brain(["US.SPY","US.QQQ"],lambda *args:dict(status="MODEL_BUSY"))
+        b.phase="CLOSED"
+        b.daily={"SPY":dict(date=T.date(),session="2026-12-18",analogs={})}
+        b.step(T)
+        self.assertEqual(b.cursor,0)
+        self.assertFalse(b.failures or b.closed_reviews)
+        self.assertIn("retrying US.SPY",b.status)
+
+    def test_no_api_traffic_during_lock(self):
+        with tempfile.TemporaryDirectory() as root,patch.object(a.llm,"_LOCK",ModelLock(Path(root))),patch.object(a.llm,"request") as req:
+            self.assertTrue(a.llm._LOCK.acquire())
+            try:
+                self.assertEqual(a.Brain([]).model_state()["status"],"LOCAL_MODEL_BUSY")
+                req.assert_not_called()
+            finally:a.llm._LOCK.release()
+
+    def test_transient_windows_lock(self):
+        import astronaut_overnight as night
+        replace=os.replace
+        with tempfile.TemporaryDirectory() as root:
+            dest=Path(root)/"report.json"
+            dest.write_text("old")
+            def retry(src,path):
+                if swap.call_count<=2:raise PermissionError()
+                replace(src,path)
+            with patch.object(night.os,"replace",side_effect=retry) as swap:
+                night.atomic_report(dest,dict(count=25))
+            self.assertEqual(json.loads(dest.read_text())["count"],25)
+            with patch.object(night.os,"replace",side_effect=PermissionError()),patch.object(night.time,"sleep"):
+                with self.assertRaises(PermissionError):night.atomic_report(dest,dict(count=26))
+            self.assertEqual(json.loads(dest.read_text())["count"],25)
+            self.assertEqual(list(Path(root).iterdir()),[dest])
