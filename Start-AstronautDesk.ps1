@@ -5,7 +5,7 @@ $env:AMEIVA_ENABLE_LOCAL_LLM = '1'
 $env:AMEIVA_OLLAMA_MODEL = 'qwen3:4b-instruct'
 $env:Path += ";$env:LOCALAPPDATA\Programs\Ollama"
 Remove-Item Env:ASTRONAUT_PHONE_IP -ErrorAction SilentlyContinue
-if ($env:ASTRONAUT_REMOTE -ne "1") {
+if ($env:ASTRONAUT_REMOTE -ne "1" -and $env:ASTRONAUT_DESKTOP_ONLY -ne "1") {
 try {
     $net = Get-NetConnectionProfile | Where-Object {
         $_.NetworkCategory -eq 'Private' -and $_.IPv4Connectivity -ne 'Disconnected'
