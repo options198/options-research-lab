@@ -41,7 +41,7 @@ def status(transport=None):
     transport=transport or request
     try:
         selected=model()
-        models=transport("/api/tags",None,4).get("models",[])
+        models=transport("/api/tags",None,20 if transport is request else 4).get("models",[])
         present=any(m.get("name")==selected or m.get("model")==selected for m in models)
         with _STATE_LOCK:last=dict(_LAST)
         return {"status":("INFERENCE_VALIDATED" if last.get("model")==selected and last.get("ok") else "MODEL_INSTALLED_UNTESTED") if present else "MODEL_NOT_INSTALLED",
