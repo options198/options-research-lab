@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$DesktopOnly, [switch]$SetupTailscale, [switch]$Notify)
+param([switch]$AlwaysOn, [switch]$DesktopOnly, [switch]$SetupTailscale, [switch]$Notify)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $env:Path += ";$env:ProgramFiles\Tailscale;$env:LOCALAPPDATA\Programs\Ollama"
@@ -7,7 +7,19 @@ $env:ASTRONAUT_REMOTE='1'
 $env:ASTRONAUT_LOCAL_PORT='11434'
 Remove-Item Env:ASTRONAUT_NOTIFY_TOPIC -ErrorAction SilentlyContinue
 if ($DesktopOnly) {
-    $env:ASTRONAUT_REMOTE='0'
+    if ($AlwaysOn) {
+        $env:ASTRONAUT_CONTINUOUS='1'
+        try {
+            $path = Join-Path ([Environment]::GetFolderPath('Startup')) 'Astronaut Desktop.lnk'
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+            $link.TargetPath = Join-Path $PSHOME 'powershell.exe'
+            $link.Arguments = '-NoProfile -ExecutionPolicy RemoteSigned -File "' + $PSCommandPath + '" -DesktopOnly -AlwaysOn'
+            $link.WorkingDirectory = $PSScriptRoot
+            $link.Save()
+            Write-Host "Windows sign-in launch enabled. Remove this shortcut to disable: $path"
+        } catch { Write-Warning "Sign-in launch unavailable: $_" }
+    }
+    $env:ASTRONAUT_REMOTE='0' 
     $env:ASTRONAUT_DESKTOP_ONLY='1'
     if (Get-NetTCPConnection -State Listen -LocalPort 8787 -ErrorAction SilentlyContinue) {
         throw 'Desktop port 8787 is busy. Stop the previous Astronaut desk before restarting.'
