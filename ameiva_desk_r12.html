@@ -150,8 +150,9 @@ function drawDeskContext(){
     list(detail,[...(t.contradictions||[]),...(t.missing||[]),...(d.uncertainties||[])],"No verified catalyst or invalidation evidence for this ticker.");
     p.append(detail);host.append(p);
     const alertsPanel=panel("Current research alerts","Strict canonical gates · no execution");alerts(alertsPanel,activeAlerts().filter(a=>a.symbol===symbol));host.append(alertsPanel);
-    const canon=panel("Canonical contract modeling",matched?"Packet "+time(matched.decision_at)+(matched.cached?" · cached":"")+" · "+words(matched.data_kind)+" · historical research view":"No matching canonical packet");
+    const canon=panel("Canonical contract modeling",matched?"Packet "+time(matched.decision_at)+(matched.cached?" · cached":"")+" · "+words(matched.data_kind)+" · "+words(matched.freshness?.status)+" at snapshot · research only":"No matching canonical packet");
     if(matched){
+        if(matched.freshness?.display_evidence===false)empty(canon,"Packet evidence withheld: "+words(matched.freshness.status));
         for(const [h,x] of Object.entries(matched.horizons||{})){canon.append(node("p",h+" trading min · "+words(x.status)+" · "+words(x.model_review?.status),"body"));
             table(canon,x.contracts||[],[["Contract",c=>c.contract_id],["Net modeled EV",c=>money(c.modeled_net_ev)],["Joint stress EV",c=>money(c.joint_stress_ev)],["Premium + fees at risk",c=>money(c.full_premium_and_fees_at_risk)],["Analog days",c=>c.matched_days],["Cross-model gate",c=>c.passes_cross_model_review?"Passed provisionally":"Not passed"],["Rejections",c=>(c.rejection_reasons||[]).join("; ")]]);
         }list(canon,matched.limitations,"No validated profitability."); 
