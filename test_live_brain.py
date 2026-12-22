@@ -286,3 +286,57 @@ class RecoveryTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):night.atomic_report(dest,dict(count=26))
             self.assertEqual(json.loads(dest.read_text())["count"],25)
             self.assertEqual(list(Path(root).iterdir()),[dest])
+
+class Continuous(unittest.TestCase):
+    def test_extended_separation(self):
+        from astronaut_continuous import observation,archive,period
+        def calendar(day):
+            if day.weekday()<5:return tuple(x.replace(day=day.day) for x in bounds)
+        for hr,slot in [(3,"overnight"),(8,"pre"),(12,None),(17,"after"),(21,"overnight")]:
+            stamp=T.replace(hour=hr)
+            self.assertEqual(period(stamp,calendar),slot)
+            row=dict(data_date="2026-12-21",data_time=stamp.strftime("%H:%M:%S"),last_price=90)
+            self.assertIsNone(observation(row,stamp,calendar))
+            if not slot:continue
+            row[slot+"_price"]=105
+            v=observation(row,stamp,calendar)
+            self.assertEqual(v["price"],105)
+            self.assertIsNone(observation(row,stamp+timedelta(seconds=91),calendar))
+            with tempfile.TemporaryDirectory() as root:
+                archive(Path(root),{"US.SPY":v})
+                archive(Path(root),{"US.SPY":v})
+        self.assertIsNone(period(T.replace(day=26,hour=17),calendar))
+
+    def test_week_quarter(self):
+        from astronaut_continuous import cases
+        bars=[dict(session=(T-timedelta(days=64-i)).date().isoformat(),close=100+i,high=101+i,low=99+i) for i in range(64)]
+        self.assertEqual(cases(bars)["Weekly"]["bias"],"Bullish")
+        self.assertEqual(cases(bars)["Quarterly"]["bull_above"],163)
+        self.assertNotIn("Quarterly",cases(bars[-40:]))
+        for i,b in enumerate(bars):b.update(close=200-i,high=201-i,low=199-i)
+        self.assertEqual(cases(bars)["Quarterly"]["bias"],"Bearish")
+
+    def test_desktop_selection(self):
+        chain=[]
+        for date,day in [("2026-12-21","21"),("2026-12-24","24")]:
+            for side in ("CALL","PUT"):
+                chain.append(dict(code="US.SPY2612"+day+side[0]+"100000",strike_time=date,option_type=side,strike_price=100,stock_owner="US.SPY",suspension=False))
+        ctx=Mock()
+        frame=Mock()
+        frame.to_dict.return_value=chain
+        ctx.get_option_chain.return_value=(0,frame)
+        with patch.dict(os.environ,ASTRONAUT_DESKTOP_ONLY="1"):
+            self.assertEqual(o.contracts(ctx,"US.SPY",100,T.date()),["US.SPY261224C100000","US.SPY261224P100000"])
+
+    def test_fill_first_then_upgrade(self):
+        calls=[]
+        def runner(data,session,stamp):
+            calls.append(next(iter(data)))
+            return dict(market_inference=True,execution_authorized=False,decision="PASS",answer="Trend research",sources=data,receipt={"inputs":data})
+        b=a.Brain(["US.AMD","US.MU"],runner)
+        b.phase="CLOSED"
+        b.daily={s:dict(date=T.date(),session="2026-12-18",analogs={},cases={"Weekly":{"bias":"Mixed"}}) for s in ("AMD","MU")}
+        b.closed_reviews={"US.AMD":dict(session="2026-12-18",answer="prior")}
+        for j in range(3):b.step(T)
+        self.assertEqual(calls,["daily_MU","daily_AMD"])
+        self.assertEqual(b.closed_reviews["US.AMD"]["original_review"]["answer"],"prior")
