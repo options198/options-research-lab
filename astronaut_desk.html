@@ -30,7 +30,7 @@ return panel(S+' · Trend cases', (e?'<p>'+esc(e.session)+' $'+num(e.price)+' ·
 }
 function signals(){
 let items=D.alerts||[]
-return panel('Contract watch · research only',items.length?items.map(a=>'<article><button onclick="go(3,this.textContent)">'+esc(a.symbol)+'</button> <b>'+esc(a.contract)+'</b> · '+esc(a.asof)+' ET<br>Bid $'+num(a.bid)+' / ask $'+num(a.ask)+' · estimated expiration P&L $'+num(a.ev)+' · premium and costs $'+num(a.risk)+'<br>15m move '+pct(a.momentum)+' · volume expansion with benchmark confirmation. Thesis fails back '+(a.side==='call'?'below':'above')+' $'+num(a.invalidation)+'.</article>').join(''):'PASS · '+(D.phase==='REGULAR'?'No contract meets all price, trend, liquidity and evidence checks.':'Waiting for the regular session.'))}
+return panel('Contract watch · research only',items.length?items.map(a=>'<article><button onclick="go(3,this.textContent)">'+esc(a.symbol)+'</button> <b>'+esc(a.contract)+'</b> · '+esc(a.asof)+' ET<br>Bid $'+num(a.bid)+' / ask $'+num(a.ask)+' · estimated expiration P&L $'+num(a.ev)+' · premium and costs $'+num(a.risk)+'<br>'+(a.opening?'Opening breakout · premarket gap '+pct(a.momentum)+' · weekly trend and benchmark aligned.':'15m move '+pct(a.momentum)+' · volume expansion with benchmark confirmation.')+' Thesis fails back '+(a.side==='call'?'below':'above')+' $'+num(a.invalidation)+'.</article>').join(''):'PASS · '+(D.phase==='REGULAR'?'No contract meets all price, trend, liquidity and evidence checks.':'Waiting for the regular session.'))}
 function render(){
 if(!D)return
 $('nav').innerHTML=pages.map((t,i)=>'<button class="'+(P===i?'active':'')+'" onclick="go('+i+')"><i>'+String(i+1).padStart(2,'0')+'</i>'+t+'</button>').join('')
@@ -40,6 +40,10 @@ $('clock').textContent=D.at?new Date(D.at).toLocaleTimeString('en-US',{timeZone:
 let r=R[S],keys=Object.keys(R),done=keys.filter(s=>R[s].history),ready=keys.filter(s=>change(R[s])!=null),latest=ready.map(s=>R[s].daily.at(-1)[0]).sort().at(-1),rank=ready.filter(s=>R[s].daily.at(-1)[0]===latest).sort((a,b)=>change(R[b])-change(R[a])),up=rank.filter(s=>change(R[s])>0).length
 let x='<h1>'+pages[P]+'</h1>'
 if([2,5,8].includes(P))x+=outlook(r)
+if([0,8].includes(P)){
+let pm=keys.filter(s=>R[s].premarket).sort((a,b)=>Math.abs(R[b].premarket.gap)-Math.abs(R[a].premarket.gap))
+if(pm.length)x+=panel('Opening watch · '+pm.length+' / '+keys.length+' observed', '<p>Premarket observations only. Ranked by absolute gap from prior close. Contract checks begin at 8:30 CT.</p>'+table(['Symbol','Gap','Low','High','Last ET','Weekly'],pm.slice(0,P===0?5:47).map(s=>{let m=R[s].premarket;return '<tr data-s="'+s+'"><td>'+s+'</td><td>'+pct(m.gap)+'</td><td>'+num(m.low)+'</td><td>'+num(m.high)+'</td><td>'+esc(m.time.slice(11,19))+'</td><td>'+esc(R[s].cases?.Weekly?.bias)+'</td></tr>'})))
+}
 if(P===0){
 if(D.phase==='CLOSED')x+=panel('Extended hours · '+esc(D.extended_session||'No recent feed'),keys.filter(s=>R[s].extended).length+' / 47 recent quote records · See Live Scanner for prices. Provider record times may differ from trade times. Regular alerts paused.')
 x+=signals()
