@@ -86,6 +86,14 @@ def refresh(brain):
             daily={s:dict(date=at.astimezone(NY).date(),session=target,analogs=r["analogs"])
                    for s,r in models.items() if r.get("symbol")==s and r.get("last_session")==target
                    and r.get("status")=="MODELS_COMPUTED" and "US."+s in brain.codes}
+            from astronaut_continuous import cases
+            from astronaut_research_cache import load,folder
+            for s,item in daily.items():
+                for root in (Path.home(),scratch):
+                    bars=load(folder(root)/(s+".json")).get("bars",[])
+                    if bars and bars[-1]["session"]==target:
+                        item["cases"]=cases(bars)
+                        break
             if brain.checkpoint is None or brain.checkpoint.target!=target:
                 cp=Checkpoint(target)
                 brain.closed_reviews=cp.restore(brain.codes)
