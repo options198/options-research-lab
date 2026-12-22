@@ -65,6 +65,8 @@ def chat(system,payload,schema,transport,*,max_tokens=500,timeout=120,num_ctx=81
         body.pop("think",None)
         result=transport("/api/chat",body,timeout)
     if result.get("done") is not True or result.get("done_reason")=="length":raise ValueError("incomplete inference")
+    if transport is request and (result.get("model")!=model() or type(result.get("eval_count")) is not int or result["eval_count"]<1):
+        raise ValueError("missing local generation receipt")
     parsed=json.loads(result["message"]["content"])
     if not isinstance(parsed,dict):raise ValueError("expected object")
     return parsed
