@@ -128,6 +128,11 @@ def state():
         if not 0<=(now-datetime.fromisoformat(audit["asof"])).total_seconds()<20:phase="OFFLINE"
     except (KeyError,TypeError,ValueError):phase="STARTING"
     live=phase in ("REGULAR","UNDER_5_MIN_TO_CLOSE") and 0<=now.timestamp()-snap.get("at",0)<15
+    from astronaut_continuous import cases
+    extended=read(ROOT/"extended.json") if phase=="CLOSED" else {}
+    try:
+        if age(extended["asof"],now)>30:extended={}
+    except (KeyError,ValueError,TypeError):extended={}
     rows={}
     roots=[ROOT/"research_cache",ROOT/"nightly_cache"/"AstronautData"/"research_cache"]
     for code in CODES:
@@ -140,6 +145,11 @@ def state():
         row=dict(daily=daily,close=bars[-1]["raw_close"] if bars else None,news=d.get("headlines",[])[:4],
                  missing=info.get("missing_now",[]),error=info.get("last_error"),attempt=info.get("last_attempt"),
                  history=info.get("historical"),review=info.get("review"),reason=info.get("reason"))
+        row["cases"]=cases(bars)
+        ext=extended.get("rows",{}).get(code)
+        try:
+            if ext and age(ext["quote_time"],now)<=90:row["extended"]=ext
+        except (ValueError,TypeError,KeyError):pass
         if row["history"]:
             row["analogs"]=row["history"].get("receipt",{}).get("inputs",{}).get("daily_"+s,{}).get("historical_analogs",{})
             row["history"]={k:row["history"].get(k) for k in ("answer","session")}
@@ -154,7 +164,7 @@ def state():
     alerts=candidates(dict(phase=phase,rows=rows),now) if live else []
     health=diagnostics(audit,rows,phase,now)
     if not health["worker"]:audit=dict(audit,probe="Worker heartbeat unconfirmed")
-    return dict(health=health,notifications=bool(os.getenv("ASTRONAUT_NOTIFY_TOPIC")),alerts=alerts,portfolio=broker.portfolio(),scores=scores(),memory=memory,phase=phase,at=audit.get("asof"),status=audit.get("status"),probe=audit.get("probe"),
+    return dict(extended_session=extended.get("session"),health=health,notifications=bool(os.getenv("ASTRONAUT_NOTIFY_TOPIC")),alerts=alerts,portfolio=broker.portfolio(),scores=scores(),memory=memory,phase=phase,at=audit.get("asof"),status=audit.get("status"),probe=audit.get("probe"),
                 full=audit.get("full_since_connect",0),rows=rows)
 
 def ask(symbol,q,prior):
