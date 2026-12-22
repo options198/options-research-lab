@@ -214,3 +214,40 @@ class Live(unittest.TestCase):
     def test_reject_false_checkpoint(self):
         from astronaut_overnight import valid
         self.assertFalse(valid("US.QQQ",dict(session="2026-12-21",receipt={}),"2026-12-21"))
+
+class DesktopVerification(unittest.TestCase):
+    def test_isolated_research(self):
+        def reply(path,body,timeout):
+            msg=dict(interpretation="Mixed trend",countercase="Possible reversal",missing_evidence="Volume is missing",sources=["daily_TEST"])
+            return dict(done=True,model=body["model"],eval_count=45,message=dict(content=json.dumps(msg)))
+        b=a.Brain(o.universe())
+        with tempfile.TemporaryDirectory() as root,patch.object(a.llm,"_LOCK",ModelLock(Path(root))),patch.dict(os.environ,AMEIVA_ENABLE_LOCAL_LLM="1",AMEIVA_OLLAMA_MODEL="qwen3:4b-instruct"),patch.object(a.llm,"request",side_effect=reply):
+            self.assertTrue(b.research_check().startswith("PASS "))
+            self.assertFalse(b.results or b.full or b.closed_reviews)
+            with patch.object(a.llm,"request",return_value={"model":"other","done":True,"eval_count":1}):
+                self.assertIn("UNVERIFIED",b.research_check())
+
+    def test_stale_audit(self):
+        import astronaut_desk as desk
+        rows={c[3:]:{} for c in desk.CODES}
+        audit=dict(worker_heartbeat=T.isoformat(),target_session="2026-12-18",symbols={})
+        for c in desk.CODES:
+            k="daily_"+c[3:]
+            r=dict(inputs={k:dict(symbol=c,last_session="2026-12-18")},model=a.llm.DEFAULT_MODEL,tokens=35,cited=[k],input_hash="0"*64)
+            audit["symbols"][c]=dict(historical=dict(session="2026-12-18",answer="Research",receipt=r))
+        self.assertEqual(desk.diagnostics(audit,rows,"CLOSED",T)["count"],47)
+        audit["symbols"]["US.SPY"]["historical"]["receipt"]["tokens"]=0
+        self.assertEqual(desk.diagnostics(audit,rows,"CLOSED",T)["missing"],["SPY"])
+        self.assertFalse(desk.diagnostics(audit,rows,"OFFLINE",T)["worker"])
+        self.assertFalse(desk.diagnostics(audit,rows,"REGULAR",T)["count"])
+        self.assertFalse(desk.diagnostics(audit,rows,"CLOSED",T+timedelta(minutes=9))["worker"])
+
+    def test_recovery_clears_error(self):
+        c="US.SPY"
+        b=a.Brain([c],lambda *args:dict(market_inference=True,decision="PASS",execution_authorized=False,
+               sources={"bar_SPY":1},answer="Recovered"))
+        b.failures[c]="TimeoutError"
+        b.pending[c]=(T,a.packet(c,*samples(c),T,bounds),bounds[1])
+        b.step(T)
+        self.assertNotIn(c,b.failures)
+        self.assertEqual(b.attempts[c],"PARTIAL_REVIEW")
