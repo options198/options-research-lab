@@ -24,7 +24,15 @@ if (-not ('AstronautPower' -as [type])) {
 }
 try {
     [void][AstronautPower]::SetThreadExecutionState(2147483649)
-    py -3.13 -B -u start_opend.py
+    do {
+        py -3.13 -B -u start_opend.py
+        if ($env:ASTRONAUT_CONTINUOUS -ne '1' -or $LASTEXITCODE -eq 0) { break }
+        Write-Warning "Desktop stopped with exit code $LASTEXITCODE. Retrying in 60 seconds."
+        Start-Sleep -Seconds 60
+        if (Get-NetTCPConnection -State Listen -LocalPort 8787 -ErrorAction SilentlyContinue) {
+            throw 'Another application already owns port 8787.'
+        }
+    } while ($true)
     if ($LASTEXITCODE -ne 0) { throw "Desk stopped with exit code $LASTEXITCODE" }
 } finally {
     [void][AstronautPower]::SetThreadExecutionState(2147483648)
