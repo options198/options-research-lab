@@ -1,11 +1,18 @@
 [CmdletBinding()]
-param([switch]$SetupTailscale, [switch]$Notify)
+param([switch]$DesktopOnly, [switch]$SetupTailscale, [switch]$Notify)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $env:Path += ";$env:ProgramFiles\Tailscale;$env:LOCALAPPDATA\Programs\Ollama"
 $env:ASTRONAUT_REMOTE='1'
 $env:ASTRONAUT_LOCAL_PORT='11434'
 Remove-Item Env:ASTRONAUT_NOTIFY_TOPIC -ErrorAction SilentlyContinue
+if ($DesktopOnly) {
+    $env:ASTRONAUT_REMOTE='0'
+    $env:ASTRONAUT_DESKTOP_ONLY='1'
+    if (Get-NetTCPConnection -State Listen -LocalPort 8787 -ErrorAction SilentlyContinue) {
+        throw 'Desktop port 8787 is busy. Stop the previous Astronaut desk before restarting.'
+    }
+} else {
 if (!(Get-Command tailscale.exe -ErrorAction SilentlyContinue) -and $SetupTailscale) {
     if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
         Write-Host 'Setting up Tailscale for the first time. Existing software is preserved.'
@@ -34,6 +41,7 @@ if ($Notify) {
     $env:ASTRONAUT_NOTIFY_TOPIC=$topic
     Write-Host "Subscribe privately in ntfy on iPhone, server ntfy.sh, topic $topic"
 }
+}
 function Test-AstronautQwen([int]$Port) {
     $base="http://127.0.0.1:$Port"
     try {
@@ -52,7 +60,10 @@ $owned=$null
 try {
     $health=Test-AstronautQwen 11434
     if ($health -eq 'unavailable' -and (Get-Command ollama.exe -ErrorAction SilentlyContinue)) {
-        if (!(Get-NetTCPConnection -State Listen -LocalPort 11439 -ErrorAction SilentlyContinue)) {
+        if (Get-NetTCPConnection -State Listen -LocalPort 11439 -ErrorAction SilentlyContinue) {
+            $health=Test-AstronautQwen 11439
+            if ($health -eq 'ready') { $env:ASTRONAUT_LOCAL_PORT='11439' }
+        } else {
             $env:OLLAMA_HOST='127.0.0.1:11439'
             $env:OLLAMA_NUM_PARALLEL='1'
             $env:OLLAMA_MAX_LOADED_MODELS='1'
