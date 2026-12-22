@@ -137,6 +137,9 @@ class Brain:
         self.attempts={}
         self.status="Waiting for fresh prices"
         self.probe="checking Ollama"
+        self.smoke="waiting"
+        self.generated=None
+        self.heartbeat=None
         self.cursor=0
         self.rounds=0
         self.generation=0
@@ -184,6 +187,7 @@ class Brain:
                         self.failures[c]="INVALID_CHECKPOINT_RECEIPT"
                         return
                     cp.save(updated)
+                self.generated=entry["receipt"].get("completed")
                 self.closed_reviews=updated
                 self.failures.pop(c,None)
                 self.status="Historical review complete "+c
@@ -229,6 +233,8 @@ class Brain:
                 self.cursor=(i+1)%len(self.codes)
             if (result.get("market_inference") is True and result.get("decision")=="PASS"
                     and result.get("execution_authorized") is False and "bar_"+code[3:] in result.get("sources",{})):
+                self.failures.pop(code,None)
+                self.generated=(result.get("receipt") or {}).get("completed")
                 self.results[code]=(stamp,result["answer"])
                 receipt=result.get("receipt")
                 if receipt and required(code)<=data.keys() and required(code)<=result["sources"].keys():
@@ -240,13 +246,30 @@ class Brain:
             return
         self.status="Waiting for fresh regular-session data"
 
+    def research_check(self):
+        # Isolated synthetic observation. Never added to the ticker queue or checkpoints.
+        key="daily_TEST"
+        result=self.runner({key:dict(symbol="US.TEST",synthetic=True,returns_pct={"5":1,"20":-2})},
+                           "CLOSED_HISTORICAL_ONLY",datetime.now(timezone.utc))
+        r=result.get("receipt") or {}
+        if (result.get("market_inference") is True and result.get("execution_authorized") is False
+            and result.get("decision")=="PASS" and r.get("model")==llm.DEFAULT_MODEL
+            and key in r.get("cited",[]) and r.get("tokens",0)>0 and result.get("answer")):
+            return "PASS "+r["model"]+" "+str(r["tokens"])+" tokens"
+        return "UNVERIFIED "+result.get("status","no result")+" "+result.get("error","")
+
     def loop(self):
         os.environ["AMEIVA_ENABLE_LOCAL_LLM"]="1"
         os.environ["AMEIVA_OLLAMA_MODEL"]="qwen3:4b-instruct"
         next_start=0
         child=None
+        next_smoke=0
+        next_check=0
         while True:
             try:
+                self.heartbeat=datetime.now(timezone.utc).isoformat()
+                if time.monotonic()>=next_check:
+                    llm.remember(False)
                 state=llm.status()["status"]
                 if state=="OLLAMA_UNAVAILABLE" and time.monotonic()>=next_start and (child is None or child.poll() is not None):
                     next_start=time.monotonic()+90
@@ -270,9 +293,22 @@ class Brain:
                     if self.probe!="INFERENCE_VALIDATED":
                         time.sleep(10)
                         continue
+                    next_check=time.monotonic()+300
                 self.probe="local inference verified"
+                if os.getenv("ASTRONAUT_DESKTOP_ONLY")=="1" and time.monotonic()>=next_smoke and not self.smoke.startswith("PASS "):
+                    self.smoke="running"
+                    self.status="Testing Qwen research pipeline"
+                    next_smoke=time.monotonic()+600
+                    self.smoke=self.research_check()
+                    print("Qwen research self-test (synthetic):",self.smoke,flush=True)
+                    self.heartbeat=datetime.now(timezone.utc).isoformat()
                 self.step(datetime.now(timezone.utc))
+                if self.status.startswith("INFERENCE_FAILED"):
+                    self.probe="review failed, rechecking inference"
+                if self.status.startswith("Historical research complete"):
+                    time.sleep(6)
             except Exception as e:
+                self.probe="review paused"
                 self.status="Review paused "+type(e).__name__
             time.sleep(2)
 
@@ -306,7 +342,7 @@ class Brain:
                 desc="Waiting for fresh regular-session quote"
             missing=sorted(required(c)-pending[c][1].keys()) if c in pending else ["fresh session quote"]
             history=self.closed_reviews.get(c) if phase=="CLOSED" else None
-            audit[c]=dict(phase=phase,last_error=self.failures.get(c),historical=history,
+            audit[c]=dict(phase=phase,daily_ready=c[3:] in self.daily,last_error=self.failures.get(c),historical=history,
                           reason=pending[c][1].get("forecast_wait") if c in pending else desc,missing_now=missing,last_attempt=self.attempts.get(c,"PENDING"),last_full=full.get(c))
             desc+="<br>"+("Current inputs missing: "+", ".join(missing) if missing else "Current inputs complete")
             if c in full:
@@ -328,8 +364,13 @@ class Brain:
             try:
                 tmp=dest.with_suffix(".tmp")
                 tmp.write_text(json.dumps(dict(asof=stamp.isoformat(),phase=phase,historical_only=len(self.closed_reviews),status=self.status,probe=self.probe,
-                    full_since_connect=len(full),symbols=audit),allow_nan=False,indent=2),encoding="utf8")
+                    full_since_connect=len(full),symbols=audit,worker_heartbeat=self.heartbeat,
+                    last_generated_review=self.generated,daily_status=self.daily_status,
+                    target_session=getattr(self.checkpoint,"target",None),reader_pid=os.getpid(),research_test=self.smoke),allow_nan=False,indent=2),encoding="utf8")
                 os.replace(tmp,dest)
             except (OSError,ValueError,TypeError) as exc:
                 print("Audit write failed",type(exc).__name__,flush=True)
+        if phase=="CLOSED":
+            return (f"CLOSED | Daily models {self.daily_status} | Historical receipts {len(self.closed_reviews)}/{len(self.codes)}"
+                    f" | {self.probe} | Last new review {self.generated or 'none this run'} | {self.status}")
         return f"{phase} | Historical only {len(self.closed_reviews)}/{len(self.codes)} | Full reviews since connect {len(full)}/{len(self.codes)} | Forecasts {forecasts}/{len(self.codes)} | Qwen reviewed since connect {len(self.results)}/{len(self.codes)} | {self.probe} | daily models {self.daily_status} | {self.status}"
