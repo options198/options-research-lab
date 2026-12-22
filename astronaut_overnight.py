@@ -1,5 +1,6 @@
 """Session-scoped, local-only historical review checkpoints."""
 import json
+import tempfile
 import os
 from pathlib import Path
 import threading
@@ -26,6 +27,24 @@ def valid(c,entry,target):
         return False
 
 
+def atomic_report(path,data):
+    raw=json.dumps(data,allow_nan=False)
+    with tempfile.NamedTemporaryFile(mode="w",encoding="utf8",dir=path.parent,
+                                     prefix=path.name+".",suffix=".tmp",delete=False) as f:
+        temp=Path(f.name)
+        f.write(raw)
+    try:
+        for delay in (0,.04,.08,.16,.32,.64):
+            if delay:time.sleep(delay)
+            try:
+                os.replace(temp,path)
+                return
+            except PermissionError:
+                if delay==.64:raise
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 class Checkpoint:
     def __init__(self,target,root=None):
         self.target=target
@@ -40,9 +59,14 @@ class Checkpoint:
 
     def save(self,reviews):
         self.path.parent.mkdir(parents=True,exist_ok=True)
-        tmp=self.path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(reviews,allow_nan=False,indent=2),encoding="utf8")
-        os.replace(tmp,self.path)
+        # Never overwrite a previously unreadable checkpoint with a partial batch.
+        try:
+            previous=json.loads(self.path.read_text(encoding="utf8"))
+        except FileNotFoundError:
+            previous={}
+        if not isinstance(previous,dict):raise ValueError("invalid checkpoint")
+        kept={c:v for c,v in previous.items() if valid(c,v,self.target)}
+        atomic_report(self.path,{**kept,**reviews})
 
 
 def refresh(brain):
