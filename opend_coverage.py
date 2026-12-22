@@ -95,9 +95,22 @@ def spot(row, stamp):
     return price(row["last_price"]), seconds
 
 
+# Only contract identifiers and strike metadata are reusable at the open.
+WARM={}
+
+def chain(ctx,code,day):
+    return checked(ctx.get_option_chain(code,start=day.isoformat(),
+                    end=(day+timedelta(days=14)).isoformat())).to_dict("records")
+
+def warm_chain(ctx,code,day):
+    if WARM.get(code,(None,))[0]==day:return
+    fields=("code","stock_owner","strike_price","strike_time","option_type","suspension")
+    rows=[{k:r.get(k) for k in fields} for r in chain(ctx,code,day)
+          if r.get("stock_owner")==code and str(r.get("strike_time",""))>day.isoformat()]
+    if rows:WARM[code]=(day,rows)
+
 def contracts(ctx, code, value, day):
-    rows = checked(ctx.get_option_chain(code, start=day.isoformat(),
-                        end=(day+timedelta(days=14)).isoformat())).to_dict("records")
+    rows=chain(ctx,code,day)
     if os.getenv("ASTRONAUT_REMOTE")=="1" or os.getenv("ASTRONAUT_DESKTOP_ONLY")=="1":
         # The research screen requires a full session of remaining time.
         rows=[r for r in rows if str(r.get("strike_time",""))>day.isoformat()]
@@ -218,10 +231,36 @@ def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
                         active.add(c)
             retry = time.monotonic()+180
         rows = quotes(ctx,[c for c in codes if (c,st.QUOTE) in active])
+        if pending and WARM:
+            # Select at the fresh opening spot, never yesterday's closing premium.
+            for c in list(pending):
+                if c not in WARM:continue
+                try:
+                    t=now()
+                    value,seconds=spot(rows.get(c),t)
+                    if (t-timedelta(seconds=seconds)).astimezone(NY).time().isoformat()<"09:30":continue
+                    date_cached,records=WARM.pop(c)
+                    if date_cached!=day:continue
+                    pair=select(records,c[3:],value,day,per_side=1)
+                    if len(pair)==2:
+                        pairs[c]=pair
+                        pending.remove(c)
+                except (TypeError,ValueError,KeyError):continue
+            missing_books=[o for pair in pairs.values() for o in pair if o not in active]
+            for j in range(0,len(missing_books),8):
+                batch=missing_books[j:j+8]
+                if ctx.subscribe(batch,[st.ORDER_BOOK],subscribe_push=streaming)[0]==0:
+                    active.update(batch)
+                else:
+                    for opt in batch:
+                        if add_book(opt):active.add(opt)
         if pending and time.monotonic() >= next_chain:
             c = pending.pop(0)
             try:
-                value,_ = spot(rows.get(c),now())
+                tick=now()
+                value,seconds = spot(rows.get(c),tick)
+                if (tick-timedelta(seconds=seconds)).astimezone(NY).time().isoformat()<"09:30":
+                    raise ValueError("awaiting opening print")
                 next_chain = time.monotonic()+3.3
                 pairs[c] = contracts(ctx,c,value,day)
                 for opt in pairs[c]:
