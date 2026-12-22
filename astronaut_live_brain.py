@@ -105,7 +105,7 @@ def local_review(data,session,stamp):
             raise ValueError("expired inputs")
         body["messages"][0]["content"]+=" Discuss the supplied chart closes, experimental ranges and both spreads when present. Include every available bar, chart, forecast, call and put key in sources."
         body["options"].update(num_ctx=4096,num_predict=320)
-        body["messages"][0]["content"]+=" Limit each field to one short sentence. For closed sessions discuss only historical evidence. Where trend_cases exist, contrast weekly and quarterly bias, bullish and bearish thresholds and invalidation."
+        body["messages"][0]["content"]+=" Limit each field to one short sentence. For closed sessions discuss historical evidence. If pre_observation is supplied compare that timestamped premarket observation with prior_close, never claim a live regular quote. Where trend_cases exist, contrast weekly and quarterly bias, bullish and bearish thresholds and invalidation."
         try:
             result=llm.request(path,body,180)
         except llm.HTTPError as exc:
@@ -167,14 +167,18 @@ class Brain:
             d=self.daily.get(c[3:])
             key="daily_"+c[3:]
             if not d or d["date"]!=day:continue
+            pre=d.get("pre")
+            if pre and (age(pre["time"],at)>180 or at.astimezone(NY).strftime("%H:%M")>="09:25"):pre=None
             old=self.closed_reviews.get(c,{})
             upgrade=old.get("session")==d["session"]
             if upgrade:
                 prior=old.get("receipt",{}).get("inputs",{}).get(key,{}).get("trend_cases",{})
-                if len(self.closed_reviews)<len(self.codes) or not d.get("cases") or prior==d["cases"]:continue
+                reviewed=old.get("receipt",{}).get("inputs",{}).get(key,{}).get("pre_observation") or {}
+                refresh_pre=pre and reviewed.get("time","")[:10]!=day.isoformat()
+                if len(self.closed_reviews)<len(self.codes) or not d.get("cases") or (prior==d["cases"] and not refresh_pre):continue
             cp=self.checkpoint
-            self.status=("Trend case refresh " if upgrade else "Historical review ")+c
-            result=self.runner({key:dict(symbol=c,last_session=d["session"],historical_analogs=d["analogs"],trend_cases=d.get("cases",{}))},
+            self.status=("Premarket review " if pre else "Trend case refresh " if upgrade else "Historical review ")+c
+            result=self.runner({key:dict(symbol=c,last_session=d["session"],historical_analogs=d["analogs"],trend_cases=d.get("cases",{}),pre_observation=pre)},
                                "CLOSED_HISTORICAL_ONLY",at)
             if self.generation!=gen or self.phase!="CLOSED" or cp is not self.checkpoint:
                 return
