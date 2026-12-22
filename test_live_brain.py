@@ -340,3 +340,61 @@ class Continuous(unittest.TestCase):
         for j in range(3):b.step(T)
         self.assertEqual(calls,["daily_MU","daily_AMD"])
         self.assertEqual(b.closed_reviews["US.AMD"]["original_review"]["answer"],"prior")
+
+class OpeningBell(unittest.TestCase):
+    def test_both_sides_before_bars(self):
+        from astronaut_alerts import candidates
+        at=T.replace(hour=9,minute=30,second=6)
+        ts=at.isoformat()
+        for sign,side in [(1,"call"),(-1,"put")]:
+            q=dict(price=100+2*sign,provider_time=ts)
+            opt=dict(contract="US.AMD261224"+side[0].upper()+"100000",bid=2,ask=2.05,bid_time=ts,ask_time=ts,
+                     estimate=dict(samples=121,ev=40,days=2,cost=1),greeks=dict(asof=ts,delta=.5*sign,implied_volatility=40))
+            row=dict(quote=q,review_session="2026-12-18",daily=[["2026-12-18"]],cases=dict(Weekly=dict(bias="Bullish" if sign==1 else "Bearish"),Quarterly=dict(bias="Mixed")),
+                     premarket=dict(high=101,low=99,gap=sign,count=5,time=(at-timedelta(seconds=25)).isoformat()))
+            row[side]=opt
+            data=dict(phase="REGULAR",rows=dict(AMD=row,QQQ=dict(quote=q,close=100,daily=row["daily"])))
+            self.assertEqual(candidates(data,at)[0]["side"],side)
+            self.assertFalse(candidates(dict(data,phase="CLOSED"),at))
+            for d,k,v in [(row,"review_session",None),(opt,"bid_time",(at-timedelta(seconds=8)).isoformat()),(row["premarket"],"count",1),
+                          (row["premarket"],"time",(at-timedelta(minutes=5)).isoformat()),(opt,"bid",1),(opt["estimate"],"ev",0),(q,"price",100)]:
+                with patch.dict(d,{k:v}):self.assertFalse(candidates(data,at),k)
+            self.assertFalse(candidates(data,at+timedelta(hours=1)))
+
+    def test_premarket_tape(self):
+        from astronaut_continuous import archive,premarket
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            for minute,p in [(26,100),(27,101),(28,99),(29,100.5)]:
+                archive(root,{"US.AMD":dict(session="pre",price=p,quote_time=T.replace(hour=9,minute=minute).isoformat())})
+            at=T.replace(hour=9,minute=30)
+            r=premarket(root,at)["US.AMD"]
+            self.assertEqual((r["high"],r["low"],r["count"],r["last"]),(101,99,4,100.5))
+            self.assertFalse(premarket(root,at+timedelta(days=1)))
+
+    def test_metadata_only(self):
+        ctx=Mock()
+        f=Mock()
+        f.to_dict.return_value=[dict(code="US.AMD261224"+s[0]+"100000",strike_price=100,strike_time="2026-12-24",stock_owner="US.AMD",
+                                      suspension=False,option_type=s,bid=999,ask=999) for s in ("CALL","PUT")]
+        ctx.get_option_chain.return_value=(0,f)
+        with patch.dict(o.WARM,{},clear=True):
+            for i in range(2):o.warm_chain(ctx,"US.AMD",T.date())
+            ctx.get_option_chain.assert_called_once()
+            self.assertNotIn("bid",o.WARM["US.AMD"][1][0])
+
+    def test_morning_refresh_once(self):
+        at=T.replace(hour=8)
+        calls=[]
+        def runner(data,session,stamp):
+            calls.append(data)
+            return dict(market_inference=True,execution_authorized=False,decision="PASS",answer="premarket",sources=data,receipt=dict(inputs=data))
+        b=a.Brain(["US.AMD"],runner)
+        b.phase="CLOSED"
+        cases={"Weekly":dict(bias="Mixed")}
+        b.daily={"AMD":dict(date=at.date(),session="2026-12-18",cases=cases,analogs={},pre=dict(time=at.isoformat(),last=102,prior_close=100))}
+        b.closed_reviews={"US.AMD":dict(session="2026-12-18",receipt=dict(inputs=dict(daily_AMD=dict(trend_cases=cases))))}
+        b.step(at)
+        b.step(at)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(calls[0]["daily_AMD"]["pre_observation"]["last"],102)
