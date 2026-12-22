@@ -20,6 +20,35 @@ def screen(symbol,row,index,now):
     trigger=max(b[2] for b in bars[:-2]) if direction==1 else min(b[3] for b in bars[:-2])
     if min(direction*(v-trigger) for v in (bars[-2][4],value))<=0:return
     if bars[-2][5]<=0 or bars[-2][5]<1.25*sum(b[5] for b in bars[:-2])/4:return
+    return contract_check(symbol,row,now,direction,trigger,momentum)
+
+
+def opening(symbol,row,bench,now,opened):
+    elapsed=(now-opened).total_seconds()
+    if not 0<=elapsed<3600:return
+    pm=row["premarket"]
+    if pm["count"]<3 or age(pm["time"],opened)>120:return
+    if not row.get("review_session") or row["review_session"]!=row["daily"][-1][0]:return
+    direction=1 if pm["gap"]>0 else -1
+    if abs(pm["gap"])<.35:return
+    bias="Bullish" if direction==1 else "Bearish"
+    if row["cases"]["Weekly"]["bias"]!=bias:return
+    if row["cases"]["Quarterly"]["bias"] not in (bias,"Mixed"):return
+    q=row["quote"]
+    trigger=pm["high" if direction==1 else "low"]
+    if direction*(q["price"]-trigger)<=0:return
+    if direction*(bench["quote"]["price"]-bench["close"])<=0:return
+    if bench["daily"][-1][0]!=row["review_session"]:return
+    opt=row["call" if direction==1 else "put"]
+    times=[q["provider_time"],bench["quote"]["provider_time"],opt["bid_time"],opt["ask_time"],opt["greeks"]["asof"]]
+    if max(age(t,now) for t in times)>min(elapsed,15):return
+    pick=contract_check(symbol,row,now,direction,trigger,pm["gap"])
+    if pick:return dict(pick,opening=True,pre_time=pm["time"])
+
+
+def contract_check(symbol,row,now,direction,trigger,momentum):
+    q=row["quote"]
+    value=q["price"]
     side="call" if direction==1 else "put"
     opt=row[side]
     m=opt["greeks"]
@@ -38,11 +67,14 @@ def candidates(data,now):
     if data["phase"]!="REGULAR":return []
     rows=data["rows"]
     picks=[]
+    local=now.astimezone(NY)
+    opened=local.replace(hour=9,minute=30,second=0,microsecond=0)
+    early=0<=(local-opened).total_seconds()<3600
     for sym,row in rows.items():
         try:
             bench=rows["SPY" if sym=="QQQ" else "QQQ"]
             if age(bench["quote"]["provider_time"],now)>15:continue
-            item=screen(sym,row,bench["momentum"],now)
+            item=opening(sym,row,bench,now,opened) if early else screen(sym,row,bench["momentum"],now)
             if item:picks.append(item)
         except (KeyError,ValueError,TypeError,IndexError,OverflowError):continue
     return sorted(picks,key=lambda x:x["ev"]/x["risk"],reverse=True)[:3]
