@@ -24,7 +24,19 @@ def database(path):
     db=sqlite3.connect(path,check_same_thread=False)
     db.execute('create table if not exists trades(symbol,provider_time,sequence,price,volume,received_ns,push_type,primary key(symbol,provider_time,sequence))')
     return db
+def tape_guard():
+    # The recorder is a dedicated process. Stop even an SDK constructor
+    # retrying in native code when the session is lost or its owner exits.
+    misses=0
+    while True:
+        time.sleep(10)
+        misses=0 if ready(require_quotes=True) else misses+1
+        if misses>=3 or (Path.home()/"astronaut_autonomous.stop").exists():
+            print("Tape paused, waiting for a confirmed OpenD session",flush=True)
+            os._exit(4)
+
 def tape():
+    threading.Thread(target=tape_guard,daemon=True).start()
     import moomoo as m
     from astronaut_opend import login
     from queue import Queue,Full,Empty
@@ -41,9 +53,10 @@ def tape():
     while True:
         ctx=None
         try:
-            ctx=m.OpenQuoteContext(host='127.0.0.1',port=int(os.getenv("ASTRONAUT_OPEND_PORT","11111")))
-            login(ctx)
-            check_at=time.monotonic()+15
+            ctx=m.OpenQuoteContext(host='127.0.0.1',port=11111)
+            ret,state=ctx.get_global_state()
+            if ret!=m.RET_OK or state.get("qot_logined") is not True:
+                raise RuntimeError("QUOTE_LOGIN_NOT_READY")
             ctx.set_handler(Handler())
             ret,msg=ctx.subscribe(['US.SPY','US.QQQ'],[m.SubType.TICKER],subscribe_push=True)
             if ret!=m.RET_OK:raise RuntimeError(str(msg)[:200])
@@ -61,6 +74,9 @@ def tape():
             if ctx:ctx.close()
         time.sleep(60)
 def worker():
+    # Bound native math parallelism per worker on low-core Windows machines.
+    for name in ("OPENBLAS_NUM_THREADS","MKL_NUM_THREADS","OMP_NUM_THREADS","NUMEXPR_NUM_THREADS"):
+        os.environ[name]="1"
     from setup_ameiva import profile
     key=profile(ROOT,{'AMEIVA_MOOMOO_EXISTING_RIGHTS':'1'})[1]
     env=Path(os.environ['LOCALAPPDATA'])/'Ameiva'/'environments'/('py313-'+key)
@@ -77,7 +93,7 @@ def worker():
                         print(datetime.now(),"recorder exited",child.returncode,file=tl,flush=True)
                         child=None
                         time.sleep(15)
-                    if child is None and (env/'requirements-ready').exists() and ready():
+                    if child is None and (env/'requirements-ready').exists() and ready(require_quotes=True):
                         child=sp.Popen([str(env/'Scripts/python.exe'),'-u',str(Path(__file__).resolve()),'tape'],stdout=tl,stderr=sp.STDOUT)
                     time.sleep(5)
             finally:
@@ -87,7 +103,7 @@ def worker():
             for _ in range(min(120,10*attempt)):
                 if (Path.home()/"astronaut_autonomous.stop").exists():return
                 time.sleep(1)
-def ready(data_root=None,fetch=None,clock=None):
+def ready(data_root=None,fetch=None,clock=None,*,require_quotes=False):
     """Confirm the current owned watchdog child using only the cheap pulse.
     Health/module and vendor readiness are distinct from process readiness.
     """
@@ -106,6 +122,7 @@ def ready(data_root=None,fetch=None,clock=None):
             if (h.get('service')=='ameiva-terminal' and h.get('desk_revision')==revision and
                 type(s.get('child_pid')) is int and h.get('process_id')==s['child_pid'] and
                 h.get('research_only') is True and h.get('execution_authorized') is False):
+                if require_quotes and h.get("opend",{}).get("status")!="QUOTE_LOGIN_OK":return None
                 return url
     except (OSError,ValueError,TypeError,KeyError):pass
 

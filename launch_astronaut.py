@@ -115,7 +115,7 @@ def watch(boot,digest,lock):
             failures=0
         except (OSError,ValueError) as exc:
             failures+=1
-            print("Diagnostic retry",failures,type(exc).__name__,flush=True)
+            print("Diagnostic retry",failures,type(exc).__name__,str(exc)[:180],flush=True)
             if failures>=5:
                 return 2
         time.sleep(20 if verified else 2)

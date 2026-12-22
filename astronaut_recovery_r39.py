@@ -171,6 +171,11 @@ if __name__ == "__main__":
         report["replay"]=replay(Path.home())
     if (directory / "r39.sqlite").exists():
         report["verified_local_chain"] = verify(directory)
+    if "--journal-only" in __import__("sys").argv:
+        print(json.dumps(report, indent=2), flush=True)
+        if report.get("replay", {}).get("status") == "MISMATCH":
+            raise SystemExit("Research audit failed")
+        raise SystemExit(0)
     status = json.loads((Path.home()/"astronaut_autonomous_status.json").read_text(encoding="utf8"))
     port = int(status["port"])
     if not 1 <= port <= 65535:
