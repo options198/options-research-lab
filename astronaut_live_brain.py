@@ -174,6 +174,10 @@ class Brain:
                                "CLOSED_HISTORICAL_ONLY",at)
             if self.generation!=gen or self.phase!="CLOSED" or cp is not self.checkpoint:
                 return
+            if result.get("status")=="MODEL_BUSY":
+                self.cursor=i
+                self.status="Waiting for model lock, retrying "+c
+                return
             self.cursor=(i+1)%len(self.codes)
             if result.get("status")=="INFERENCE_FAILED":llm.remember(False)
             if (result.get("market_inference") is True and result.get("execution_authorized") is False
@@ -258,6 +262,16 @@ class Brain:
             return "PASS "+r["model"]+" "+str(r["tokens"])+" tokens"
         return "UNVERIFIED "+result.get("status","no result")+" "+result.get("error","")
 
+    def model_state(self):
+        # A chat or a separate research job may own the shared CPU model.
+        # Avoid querying the server while another client holds the generation lock.
+        if not llm._LOCK.acquire(blocking=False):
+            return {"status":"LOCAL_MODEL_BUSY"}
+        try:
+            return llm.status()
+        finally:
+            llm._LOCK.release()
+
     def loop(self):
         os.environ["AMEIVA_ENABLE_LOCAL_LLM"]="1"
         os.environ["AMEIVA_OLLAMA_MODEL"]="qwen3:4b-instruct"
@@ -265,13 +279,34 @@ class Brain:
         child=None
         next_smoke=0
         next_check=0
+        busy_since=None
         while True:
             try:
                 self.heartbeat=datetime.now(timezone.utc).isoformat()
-                if time.monotonic()>=next_check:
+                report=self.model_state()
+                state=report["status"]
+                if state=="LOCAL_MODEL_BUSY":
+                    if busy_since is None:busy_since=time.monotonic()
+                    self.probe="Waiting for shared Qwen lock"
+                    self.status="Queue preserved, waiting %ds"%(time.monotonic()-busy_since)
+                    time.sleep(5)
+                    continue
+                busy_since=None
+                if state=="INFERENCE_VALIDATED" and time.monotonic()>=next_check:
                     llm.remember(False)
-                state=llm.status()["status"]
-                if state=="OLLAMA_UNAVAILABLE" and time.monotonic()>=next_start and (child is None or child.poll() is not None):
+                    state="MODEL_INSTALLED_UNTESTED"
+                if state=="OLLAMA_UNAVAILABLE" and report.get("error") in ("TimeoutError","URLError"):
+                    import socket
+                    port=int(os.getenv("ASTRONAUT_LOCAL_PORT","11434"))
+                    with socket.socket() as sock:
+                        sock.settimeout(2)
+                        if sock.connect_ex(("127.0.0.1",port))==0:
+                            llm.remember(False)
+                            self.probe="Ollama listening, API unresponsive"
+                            self.status="Queue preserved, retrying API in 15s"
+                            time.sleep(15)
+                            continue
+                if state=="OLLAMA_UNAVAILABLE" and report.get("error")=="URLError" and time.monotonic()>=next_start and (child is None or child.poll() is not None):
                     next_start=time.monotonic()+90
                     llm.remember(False)
                     import shutil
@@ -282,7 +317,7 @@ class Brain:
                 if state in ("OLLAMA_UNAVAILABLE","MODEL_NOT_INSTALLED"):
                     llm.remember(False)
                     self.probe=state
-                    self.status=state
+                    self.status=state+" "+report.get("error","")
                     time.sleep(15)
                     continue
                 if state=="MODEL_INSTALLED_UNTESTED":
@@ -302,7 +337,10 @@ class Brain:
                     self.smoke=self.research_check()
                     print("Qwen research self-test (synthetic):",self.smoke,flush=True)
                     self.heartbeat=datetime.now(timezone.utc).isoformat()
+                before=self.generated
                 self.step(datetime.now(timezone.utc))
+                if self.generated and self.generated!=before:
+                    next_check=time.monotonic()+300
                 if self.status.startswith("INFERENCE_FAILED"):
                     self.probe="review failed, rechecking inference"
                 if self.status.startswith("Historical research complete"):
@@ -362,12 +400,11 @@ class Brain:
             except (ValueError,TypeError,OSError) as e:print("Snapshot failed",type(e).__name__)
             dest=Path.home()/"Astronaut-Verification.json"
             try:
-                tmp=dest.with_suffix(".tmp")
-                tmp.write_text(json.dumps(dict(asof=stamp.isoformat(),phase=phase,historical_only=len(self.closed_reviews),status=self.status,probe=self.probe,
+                from astronaut_overnight import atomic_report
+                atomic_report(dest,dict(asof=stamp.isoformat(),phase=phase,historical_only=len(self.closed_reviews),status=self.status,probe=self.probe,
                     full_since_connect=len(full),symbols=audit,worker_heartbeat=self.heartbeat,
                     last_generated_review=self.generated,daily_status=self.daily_status,
-                    target_session=getattr(self.checkpoint,"target",None),reader_pid=os.getpid(),research_test=self.smoke),allow_nan=False,indent=2),encoding="utf8")
-                os.replace(tmp,dest)
+                    target_session=getattr(self.checkpoint,"target",None),reader_pid=os.getpid(),research_test=self.smoke))
             except (OSError,ValueError,TypeError) as exc:
                 print("Audit write failed",type(exc).__name__,flush=True)
         if phase=="CLOSED":
