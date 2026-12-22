@@ -204,7 +204,10 @@ def supervise():
                     publish(["OpenD timed out. Check login. Restarting quote reader."])
                     break
             if proc.returncode is not None:
-                raise SystemExit(proc.returncode)
+                if "--coverage" not in sys.argv:raise SystemExit(proc.returncode)
+                print("Reader exited",proc.returncode,"retrying in 15 seconds",flush=True)
+                time.sleep(15)
+                publish(["Restarting market reader"])
         finally:
             if proc.poll() is None:
                 proc.kill()
