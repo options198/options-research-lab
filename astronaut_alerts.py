@@ -73,7 +73,8 @@ def test_delivery():
 
 def start(state):
     topic=os.getenv("ASTRONAUT_NOTIFY_TOPIC")
-    if not topic:return
+    desktop=os.getenv("ASTRONAUT_DESKTOP_ONLY")=="1"
+    if not topic and not desktop:return
     def loop():
         recent={}
         previous={}
@@ -87,9 +88,15 @@ def start(state):
                 previous=active
                 if eligible and at>=next_send:
                     next_send=at+300
-                    if notify(topic):
+                    if desktop:
+                        print("RESEARCH ALERT",", ".join(sorted(eligible)),"Check Mission Control for fresh details",flush=True)
+                        try:
+                            import winsound
+                            winsound.MessageBeep()
+                        except (ImportError,RuntimeError):pass
+                    if desktop or notify(topic):
                         recent.update({c:at+1800 for c in eligible})
-                        print("Private desk reminder sent",flush=True)
+                        if not desktop:print("Private desk reminder sent",flush=True)
             except Exception as ex:
                 previous={}
                 print("Alert check failed",type(ex).__name__,flush=True)
