@@ -51,5 +51,6 @@ def run(data,session,at,transport=None):
         if not isinstance(refs,list) or not 1<=len(refs)<=6 or not all(k in data for k in refs) or not set(refs).intersection(prices):raise ValueError('bad references')
         if not all(isinstance(result.get(k),str) and 8<=len(result[k].strip())<=1500 and '<' not in result[k] for k in fields):raise ValueError('invalid text')
         return dict(base,status='LOCAL_RESEARCH_BRIEF',market_inference=True,model=llm.model(),answer='\n'.join(result[k] for k in fields),sources={k:data[k] for k in refs},input_hash=hashlib.sha256(json.dumps(payload,sort_keys=True,default=str).encode()).hexdigest(),completed=datetime.now(timezone.utc).isoformat())
-    except Exception as e:return dict(base,status='INFERENCE_FAILED',error=type(e).__name__)
+    except Exception as e:return dict(base,status='INFERENCE_FAILED',error=type(e).__name__+(' '+str(e)[:90] if type(e) is ValueError else ''))
     finally:llm._LOCK.release()
+

@@ -38,6 +38,7 @@ def tape_guard():
 def tape():
     threading.Thread(target=tape_guard,daemon=True).start()
     import moomoo as m
+    from astronaut_opend import login
     from queue import Queue,Full,Empty
     q=Queue(2000)
     class Handler(m.TickerHandlerBase):
@@ -62,8 +63,10 @@ def tape():
             print('Subscribed. Awaiting trades.',flush=True)
             while True:
                 try:record(db,*q.get(timeout=30))
-                except Empty:
-                    if ctx.get_global_state()[0]!=m.RET_OK:raise RuntimeError('Gateway offline')
+                except Empty:pass
+                if time.monotonic()>=check_at:
+                    login(ctx)
+                    check_at=time.monotonic()+15
                 if (DATA/'trades.sqlite').stat().st_size>1024**3:
                     print('Capture paused at 1 GiB',flush=True);return
         except Exception as e:print(datetime.now(),type(e).__name__,str(e)[:220],flush=True)
@@ -209,4 +212,3 @@ if __name__=='__main__':
     elif mode=='tape':tape()
     elif mode=='resume-existing':resume_existing()
     else:install()
-

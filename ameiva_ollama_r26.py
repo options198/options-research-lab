@@ -27,7 +27,9 @@ def model():
 
 def request(path,body=None,timeout=4):
     if path not in ("/api/tags","/api/chat"):raise ValueError("unsupported local endpoint")
-    req=Request("http://127.0.0.1:11434"+path,data=None if body is None else json.dumps(body,allow_nan=False).encode(),
+    port=os.environ.get("ASTRONAUT_LOCAL_PORT","11434")
+    if port not in ("11434","11439"):raise ValueError("invalid local port")
+    req=Request("http://127.0.0.1:"+port+path,data=None if body is None else json.dumps(body,allow_nan=False).encode(),
                 headers={"Content-Type":"application/json"})
     with build_opener(ProxyHandler({}),NoRedirect()).open(req,timeout=timeout) as response:
         data=response.read(2_000_001)
@@ -39,7 +41,7 @@ def status(transport=None):
     transport=transport or request
     try:
         selected=model()
-        models=transport("/api/tags",None,4).get("models",[])
+        models=transport("/api/tags",None,20 if transport is request else 4).get("models",[])
         present=any(m.get("name")==selected or m.get("model")==selected for m in models)
         with _STATE_LOCK:last=dict(_LAST)
         return {"status":("INFERENCE_VALIDATED" if last.get("model")==selected and last.get("ok") else "MODEL_INSTALLED_UNTESTED") if present else "MODEL_NOT_INSTALLED",
@@ -60,8 +62,11 @@ def chat(system,payload,schema,transport,*,max_tokens=500,timeout=120,num_ctx=81
         # Older local servers can reject structured schemas; one JSON-mode retry only.
         # Caller still validates model generation receipt and all mandatory evidence.
         body=dict(body,format="json",messages=[dict(body["messages"][0],content=system+" JSON schema: "+json.dumps(schema)),body["messages"][1]])
+        body.pop("think",None)
         result=transport("/api/chat",body,timeout)
     if result.get("done") is not True or result.get("done_reason")=="length":raise ValueError("incomplete inference")
+    if transport is request and (result.get("model")!=model() or type(result.get("eval_count")) is not int or result["eval_count"]<1):
+        raise ValueError("missing local generation receipt")
     parsed=json.loads(result["message"]["content"])
     if not isinstance(parsed,dict):raise ValueError("expected object")
     return parsed
@@ -74,7 +79,7 @@ def probe(transport=None):
     if not _LOCK.acquire(blocking=False):return dict(s,status="LOCAL_MODEL_BUSY")
     try:
         p=chat("Return only JSON. Use the supplied word.",{"word":"READY"},
-               {"type":"object","properties":{"status":{"type":"string","enum":["READY"]}},"required":["status"],"additionalProperties":False},transport,max_tokens=32,timeout=90)
+               {"type":"object","properties":{"status":{"type":"string","enum":["READY"]}},"required":["status"],"additionalProperties":False},transport,max_tokens=64,timeout=180,num_ctx=4096,json_compat=True)
         if p!={"status":"READY"}:raise ValueError("probe mismatch")
         remember(True)
     except Exception as exc:
@@ -129,3 +134,4 @@ def ask(question,state,local,dispatch,transport=None):
         remember(False)
         return dict(fallback("LOCAL_INFERENCE_FAILED: "+type(exc).__name__),agent_trace=trace)
     finally:_LOCK.release()
+
