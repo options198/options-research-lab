@@ -58,7 +58,7 @@ def capture(brain,bars,stamp):
                 if all(map(math.isfinite,vals)) and 0<vals[2]<=min(vals[0],vals[3])<=max(vals[0],vals[3])<=vals[1]:
                     candles.append([t,*vals])
             except (KeyError,TypeError,ValueError):pass
-        output[code]=dict(packet=packet,bars=candles)
+        output[code]=dict(packet=packet,bars=candles,review_session=getattr(brain,"closed_reviews",{}).get(code,{}).get("session"))
     if output:
         try:journal(output,stamp)
         except (ValueError,sqlite3.Error) as e:print("Memory write skipped",type(e).__name__)
@@ -70,7 +70,7 @@ def current(record,now):
     packet=record.get("packet",{})
     quote=next((v for k,v in packet.items() if k.startswith("bar_")),None)
     if not quote or not 0<=age(quote["provider_time"],now)<=15:return {}
-    out=dict(quote=quote)
+    out=dict(quote=quote,review_session=record.get("review_session"))
     for side in ("call","put"):
         v=packet.get(side)
         if v and max(age(v[k],now) for k in ("bid_time","ask_time"))<=15:out[side]=dict(v)
@@ -128,7 +128,8 @@ def state():
         if not 0<=(now-datetime.fromisoformat(audit["asof"])).total_seconds()<20:phase="OFFLINE"
     except (KeyError,TypeError,ValueError):phase="STARTING"
     live=phase in ("REGULAR","UNDER_5_MIN_TO_CLOSE") and 0<=now.timestamp()-snap.get("at",0)<15
-    from astronaut_continuous import cases
+    from astronaut_continuous import cases,premarket
+    prep=premarket(ROOT,now)
     extended=read(ROOT/"extended.json") if phase=="CLOSED" else {}
     try:
         if age(extended["asof"],now)>30:extended={}
@@ -146,6 +147,8 @@ def state():
                  missing=info.get("missing_now",[]),error=info.get("last_error"),attempt=info.get("last_attempt"),
                  history=info.get("historical"),review=info.get("review"),reason=info.get("reason"))
         row["cases"]=cases(bars)
+        if code in prep and row["close"] and row["close"]>0:
+            row["premarket"]=dict(prep[code],gap=round(100*(prep[code]["last"]/row["close"]-1),2))
         ext=extended.get("rows",{}).get(code)
         try:
             if ext and age(ext["quote_time"],now)<=90:row["extended"]=ext
