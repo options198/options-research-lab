@@ -105,7 +105,7 @@ def local_review(data,session,stamp):
             raise ValueError("expired inputs")
         body["messages"][0]["content"]+=" Discuss the supplied chart closes, experimental ranges and both spreads when present. Include every available bar, chart, forecast, call and put key in sources."
         body["options"].update(num_ctx=4096,num_predict=320)
-        body["messages"][0]["content"]+=" Limit each field to one short sentence. For closed sessions discuss only historical evidence."
+        body["messages"][0]["content"]+=" Limit each field to one short sentence. For closed sessions discuss only historical evidence. Where trend_cases exist, contrast weekly and quarterly bias, bullish and bearish thresholds and invalidation."
         try:
             result=llm.request(path,body,180)
         except llm.HTTPError as exc:
@@ -166,11 +166,15 @@ class Brain:
             c=self.codes[i]
             d=self.daily.get(c[3:])
             key="daily_"+c[3:]
-            if not d or d["date"]!=day or self.closed_reviews.get(c,{}).get("session")==d["session"]:
-                continue
+            if not d or d["date"]!=day:continue
+            old=self.closed_reviews.get(c,{})
+            upgrade=old.get("session")==d["session"]
+            if upgrade:
+                prior=old.get("receipt",{}).get("inputs",{}).get(key,{}).get("trend_cases",{})
+                if len(self.closed_reviews)<len(self.codes) or not d.get("cases") or prior==d["cases"]:continue
             cp=self.checkpoint
-            self.status="Historical review "+c
-            result=self.runner({key:dict(symbol=c,last_session=d["session"],historical_analogs=d["analogs"])},
+            self.status=("Trend case refresh " if upgrade else "Historical review ")+c
+            result=self.runner({key:dict(symbol=c,last_session=d["session"],historical_analogs=d["analogs"],trend_cases=d.get("cases",{}))},
                                "CLOSED_HISTORICAL_ONLY",at)
             if self.generation!=gen or self.phase!="CLOSED" or cp is not self.checkpoint:
                 return
@@ -184,6 +188,7 @@ class Brain:
                 and result.get("decision")=="PASS" and key in result.get("sources",{}) and result.get("receipt")):
                 entry=dict(session=d["session"],reviewed=at.isoformat(),answer=result["answer"],
                                             receipt=result["receipt"])
+                if upgrade:entry["original_review"]=old.get("original_review",old)
                 updated={**self.closed_reviews,c:entry}
                 if cp:
                     from astronaut_overnight import valid
@@ -222,7 +227,7 @@ class Brain:
                 continue
             daily=self.daily.get(code[3:])
             if daily and daily["date"]==at.astimezone(NY).date():
-                data=dict(data,historical_daily_analogs=daily["analogs"])
+                data=dict(data,historical_daily_analogs=daily["analogs"],trend_cases=daily.get("cases",{}))
             self.status="Reviewing "+code
             result=self.runner(data,"REGULAR",stamp)
             if self.generation!=gen:
@@ -380,8 +385,11 @@ class Brain:
                 desc="Waiting for fresh regular-session quote"
             missing=sorted(required(c)-pending[c][1].keys()) if c in pending else ["fresh session quote"]
             history=self.closed_reviews.get(c) if phase=="CLOSED" else None
+            if phase=="CLOSED":
+                missing=[] if history else ["historical review"] if c[3:] in self.daily else ["daily model"]
+                desc="Historical research"
             audit[c]=dict(phase=phase,daily_ready=c[3:] in self.daily,last_error=self.failures.get(c),historical=history,
-                          reason=pending[c][1].get("forecast_wait") if c in pending else desc,missing_now=missing,last_attempt=self.attempts.get(c,"PENDING"),last_full=full.get(c))
+                          reason=pending[c][1].get("forecast_wait") if c in pending else desc,missing_now=missing,last_attempt=("REVIEWED" if history else "QUEUED") if phase=="CLOSED" else self.attempts.get(c,"PENDING"),last_full=full.get(c))
             desc+="<br>"+("Current inputs missing: "+", ".join(missing) if missing else "Current inputs complete")
             if c in full:
                 desc+=" · Full review sent "+html.escape(full[c]["sent"])
