@@ -64,6 +64,32 @@ x+='<p>Research only. Estimated expiration P&L in USD for one long contract boug
 if(P===4)x+=panel('Ask Qwen · '+S,'<p>Local research using the selected symbol. Answers may queue behind ongoing reviews.</p>'+(chats[S]||[]).map(t=>'<article>'+esc(t)+'</article>').join('')+'<form onsubmit="ask(event)"><input name=q required maxlength=700 placeholder="What evidence challenges the trend?"><button '+(busy?'disabled':'')+'>'+(busy?'Thinking…':'Send')+'</button></form>')
 if(P===5)x+=panel(S+' · Experimental volatility ranges',r.forecast?table(['Minutes','Lower','Upper'],Object.entries(r.forecast.ewma_sigma_ranges_by_minutes).map(([k,v])=>'<tr><td>'+k+'</td><td>'+num(v[0])+'</td><td>'+num(v[1])+'</td></tr>')):'Intraday ranges require at least 12 completed consecutive bars and room before close.')+panel('Daily analogs · historical return percentiles',r.analogs?table(['Sessions','Sample','10th','Median','90th'],Object.entries(r.analogs).map(([h,a])=>'<tr><td>'+esc(h)+'</td><td>'+esc(a.matched_sessions)+'</td><td>'+pct(a.return_quantiles_pct?.p10)+'</td><td>'+pct(a.return_quantiles_pct?.p50)+'</td><td>'+pct(a.return_quantiles_pct?.p90)+'</td></tr>')):'Awaiting a completed historical review.')+panel('Historical context',insight(r))
 if(P===6)x+='<div id="broker">'+portfolio()+'</div>'+panel('Manual position journal','<p>Standard 100-share long contracts. Enter your own mark. P&L excludes fees.</p><form onsubmit="addTrade(event)"><input name=c required placeholder="Contract"><input name=n required type=number min=1 placeholder="Qty"><input name=p required type=number step=.01 min=.01 placeholder="Entry"><input name=m required type=number step=.01 min=0 placeholder="Mark"><input name=t placeholder="Invalidation"><button>Save</button></form>'+trades.map((t,i)=>'<article>'+esc(t.c)+' × '+t.n+' · entry '+t.p+' · mark '+t.m+' · P&L $'+num((t.m-t.p)*100*t.n)+' · '+esc(t.t)+' <button onclick="mark('+i+')">Update mark</button> <button onclick="removeTrade('+i+')">Remove</button></article>').join(''))
+if(P===7){
+ const ch=R[S]?.chain, pnl=R[S]?.option_replay
+ x+=panel(S+' · All expirations',ch?.updated?
+  esc(new Date(ch.updated*1000).toLocaleString())+' · '+Number(ch.inventory_ready)+'/47 inventories checked · '+Number(ch.total)+' contracts across all symbols'+
+  '<br>'+Number(ch.scanned)+'/'+Number(ch.expiries)+' expiration dates · '+Number(ch.calls)+' calls · '+Number(ch.puts)+' puts · '+Number(ch.errors)+' request errors'+
+  '<br>'+Number(ch.quoted)+' snapshots received by contract · '+Number(ch.fresh)+' fresh two-sided quotes at report time. Rotating coverage.':
+  'Waiting for the regular-session chain scan.')
+ x+=panel('First 100 · Selected call replay',pnl?.count!==undefined?
+  Number(pnl.count)+'/100 triggers · '+Number(pnl.passes)+' passes · '+Number(pnl.priced)+'/'+Number(pnl.entries)+' entries priced · '+Number(pnl.missing)+' unresolved'+
+  (pnl.complete?'<br>Simulated net $'+Number(pnl.net_usd).toFixed(2)+' · '+Number(pnl.wins)+' profitable entries':'<br>Net result withheld until every outcome is accounted for.')+
+  '<br>One contract at observed ask, exit at observed bid, estimated US retail fees.':
+  'Awaiting archived contract books.')
+ const arc=R[S]?.archive
+ const fresh=arc?.updated && Date.now()/1000>=arc.updated && Date.now()/1000-arc.updated<90
+ x+=panel(S+' · Moomoo archive',arc?.updated?
+  (fresh?'Writer active':'Last recorded session')+' · '+esc(new Date(arc.updated*1000).toLocaleString())+
+  '<br>Selected pair · '+Number(arc.prints)+' prints · '+Number(arc.classified)+' matched to bid or ask · '+Number(arc.minutes)+' call subscription minutes'+
+  '<br>Call ticks '+(arc.ticks?'subscribed':'pending')+' · Put ticks '+(arc.put_ticks?'subscribed':'pending')+' · Stock minutes '+(arc.bars?'subscribed':'pending')+
+  '<br>All symbols · '+Number(arc.count)+'/100 triggers · '+Number(arc.unresolved)+' pending · '+Number(arc.missing)+' missing outcomes · '+Number(arc.dropped)+' dropped batches · '+Number(arc.retrying)+' retrying subscriptions'+
+  '<br>Signal source: selected calls. Participant identity unknown.':
+  'Waiting for the desktop archive and an authenticated regular session.')
+ const pos=R[S]?.positioning
+ x+=panel(S+' · P0 full-chain research',pos?.flow_days?
+  'Historical call pressure · '+Number(pos.flow_days)+' days with classified flow · '+Number(pos.signals)+' triggers in the first 100 study<br>Report generated '+esc(pos.generated||'unknown')+' · Participant identity unknown.':
+  'Waiting for historical option trades with matching quotes and stock bars. No positioning signal.')
+}
 if(P===7)x+=panel(S+' · Forward range evaluation',D.scores?.[S]?('Archived '+D.scores[S].total+' · scored '+D.scores[S].scored+' · inside range '+D.scores[S].inside+' · missed '+(D.scores[S].scored-D.scores[S].inside)):'No archived ranges for this symbol yet.')+'<p>One snapshot per five-minute interval and horizon. Scoring requires a quote within 30 seconds after the target. Range coverage does not measure trading profit.</p>'+panel('Saved research · select a date',window.memory.map(t=>'<button onclick="loadDay(this.textContent)">'+esc(t)+'</button>').join(' ')||'No saved sessions yet.')+panel('Review journal','<textarea id=notes style="width:100%;height:130px" placeholder="Thesis, outcome, error and lesson" oninput="localStorage.notes=this.value">'+esc(localStorage.notes)+'</textarea><div id=archive></div>')
 if(P===8)x+=panel('Next session · '+S,'<button onclick="toggleWatch()">'+(watch.includes(S)?'Remove from watchlist':'Add to watchlist')+'</button> '+watch.map(s=>'<button data-s="'+s+'">'+esc(s)+'</button>').join(' '))+panel('Completed reviews · '+done.length,done.map(s=>'<article><button data-s="'+s+'">'+s+'</button> '+esc(R[s].history.session)+'<br>'+esc(R[s].history.answer)+'</article>').join('')||esc(D.status))
 if(P===9&&D.health){
