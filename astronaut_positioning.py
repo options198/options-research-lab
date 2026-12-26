@@ -85,7 +85,7 @@ def load_day(folder):
     return bars,flow
 
 
-def setup(s, date, bars, flow):
+def setup(s, date, bars, flow, allowed=None):
     """First trigger per symbol-day. All selection inputs end at signal close."""
     high = 0
     for t in range(390-30):
@@ -93,7 +93,7 @@ def setup(s, date, bars, flow):
             break
         high = max(high,bars[t][1])
         close = bars[t][3]
-        if t < 34 or close < high * .997:
+        if t < 34 or close < high * .997 or (allowed is not None and t not in allowed):
             continue
         window = range(t-4,t+1)
         ask,bid,n = map(sum, zip(*(flow.get(i,(0,0,0)) for i in window)))
