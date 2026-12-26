@@ -22,6 +22,8 @@ def database(path):
     db = sqlite3.connect(path, timeout=5)
     db.executescript("""
     PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS contract_specs(
+      day TEXT,code TEXT,received REAL,multiplier REAL,strike REAL,PRIMARY KEY(day,code,received));
     CREATE TABLE IF NOT EXISTS books(
       day TEXT, code TEXT, received REAL, bt REAL, at REAL, bid REAL, ask REAL,
       bs REAL, az REAL, PRIMARY KEY(day,code,received));
@@ -62,6 +64,12 @@ class Session:
         self.since = {}
         self.last = None
         self.loaded = set()
+
+    def spec(self,row,received):
+        code = row["code"]
+        owner(code,self.day)
+        self.db.execute("INSERT OR IGNORE INTO contract_specs VALUES(?,?,?,?,?)",
+            (self.day,code,received,positive(row["option_contract_size"]),positive(row["option_strike_price"])))
 
     def book(self, row, received):
         code = row["code"]
@@ -209,6 +217,9 @@ class Recorder:
                 return ret,frame
         ctx.set_handler(Ticks())
         self.worker.start()
+        from astronaut_chain import run
+        self.surface = threading.Thread(target=run,args=(ctx,start,end,root,self.stop),daemon=True)
+        self.surface.start()
 
     def put(self, kind, data):
         try:
@@ -337,6 +348,8 @@ class Recorder:
         db.execute("UPDATE signals SET result=? WHERE day<? AND result IS NULL",
                    (json.dumps({"status":"MISSING_FOLLOWUP"}),session.day))
         result = report(db,self.root)
+        from astronaut_contracts import contract_report
+        contract_report(db,self.root,result)
         for event in result["ledger"]:
             if event["status"]=="MISSING_FOLLOWUP":
                 key = event["date"],event["symbol"]
