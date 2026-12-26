@@ -123,6 +123,12 @@ def state():
     now=datetime.now(timezone.utc)
     audit=read(Path.home()/"Astronaut-Verification.json")
     snap=read(SNAP)
+    chain=read(ROOT/"chain-status.json")
+    if not isinstance(chain,dict) or not isinstance(chain.get("rows"),dict):
+        chain={"rows":{}}
+    pnl=read(ROOT/"moomoo-contract-first100.json")
+    if not isinstance(pnl,dict) or pnl.get("study")!="selected-call-books-v2":
+        pnl={}
     archive=read(ROOT/"moomoo-coverage.json")
     if not isinstance(archive,dict) or not isinstance(archive.get("rows"),dict):
         archive={"rows":{}}
@@ -180,6 +186,14 @@ def state():
             (item,("prints","classified","minutes","ticks","book","bars","put_ticks")),
             (archive,("updated","count","missing","unresolved","complete","dropped","retrying")))
             for k in keys if type(v:=src.get(k)) in (int,float,bool) and math.isfinite(v)}
+        local=chain["rows"].get(s,{})
+        if not isinstance(local,dict):local={}
+        row["chain"]={k:v for src,keys in (
+            (local,("expiries","scanned","contracts","calls","puts","quoted","fresh","errors")),
+            (chain,("inventory_ready","total","updated")))
+            for k in keys if type(v:=src.get(k)) in (float,int) and math.isfinite(v)}
+        row["option_replay"]={k:v for k in ("count","entries","priced","missing","passes","wins","net_usd","complete")
+            if type(v:=pnl.get(k)) in (float,int,bool) and math.isfinite(v)}
         rows[s]=row
     memory=sorted([p.stem for p in (ROOT/"overnight").glob("*.json") if re.fullmatch(r"\d{4}-\d{2}-\d{2}",p.stem)],reverse=True)
     from astronaut_alerts import candidates
