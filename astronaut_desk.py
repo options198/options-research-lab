@@ -123,6 +123,9 @@ def state():
     now=datetime.now(timezone.utc)
     audit=read(Path.home()/"Astronaut-Verification.json")
     snap=read(SNAP)
+    archive=read(ROOT/"moomoo-coverage.json")
+    if not isinstance(archive,dict) or not isinstance(archive.get("rows"),dict):
+        archive={"rows":{}}
     research=read(ROOT/"positioning-first100.json")
     if not isinstance(research,dict) or research.get("study")!="call-pressure-v1":
         research={}
@@ -171,6 +174,12 @@ def state():
         for key in ("sessions","flow_days","signals"):
             value=counts.get(key) if isinstance(counts,dict) else None
             row["positioning"][key]=value if type(value) is int and value>=0 else 0
+        item=archive["rows"].get(s,{})
+        item=item if isinstance(item,dict) else {}
+        row["archive"]={k:v for src,keys in (
+            (item,("prints","classified","minutes","ticks","book","bars","put_ticks")),
+            (archive,("updated","count","missing","unresolved","complete","dropped","retrying")))
+            for k in keys if type(v:=src.get(k)) in (int,float,bool) and math.isfinite(v)}
         rows[s]=row
     memory=sorted([p.stem for p in (ROOT/"overnight").glob("*.json") if re.fullmatch(r"\d{4}-\d{2}-\d{2}",p.stem)],reverse=True)
     from astronaut_alerts import candidates
