@@ -65,8 +65,17 @@ if(P===4)x+=panel('Ask Qwen · '+S,'<p>Local research using the selected symbol.
 if(P===5)x+=panel(S+' · Experimental volatility ranges',r.forecast?table(['Minutes','Lower','Upper'],Object.entries(r.forecast.ewma_sigma_ranges_by_minutes).map(([k,v])=>'<tr><td>'+k+'</td><td>'+num(v[0])+'</td><td>'+num(v[1])+'</td></tr>')):'Intraday ranges require at least 12 completed consecutive bars and room before close.')+panel('Daily analogs · historical return percentiles',r.analogs?table(['Sessions','Sample','10th','Median','90th'],Object.entries(r.analogs).map(([h,a])=>'<tr><td>'+esc(h)+'</td><td>'+esc(a.matched_sessions)+'</td><td>'+pct(a.return_quantiles_pct?.p10)+'</td><td>'+pct(a.return_quantiles_pct?.p50)+'</td><td>'+pct(a.return_quantiles_pct?.p90)+'</td></tr>')):'Awaiting a completed historical review.')+panel('Historical context',insight(r))
 if(P===6)x+='<div id="broker">'+portfolio()+'</div>'+panel('Manual position journal','<p>Standard 100-share long contracts. Enter your own mark. P&L excludes fees.</p><form onsubmit="addTrade(event)"><input name=c required placeholder="Contract"><input name=n required type=number min=1 placeholder="Qty"><input name=p required type=number step=.01 min=.01 placeholder="Entry"><input name=m required type=number step=.01 min=0 placeholder="Mark"><input name=t placeholder="Invalidation"><button>Save</button></form>'+trades.map((t,i)=>'<article>'+esc(t.c)+' × '+t.n+' · entry '+t.p+' · mark '+t.m+' · P&L $'+num((t.m-t.p)*100*t.n)+' · '+esc(t.t)+' <button onclick="mark('+i+')">Update mark</button> <button onclick="removeTrade('+i+')">Remove</button></article>').join(''))
 if(P===7){
+ const arc=R[S]?.archive
+ const fresh=arc?.updated && Date.now()/1000>=arc.updated && Date.now()/1000-arc.updated<90
+ x+=panel(S+' · Moomoo archive',arc?.updated?
+  (fresh?'Writer active':'Last recorded session')+' · '+esc(new Date(arc.updated*1000).toLocaleString())+
+  '<br>Selected pair · '+Number(arc.prints)+' prints · '+Number(arc.classified)+' matched to bid or ask · '+Number(arc.minutes)+' call subscription minutes'+
+  '<br>Call ticks '+(arc.ticks?'subscribed':'pending')+' · Put ticks '+(arc.put_ticks?'subscribed':'pending')+' · Stock minutes '+(arc.bars?'subscribed':'pending')+
+  '<br>All symbols · '+Number(arc.count)+'/100 triggers · '+Number(arc.unresolved)+' pending · '+Number(arc.missing)+' missing outcomes · '+Number(arc.dropped)+' dropped batches · '+Number(arc.retrying)+' retrying subscriptions'+
+  '<br>Selected-call study only. Stock returns. No institutional attribution.':
+  'Waiting for the desktop archive and an authenticated regular session.')
  const pos=R[S]?.positioning
- x+=panel(S+' · P0 positioning research',pos?.flow_days?
+ x+=panel(S+' · P0 full-chain research',pos?.flow_days?
   'Historical call pressure · '+Number(pos.flow_days)+' days with classified flow · '+Number(pos.signals)+' triggers in the first 100 study<br>Report generated '+esc(pos.generated||'unknown')+' · Participant identity unknown.':
   'Waiting for historical option trades with matching quotes and stock bars. No positioning signal.')
 }
