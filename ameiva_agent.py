@@ -163,7 +163,7 @@ def model_agent(question,state,local,history,transport=None):
                 inputs.append({"type":"function_call_output","call_id":call["call_id"],"output":encode(result)})
         raise ValueError("round budget exceeded")
     except Exception as exc:return dict(local,llm_status="agent unavailable: "+type(exc).__name__,agent_trace=trace,sources=sources)
-def ask(question,state,root,session=None,last_symbol=None,external=False,remember_turn=False):
+def ask(question,state,root,session=None,last_symbol=None,external=False,remember_turn=False,local_model=False):
     session=session_id(session) if session else uuid.uuid4().hex
     history=recall(root,session) if remember_turn else []
     if not last_symbol and history and len(history[-1]["symbols"])==1:last_symbol=history[-1]["symbols"][0]
@@ -176,7 +176,11 @@ def ask(question,state,root,session=None,last_symbol=None,external=False,remembe
         local["answer"]+="\n\nFlow evidence: "+flow["status"]+". Observed transaction pressure is not confirmed institutional activity."
     local["evidence"]["stream"]=dispatch("research_python",{"topic":"stream","symbols":local["symbols"]},state)
     local["answer"]+="\n\nStream: "+local["evidence"]["stream"]["status"]+". No independent quote authentication."
-    result=model_agent(question,state,local,history) if external else local
+    if local_model:
+        from ameiva_ollama_r26 import ask as ask_local
+        result=ask_local(question,state,local,dispatch)
+    else:result=model_agent(question,state,local,history) if external else local
     result["session"]=session
     if remember_turn:remember(root,session,question,result)
     return result
+

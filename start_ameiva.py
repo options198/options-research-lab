@@ -30,6 +30,12 @@ def main():
     root=Path(__file__).resolve().parent
     for port in WORKSPACE_PORTS:
         if not available(port) and ready(port):
+            current=health(port)
+            needs_local=os.environ.get("AMEIVA_ENABLE_LOCAL_LLM")=="1"
+            needs_moomoo=os.environ.get("AMEIVA_MOOMOO_EXISTING_RIGHTS")=="1"
+            if (needs_local and current.get("local_model_configured") is not True) or (needs_moomoo and current.get("moomoo_research_configured") is not True):
+                print("Existing terminal was started without the requested research settings. Close its launcher normally, then run START_AMEIVA_PREOPEN.bat again.",flush=True)
+                return 1
             print("An existing Ameiva Terminal is already running on port "+str(port)+".",flush=True)
             webbrowser.open(url(port))
             return 0
@@ -62,3 +68,4 @@ def main():
         if child.poll() is None:child.terminate()
         return 1
 if __name__=="__main__":raise SystemExit(main())
+
