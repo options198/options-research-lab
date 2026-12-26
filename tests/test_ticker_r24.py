@@ -3,7 +3,7 @@ from datetime import date,datetime,timedelta,timezone
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 import pandas as pd
-from ameiva_ticker_r24 import normalize, evidence, validate, TickerService, compact_research, packet_summary
+from ameiva_ticker_r24 import normalize, evidence, validate, TickerService, compact_research, packet_summary, phase
 
 UTC=timezone.utc
 ET=ZoneInfo("America/New_York")
@@ -45,8 +45,8 @@ class TickerResearchTests(unittest.TestCase):
         opened,_=bounds(date(2026,12,17))
         def provider(symbol,period,interval):
             return frame([opened],[100])
-        service=TickerService(provider)
-        with patch("ameiva_ticker_r24.normalize",side_effect=lambda df,f,t:normalize(df,f,t,bounds)) as norm:
+        service=TickerService(provider,bounds=bounds)
+        with patch("ameiva_ticker_r24.normalize",side_effect=lambda df,f,t,b:normalize(df,f,t,bounds)) as norm:
             result=service.research("NEW","1D",opened+timedelta(minutes=10))
             again=service.research("NEW","1D",opened+timedelta(minutes=11))
             self.assertEqual(norm.call_count,3)
@@ -54,12 +54,79 @@ class TickerResearchTests(unittest.TestCase):
         self.assertEqual(again["chart"]["bars"][0]["close"],100)
         self.assertEqual(compact_research(result)["symbol"],"NEW")
         self.assertFalse(result["execution_authorized"])
+    def test_cache_snapshot_isolation(self):
+        opened,_=bounds(date(2026,12,17))
+        service=TickerService(lambda *args: frame([opened],[100]),bounds=bounds)
+        at=opened+timedelta(minutes=10)
+        with patch("ameiva_ticker_r24.normalize",side_effect=lambda df,f,t,b:normalize(df,f,t,bounds)) as norm:
+            first=service.chart("SPY","1D",at)
+            first["bars"][0]["close"]=999
+            second=service.chart("SPY","1D",at)
+            self.assertEqual(second["bars"][0]["close"],100)
+            second["bars"].clear()
+            self.assertEqual(service.chart("SPY","1D",at)["bars"][0]["close"],100)
+            self.assertEqual(norm.call_count,1)
+
+    def test_naive_timestamp_rejected(self):
+        service=TickerService(lambda *args: self.fail("provider must not run"),bounds=bounds)
+        at=datetime(2026,12,17,12)
+        with self.assertRaises(ValueError):
+            service.chart("SPY","1D",at)
+        with self.assertRaises(ValueError):
+            service.research("SPY","1D",at)
+
+    def test_extended_only_completed_and_no_overnight(self):
+        opened,closed=bounds(date(2026,12,17))
+        df=frame([opened.replace(hour=3,minute=55),opened.replace(hour=4,minute=0),
+                  opened-timedelta(minutes=5),opened,closed,closed.replace(hour=19,minute=55),
+                  closed.replace(hour=20,minute=0)],[100,101,102,103,104,105,106])
+        bars=normalize(df,"EXT",closed.replace(hour=20,minute=3),bounds)
+        self.assertEqual([b["close"] for b in bars],[101,102,103,104,105])
+        self.assertEqual([b["phase"] for b in bars],["PREMARKET","PREMARKET","REGULAR","AFTER_HOURS","AFTER_HOURS"])
+        self.assertEqual([b["close"] for b in normalize(df,"1D",closed,bounds)],[103])
+        self.assertEqual(phase(closed.replace(hour=21),bounds),"OVERNIGHT_UNSUPPORTED")
+
+    def test_cache_invalidation_at_bar_completion(self):
+        opened,_=bounds(date(2026,12,17))
+        data=frame([opened,opened+timedelta(minutes=5)],[100,101])
+        service=TickerService(lambda *args:data,bounds=bounds)
+        earlier=service.chart("SPY","1D",opened+timedelta(minutes=9,seconds=59))
+        after=service.chart("SPY","1D",opened+timedelta(minutes=10))
+        self.assertEqual([b["close"] for b in earlier["bars"]],[100])
+        self.assertEqual([b["close"] for b in after["bars"]],[100,101])
+
+    def test_daily_cache_invalidates_at_close(self):
+        opened,closed=bounds(date(2026,12,17))
+        df=frame([opened-timedelta(days=1),opened],[100,101])
+        service=TickerService(lambda *args:df,bounds=bounds)
+        self.assertEqual(len(service.chart("SPY","1Y",closed-timedelta(seconds=1))["bars"]),1)
+        self.assertEqual(len(service.chart("SPY","1Y",closed)["bars"]),2)
+
+    def test_extended_source_isolation_and_scope(self):
+        opened,closed=bounds(date(2026,12,17))
+        ext=frame([closed],[110])
+        calls=[]
+        def regular(*args):
+            calls.append("regular")
+            return frame([opened],[100])
+        def extended(*args):
+            calls.append("extended")
+            return ext
+        service=TickerService(regular,extended,bounds)
+        result=service.research("SPY","EXT",closed+timedelta(minutes=5))
+        self.assertEqual(calls,["extended","regular"])
+        self.assertEqual(result["chart"]["bars"][0]["phase"],"AFTER_HOURS")
+        self.assertEqual(result["chart"]["scope"],"EXTENDED_CONTEXT_ONLY")
+        self.assertEqual(result["daily"]["close"],100)
+        self.assertFalse(result["chart"]["overnight_20_to_04_supported"])
+        self.assertFalse(result["execution_authorized"])
+
     def test_invalid_input(self):
         for symbol in ["../../etc","SPY;","", "aapl"]:
             with self.assertRaises(ValueError):validate(symbol,"1D")
         with self.assertRaises(ValueError):validate("SPY","BAD")
     def test_no_provider_no_synthetic(self):
-        service=TickerService(lambda *args: (_ for _ in ()).throw(RuntimeError("fail")))
+        service=TickerService(lambda *args: (_ for _ in ()).throw(RuntimeError("fail")),bounds=bounds)
         result=service.research("SPY","1D",datetime.now(UTC))
         self.assertEqual(result["chart"]["bars"],[])
         self.assertEqual(result["decision"],"PASS")
