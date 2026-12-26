@@ -99,6 +99,10 @@ def spot(row, stamp):
 WARM={}
 
 def chain(ctx,code,day):
+    if getattr(ctx,"_astronaut_surface",False) is True:
+        from astronaut_chain import reserve
+        if not reserve():
+            raise ValueError("chain budget pending")
     return checked(ctx.get_option_chain(code,start=day.isoformat(),
                     end=(day+timedelta(days=14)).isoformat())).to_dict("records")
 
@@ -324,7 +328,7 @@ def monitor(ctx, sdk, port, codes, brain=None, session_check=None, archive=None)
             from astronaut_broker import analytics
             next_metrics=time.monotonic()+5
             try:
-                brain.metrics=analytics(ctx,[c for pair in pairs.values() for c in pair],None)
+                brain.metrics=analytics(ctx,[c for pair in pairs.values() for c in pair],None,archive)
             except Exception:
                 brain.metrics={}
         stamp=now()
@@ -393,6 +397,7 @@ def run():
                 if os.getenv("ASTRONAUT_ARCHIVE","1")!="0":
                     from astronaut_archive import Recorder
                     from ameiva_integrity import session_bounds
+                    ctx._astronaut_surface=True
                     archive=Recorder(sdk,ctx,*session_bounds(now().astimezone(NY).date()))
             except Exception as exc:
                 print("Archive start failed",reason(exc),flush=True)
@@ -402,6 +407,7 @@ def run():
                 if archive is not None:
                     archive.stop.set()
                     archive.worker.join(timeout=8)
+                    archive.surface.join(timeout=8)
         except Exception as e:
             msg = f"{type(e).__name__}: {reason(e)}. Rediscovering in 15s."
             publish([msg])
