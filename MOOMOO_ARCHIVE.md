@@ -32,12 +32,30 @@ Local files under the Windows user's AstronautData folder:
 
 The monitored basket is the desktop's nearest eligible call and put pair per underlying, selected from its two-week chain window. Only call ticks drive this separate selected-contract study. It cannot establish institutional identity, open versus close, package intent, a complete OPRA tape or synchronized national best quotes. A trade at the ask is a proxy. Count real-time regular-type prints at exact bid or ask against a previously received two-sided book no older than five seconds. Match strictly before print time. Require valid positive sizes, at most 15% spread and 35 continuous subscription minutes in the same call. Heartbeats over 25 seconds apart reset continuity. Subscription continuity cannot guarantee zero provider packet loss. A stable network and accurate desktop clock matter.
 
-Use the same threshold and stock scoring functions as POSITIONING_P0.md. Assumes a 100-share multiplier, New York timestamps for naive US times and minute-start stock labels. Validate these with the actual feed before drawing conclusions. This tests stock returns after assumed costs, not option P&L. Keep the separate full-chain report unchanged. Missing outcomes remain visible and cannot be replaced with later winners. During later sessions a rate-limited request attempts to recover only post-trigger stock bars using existing historical quota. No stock backfill creates option prints. Expired access or missing bars can prevent completion.
+Use the same threshold and stock scoring functions as POSITIONING_P0.md. Assumes a 100-share multiplier, New York timestamps for naive US times and minute-start stock labels. Validate these with the actual feed before drawing conclusions. The original report tests stock returns. See the additional contract report below. Keep the separate full-chain report unchanged. Missing outcomes remain visible and cannot be replaced with later winners. During later sessions a rate-limited request attempts to recover only post-trigger stock bars using existing historical quota. No stock backfill creates option prints. Expired access or missing bars can prevent completion.
 
 Offline verification:
 
-    python -m unittest -b test_astronaut_archive test_astronaut_positioning test_astronaut_desk
+    python -m unittest -b test_astronaut_archive test_astronaut_positioning test_astronaut_desk test_astronaut_chain
 
 See Moomoo documentation for ticker callbacks, subscriptions and historical bars:
 https://openapi.moomoo.com/moomoo-api-doc/en/quote/sub.html
 https://openapi.moomoo.com/moomoo-api-doc/en/quote/request-history-kline.html
+
+## All-strike inventory and contract replay update
+
+The quote supervisor now runs two distinct collectors. The selected pair still supplies high-frequency prints and L1 books to the trigger study. A separate scanner requests every nonexpired date Moomoo returns for each of the 47 symbols, groups those dates into windows spanning at most 30 calendar days, and requests both sides without strike or liquidity filters. This includes 0DTE and far-dated options. The scanner gives opening pair subscriptions a 160-second head start and shares a chain request limiter with them. It retries failed dates and refreshes inventory approximately hourly after all dates have been attempted.
+
+Each local chain-YYYY-MM-DD.sqlite stores contracts, expiry checks, successive snapshots, sizes, open interest, IV, Greeks, contract sizes and provider/receipt timestamps. The scanner requests up to 400 codes per batch. Partial batches are retried in smaller groups. Expect significant disk use, potentially several GB per session. Monitor free space. There is no automatic deletion. Moomoo can omit listings or limit requests. The inventory count means both sides were returned for each reported date. No independent listing feed verifies completeness. See chain-status.json and Market Memory for returned contracts, retries and two-sided quotes fresh within 15 seconds of the report. A quote received earlier in the day can be stale. Rotating snapshots do not constitute continuous tick coverage.
+
+The separate moomoo-contract-first100.json uses the same first 100 chronological triggers as moomoo-first100.json. The original stock comparison remains intact. The preselected triggering call is fixed before observing outcomes, with one contract per eligible entry. No alternative strike is selected after the fact. Entry uses the first valid book received within five seconds starting at the modeled entry bar open. Exit uses the first such book starting at the close of the stock exit bar, when its high and low are observable. This bar-based simulation assumes timely availability of the underlying signal. Each side must have positive displayed size, a noncrossed unlocked market and provider timestamps no more than five seconds old. No late snapshots, stock returns, midpoints or model prices substitute for fills. An observed ask or bid does not guarantee execution.
+
+For standard contracts the model requires a matching strike and 100-share contract size recorded before entry. P&L in dollars equals 100 times (exit bid minus entry ask), less the fee estimate. The spread cost versus midpoint is disclosed separately and never deducted twice. The estimate uses Moomoo US regular retail stock/ETF options, zero commission, ORF 0.0122, OCC 0.025 and CAT 0.0003 per side, rounded up together per side to a cent. Sell SEC fee is 0.0000206 times proceeds rounded up to a cent, minimum 0.01. TAF assumed zero. Rates can change. Compare with actual confirmations and version a new study before changing fees. No extra slippage, taxes, financing, exercise or assignment modeled.
+
+Invalidations and passes are preserved. Missing terms, absent quotes and unresolved stock outcomes block the full result. No substitution of a later winning setup. Entries from before the metadata capture update may remain unpriceable. The priced subset is diagnostic only. A completed nonempty 100-trigger study freezes under a separate database key. Only the current cohort is shown. This is historical quote-based simulation, never broker order execution.
+
+Sources
+* https://openapi.moomoo.com/moomoo-api-doc/en/quote/get-option-expiration-date.html
+* https://openapi.moomoo.com/moomoo-api-doc/en/quote/get-option-chain.html
+* https://openapi.moomoo.com/moomoo-api-doc/en/quote/get-market-snapshot.html
+* https://www.moomoo.com/us/support/topic4_66
