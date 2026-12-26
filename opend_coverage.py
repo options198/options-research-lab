@@ -179,7 +179,7 @@ def accept_book(books,code,candidate,stamp):
         return
 
 
-def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
+def monitor(ctx, sdk, port, codes, brain=None, session_check=None, archive=None):
     day = now().astimezone(NY).date()
     pins = [c for c in OPTIONS if datetime.strptime(c.split(".")[1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")[:6],"%y%m%d").date() >= day]
     errors, bars, pairs, books = {}, {}, {}, {}
@@ -192,6 +192,8 @@ def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
                 ret, data = super().on_recv_rsp(rsp)
                 if ret == 0 and isinstance(data,dict) and data.get("code"):
                     pushed[data["code"]] = data
+                    if archive is not None:
+                        archive.put("book",[data])
                 return ret,data
         ctx.set_handler(Books())
     book_index=0
@@ -311,6 +313,8 @@ def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
                 ret,data = ctx.get_order_book(c,num=1)
                 if ret==0:
                     accept_book(books,c,data,now())
+                    if archive is not None:
+                        archive.put("book",[data])
                     errors.pop((c,st.ORDER_BOOK),None)
                 if ret:
                     errors[c,st.ORDER_BOOK] = html.escape(str(data)[:100])
@@ -335,6 +339,11 @@ def monitor(ctx, sdk, port, codes, brain=None, session_check=None):
         if summary != previous:
             print(summary,flush=True)
             previous = summary
+        if archive is not None:
+            try:
+                archive.step(pairs,active)
+            except Exception as exc:
+                print("Archive subscription pending",reason(exc),flush=True)
         time.sleep(3.4)
 
 
@@ -379,7 +388,20 @@ def run():
                 raise ConnectionError("No authenticated OpenD listener. Check login and API settings.")
             ctx = connect(sdk,port)
             print("OpenD quote login confirmed on",port,flush=True)
-            monitor(ctx,sdk,port,codes,brain,session)
+            archive=None
+            try:
+                if os.getenv("ASTRONAUT_ARCHIVE","1")!="0":
+                    from astronaut_archive import Recorder
+                    from ameiva_integrity import session_bounds
+                    archive=Recorder(sdk,ctx,*session_bounds(now().astimezone(NY).date()))
+            except Exception as exc:
+                print("Archive start failed",reason(exc),flush=True)
+            try:
+                monitor(ctx,sdk,port,codes,brain,session,archive)
+            finally:
+                if archive is not None:
+                    archive.stop.set()
+                    archive.worker.join(timeout=8)
         except Exception as e:
             msg = f"{type(e).__name__}: {reason(e)}. Rediscovering in 15s."
             publish([msg])
@@ -396,4 +418,3 @@ if __name__ == "__main__":
     ctx = connect(sdk,int(sys.argv[2]))
     ctx.close()
     print("ASTRONAUT_QUOTE_READY",flush=True)
-
