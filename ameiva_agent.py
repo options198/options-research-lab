@@ -39,15 +39,22 @@ def forget(root,session):
     with connect(root) as db:db.execute("DELETE FROM turns WHERE session=?",(session_id(session),))
 def shortlist(state,symbols):
     """Canonical packet only. Never elevate metadata to independently verified quotes."""
-    p=state.get("research",{}).get("decision_packet",{}).get("result") or {}
+    wrapped=state.get("research",{}).get("decision_packet",{})
+    p=wrapped.get("result") if isinstance(wrapped,dict) else None
+    p=p if isinstance(p,dict) else {}
     if not p or (symbols and p.get("symbol") not in symbols):
         return {"status":"NO_MATCHING_DOSSIER","decision":"PASS","candidates":[]}
-    from datetime import datetime,timezone
+    from ameiva_packet_freshness_r27 import classify
     packet_kind=p.get("data_kind","UNKNOWN")
-    asof=state.get("asof") or p.get("decision_at")
-    try:packet_age=(datetime.fromisoformat(str(asof).replace("Z","+00:00"))-datetime.fromisoformat(str(p["decision_at"]).replace("Z","+00:00"))).total_seconds() if p.get("decision_at") else None
-    except (ValueError,TypeError):packet_age=None
-    packet_fresh=packet_age is not None and 0<=packet_age<=5
+    asof=state.get("asof")
+    freshness=classify(wrapped,asof)
+    packet_age=freshness["packet_age_seconds"]
+    packet_fresh=freshness["recent"]
+    if not freshness["display_evidence"]:
+        return {"status":freshness["status"],"freshness":freshness,"decision":"PASS","candidates":[],
+                "live_authorized":False,"client_recommendation_authorized":False}
+    if p.get("decision")!="PASS" or p.get("live_authorized") is not False:
+        return {"status":"INVALID_PACKET_GATE","freshness":freshness,"decision":"PASS","candidates":[],"live_authorized":False,"client_recommendation_authorized":False}
     cards=[]
     for h,v in p.get("horizons",{}).items():
         for c in v.get("contracts",[]):
@@ -57,7 +64,7 @@ def shortlist(state,symbols):
                 if packet_fresh and not quote_gate.get("metadata_valid"):
                     continue
                 cards.append({"symbol":p["symbol"],"horizon":h,"contract_id":c["contract_id"],"quote":quote,"quote_metadata_status":quote_gate.get("status"),"quote_metadata_valid":quote_gate.get("metadata_valid",False),"quote_authenticated":False,"packet_age_seconds":packet_age,"candidate_type":("PROSPECTIVE_RESEARCH" if packet_fresh else "CACHED_STALE_RESEARCH") if packet_kind=="PROSPECTIVE_RESEARCH" else "HISTORICAL_OR_SYNTHETIC_RESEARCH","premium_dollars":c["premium_dollars"],"modeled_net_ev":c["modeled_net_ev"],"joint_stress_ev":c["joint_stress_ev"],"risk_dollars":c["full_premium_and_fees_at_risk"],"positive_scenario_weight":c["positive_scenario_weight"],"probability_calibrated":False,"data_kind":packet_kind,"decision_at":p.get("decision_at"),"status":"HYPOTHETICAL_RESEARCH_CANDIDATE_NOT_BUY"})
-    return {"status":("RESEARCH_ONLY" if packet_fresh else "CACHED_STALE_RESEARCH") if cards else "NO_ELIGIBLE_CANDIDATES","decision":"PASS","candidates":cards[:30],"blockers":p.get("blockers",[]),"live_authorized":False,"client_recommendation_authorized":False}
+    return {"status":("RESEARCH_ONLY" if packet_fresh else freshness["status"]) if cards else "NO_ELIGIBLE_CANDIDATES","freshness":freshness,"decision":"PASS","candidates":cards[:30],"blockers":p.get("blockers",[]),"live_authorized":False,"client_recommendation_authorized":False}
 def tool_schema():
     symbol_args={"type":"object","properties":{"symbols":{"type":"array","items":{"type":"string"}}},"required":["symbols"],"additionalProperties":False}
     return [{"type":"function","name":"research_python","description":"Read current local Python research evidence for one topic and up to five ticker symbols.","strict":True,"parameters":{"type":"object","properties":{"topic":{"type":"string","enum":list(TOPICS)},"symbols":{"type":"array","items":{"type":"string"}}},"required":["topic","symbols"],"additionalProperties":False}},
@@ -156,7 +163,7 @@ def model_agent(question,state,local,history,transport=None):
                 inputs.append({"type":"function_call_output","call_id":call["call_id"],"output":encode(result)})
         raise ValueError("round budget exceeded")
     except Exception as exc:return dict(local,llm_status="agent unavailable: "+type(exc).__name__,agent_trace=trace,sources=sources)
-def ask(question,state,root,session=None,last_symbol=None,external=False,remember_turn=False):
+def ask(question,state,root,session=None,last_symbol=None,external=False,remember_turn=False,local_model=False):
     session=session_id(session) if session else uuid.uuid4().hex
     history=recall(root,session) if remember_turn else []
     if not last_symbol and history and len(history[-1]["symbols"])==1:last_symbol=history[-1]["symbols"][0]
@@ -169,7 +176,11 @@ def ask(question,state,root,session=None,last_symbol=None,external=False,remembe
         local["answer"]+="\n\nFlow evidence: "+flow["status"]+". Observed transaction pressure is not confirmed institutional activity."
     local["evidence"]["stream"]=dispatch("research_python",{"topic":"stream","symbols":local["symbols"]},state)
     local["answer"]+="\n\nStream: "+local["evidence"]["stream"]["status"]+". No independent quote authentication."
-    result=model_agent(question,state,local,history) if external else local
+    if local_model:
+        from ameiva_ollama_r26 import ask as ask_local
+        result=ask_local(question,state,local,dispatch)
+    else:result=model_agent(question,state,local,history) if external else local
     result["session"]=session
     if remember_turn:remember(root,session,question,result)
     return result
+

@@ -11,7 +11,10 @@ def fmt(x):
 def choose(question,state,last_symbol=None):
     market=state.get("market",{});ctx=state.get("historical_context",{})
     universe=set(ctx.get("symbols",{}))|{r["ticker"] for r in market.get("rows",[])}|set(state.get("tape",{}).get("charts",{}))|set(ALIASES.values())|{"SPY","IWM","SMH","AMD","META","DIA","SOXX","XLK","ORCL"}
+    ticker=state.get("on_demand_ticker",{}).get("symbol")
+    if ticker:universe.add(ticker)
     tokens=re.findall(r"[A-Za-z][A-Za-z0-9]*",question.upper())
+    if ticker and last_symbol==ticker and ticker not in tokens:tokens.insert(0,ticker)
     symbols=list(dict.fromkeys(ALIASES.get(t,t) for t in tokens if ALIASES.get(t,t) in universe))
     if not symbols and last_symbol in universe and re.search(r"\b(it|its|that|this|those|same)\b",question,re.I):symbols=[last_symbol]
     if len(symbols)>5:raise ValueError("Ask about at most five symbols at once.")
@@ -154,6 +157,17 @@ def research(question,state,last_symbol=None):
                          "quote_status_counts":contracts.get("quote_status_counts",{}),"forecast_validation":state.get("forecast_validation",{}),
                          "decision":"PASS"}
             lines.append("Verdict: PASS. No independently authenticated execution quotes or independently validated profitability; no trades or personalized recommendations authorized.")
+    on_demand=state.get("on_demand_ticker",{})
+    if on_demand.get("symbol") in symbols:
+        day=on_demand.get("daily",{})
+        bar=on_demand.get("last_bar") or {}
+        data["on_demand_ticker"]=on_demand
+        lines.append(f"{on_demand['symbol']} on-demand completed vendor bar: close {fmt(bar.get('close'))}, ended {bar.get('end_at','unavailable')}, bar phase {bar.get('phase','unavailable')}; not independently verified real-time.")
+        if on_demand.get("scope")=="EXTENDED_CONTEXT_ONLY":
+            lines.append("Extended-hours context only; 20:00–04:00 ET overnight vendor coverage is unavailable. Daily measures remain regular-session only.")
+        lines.append(f"Daily sample {day.get('daily_bars',0)} through {day.get('last_session','unavailable')}; 5/20-session returns {fmt(day.get('returns_pct',{}).get('5'))}% / {fmt(day.get('returns_pct',{}).get('20'))}%; realized volatility {fmt(day.get('realized_vol_20_pct'))}%; 20-session relative vs SPY {fmt(day.get('relative_20_pp'))} pp.")
+        lines.append("On-demand bull evidence: "+"; ".join(day.get("bull",[]))+" | Bear evidence: "+"; ".join(day.get("bear",[])))
+        lines.append("Historical regime analogs are exploratory and cannot determine contract EV without verified option evidence. "+day.get("limitations","Daily history unavailable."))
     local_result={"mode":"LOCAL_RESEARCH_ROUTER","symbols":symbols,"tools":routes,"asof":state.get("asof"),
                   "answer":"\n\n".join(lines),"evidence":data,"decision":"PASS"}
     dossier=state.get("dossier") or build_dossier(state)
@@ -164,6 +178,25 @@ def research(question,state,last_symbol=None):
         lines.append("Bear case: "+"; ".join(h.get("bear_case_evidence",[])))
         lines.append("Contradictions: "+"; ".join(h.get("contradictions",[])) if h.get("contradictions") else "Contradictions: none detected in available inputs.")
         lines.append("Uncertainties: "+"; ".join(h.get("uncertainties",[])))
+    if re.search(r"overnight|premarket|pre.market|next (session|day|open)|global|world|macro|news|catalyst|market prep",question,re.I):
+        prep=state.get("session_prep") or {}
+        global_news=state.get("global_news") or {}
+        if prep:
+            lines.append(f"Next regular open: {prep.get('next_regular_open_at','unavailable')}; briefing status {prep.get('status')} as of {prep.get('asof','unavailable')}.")
+            for r in prep.get("rows",[]):
+                if not symbols or r.get("symbol") in symbols:
+                    lines.append(f"{r['symbol']}: {fmt(r.get('since_close_pct'))}% since last regular close; vendor bar {r.get('bar_at')}, {r.get('bar_phase')}, {r.get('status')}.")
+        macro=state.get("global_tape") or {}
+        if macro:
+            lines.append("Global market context: "+str(macro.get("status"))+"; each bar has independent vendor freshness.")
+            for r in macro.get("rows",[]):
+                if r.get("bar_at"):lines.append(f"{r.get('name')}: {fmt(r.get('last'))}, 1h matched change {fmt(r.get('one_hour_pct'))}%, observed {r.get('bar_at')}.")
+        if global_news:
+            topics=sorted({str(r.get("category")) for r in global_news.get("rows",[])})
+            lines.append("Global headline feed status "+str(global_news.get("status"))+"; observed keyword topics: "+", ".join(topics)+". Open the Next session page for publisher links and times; no causal or consensus inference.")
+    if re.search(r"option|contract|pricing|forecast|stream|quote",question,re.I):
+        bridge=(state.get("quote_bridge") or {}).get("result") or {}
+        if bridge:lines.append("OPRA reconciliation: "+str(bridge.get("status"))+"; matched "+str(bridge.get("matched",0))+". Neither order-book receipt timestamps nor indicative quotes qualify. No independently authenticated data or execution is asserted.")
     lines.append("Reasoning mode: deterministic local tool selection and opposing-thesis audit; no hosted model used.")
     lines.append("Decision remains PASS. No probabilities, trades or execution authorization are created.")
     local_result["answer"]="\n\n".join(lines)
@@ -190,3 +223,5 @@ def narrate(question,result):
         if not texts:return dict(result,llm_status="no narration returned")
         return dict(result,mode="OPT_IN_MODEL_NARRATION",answer="\n".join(texts)+"\n\nSystem verdict: PASS. Research only; no trading authorization.",local_answer=result["answer"])
     except Exception as exc:return dict(result,llm_status="unavailable: "+type(exc).__name__)
+
+
