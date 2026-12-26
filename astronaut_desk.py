@@ -123,6 +123,10 @@ def state():
     now=datetime.now(timezone.utc)
     audit=read(Path.home()/"Astronaut-Verification.json")
     snap=read(SNAP)
+    research=read(ROOT/"positioning-first100.json")
+    if not isinstance(research,dict) or research.get("study")!="call-pressure-v1":
+        research={}
+    coverage=research.get("rows",{})
     phase=audit.get("phase","STARTING")
     try:
         if not 0<=(now-datetime.fromisoformat(audit["asof"])).total_seconds()<20:phase="OFFLINE"
@@ -161,6 +165,12 @@ def state():
                 row.update(current(snap["data"].get(code,{}),now))
                 broker.enrich(s,row,snap.get("metrics",{}),bars,now)
             except (KeyError,ValueError,TypeError):pass
+        counts=coverage.get(s) if isinstance(coverage,dict) else None
+        row["positioning"] = dict(priority="P0",scope="HISTORICAL_ONLY",
+            identity="UNKNOWN",generated=research.get("generated"))
+        for key in ("sessions","flow_days","signals"):
+            value=counts.get(key) if isinstance(counts,dict) else None
+            row["positioning"][key]=value if type(value) is int and value>=0 else 0
         rows[s]=row
     memory=sorted([p.stem for p in (ROOT/"overnight").glob("*.json") if re.fullmatch(r"\d{4}-\d{2}-\d{2}",p.stem)],reverse=True)
     from astronaut_alerts import candidates
