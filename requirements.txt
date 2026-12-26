@@ -7,3 +7,7 @@ exchange-calendars==4.13.1
 scipy==1.17.0
 yfinance>=0.2.50
 tzdata>=2025.1; sys_platform == "win32"
+
+# Install the read-only cloud gateway and existing Render command, Astronaut.
+-r requirements-cloud.txt
+.

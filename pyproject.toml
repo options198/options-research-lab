@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "astronaut-cloud-launcher"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Compatibility entry point for Astronaut's existing Render service"
+
+[project.scripts]
+Astronaut = "cloud_gateway.launcher:main"
+
+[tool.setuptools]
+packages = ["cloud_gateway"]

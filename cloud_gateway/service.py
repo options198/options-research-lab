@@ -219,10 +219,58 @@ def handler(gateway,token):
             except Exception: self.reply(503,{"status":"DATA_UNAVAILABLE","decision":"PASS","execution_authorized":False})
     return Handler
 
+def startup_diagnostics(gateway, token):
+    """Log only bounded diagnostics, never credentials, raw quotes or responses."""
+    receipt = {"event": "ASTRO_GATEWAY_STARTUP", "at": now().isoformat(),
+               "research_only": True, "execution_authorized": False,
+               "credential_names_present": {k: bool(os.getenv(k)) for k in
+                   ("MOOMOO_APP_KEY", "MOOMOO_PRIVATE_KEY", "ASTRONAUT_GATEWAY_TOKEN")}}
+    if not token or not all(receipt["credential_names_present"].values()):
+        receipt["status"] = "CREDENTIALS_MISSING"
+        return receipt
+    receipt["status"] = "PROBE_COMPLETE"
+    for route, args in (("permissions", {}), ("scan", {}), ("options", {"symbol": "QQQ"}),
+                        ("history", {"symbol": "QQQ"})):
+        try:
+            data = gateway.get(route, args)
+            out = {"status": "PROVIDER_RESPONSE"}
+            if route == "scan":
+                out.update({k: data[k] for k in ("requested", "observed", "fresh")})
+                out["session"] = data["session"]["state"]
+                out["timestamped"] = sum(bool(r.get("provider_at")) for r in data["rows"])
+                out["vwap_present"] = sum(r.get("provider_vwap") is not None for r in data["rows"])
+            elif route == "options":
+                out.update({k: data[k] for k in ("chain_count", "quoted_sample_count")})
+                out["quotes_observed"] = len(data["quotes"])
+                out["iv_present"] = sum(numeric(r.get("option", {}).get("option_implied_volatility")) for r in data["quotes"])
+                out["delta_present"] = sum(numeric(r.get("option", {}).get("delta")) for r in data["quotes"])
+            elif route == "history":
+                out["completed_bars"] = data["completed_bars"]
+                out["volatility_available"] = data["annualized_realized_volatility_20d"] is not None
+            receipt[route] = out
+        except GatewayError as e:
+            # GatewayError labels from our own adapter are controlled, but still
+            # restrict the public log to a known safe character and length set.
+            label = str(e)
+            receipt[route] = {"status": label if label in (
+                "CREDENTIALS_MISSING", "INVALID_ED25519_KEY", "RATE_LIMIT", "RATE_LIMIT_COOLDOWN",
+                "PROVIDER_REJECTED", "TRANSPORT_FAILURE", "INVALID_PAYLOAD", "HTTP_401", "HTTP_403",
+                "HTTP_400", "HTTP_404", "HTTP_500", "HTTP_503") else "DATA_UNAVAILABLE"}
+        except Exception:
+            receipt[route] = {"status": "DATA_UNAVAILABLE"}
+        if route == "permissions" and receipt[route]["status"] != "PROVIDER_RESPONSE":
+            break
+    return receipt
+
+def emit_startup_diagnostics(gateway, token):
+    print(json.dumps(startup_diagnostics(gateway, token), separators=(",", ":")), flush=True)
+
 def main():
     token=os.getenv("ASTRONAUT_GATEWAY_TOKEN","")
     if token and len(token)<32: raise SystemExit("Gateway token must be at least 32 characters")
     archive=Archive(os.path.join(os.getenv("ASTRONAUT_DATA_DIR","/tmp/astronaut-data"),"receipts.sqlite")) if os.getenv("ASTRONAUT_ARCHIVE_ENABLED")=="1" else None
-    server=ThreadingHTTPServer(("0.0.0.0",int(os.getenv("PORT","10000"))),handler(Gateway(archive=archive),token))
+    gateway=Gateway(archive=archive)
+    server=ThreadingHTTPServer(("0.0.0.0",int(os.getenv("PORT","10000"))),handler(gateway,token))
+    threading.Thread(target=emit_startup_diagnostics,args=(gateway,token),daemon=True).start()
     server.serve_forever()
 if __name__=="__main__": main()
