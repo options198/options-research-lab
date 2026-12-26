@@ -1,6 +1,7 @@
 """R2 independent market-data hypotheses. No trader claims are training labels."""
 from math import isfinite
 from statistics import median
+from astronaut_outlier_fingerprint_r2 import fingerprint
 
 REGISTRY = {
     "smartertrader": ("P0", "catalyst_expectations", "premium_residual", "https://x.com/smartertrader"),
@@ -72,9 +73,19 @@ def analyze(market):
                        "relative_daily_pp":daily,"relative_5m_pp":short,"relative_15m_pp":medium,
                        "hypothesis":label,"legacy_screen":r.get("signal"),"missing":missing,
                        "decision":"PASS","probability":None,"expected_value":None})
-    return {"status":"DESCRIPTIVE_HYPOTHESES" if output else "MISSING_FRESH_REGULAR_BARS",
+    report = {"status":"DESCRIPTIVE_HYPOTHESES" if output else "MISSING_FRESH_REGULAR_BARS",
             "registry_accounts":len(REGISTRY),"validated_trader_models":0,"rows":output,
             "limitations":["Vendor bars and supplied returns are unverified; contiguous paths not established.",
               "No social claims used as model labels; no independent alpha validation.",
               "Catalyst expectations, real options quotes and calibrated EV require canonical evidence."],
             "decision":"PASS","execution_authorized":False}
+
+    # Additive opt-in research input. Legacy callers and output are unchanged.
+    if "outlier_snapshots" in market:
+        snapshots=market["outlier_snapshots"]
+        if isinstance(snapshots,list) and len(snapshots)<=100:
+            report["outlier_fingerprints"]=[fingerprint(s) for s in snapshots]
+        else:
+            report["outlier_fingerprints"]=[]
+            report["outlier_input_error"]="invalid or oversized snapshot list"
+    return report

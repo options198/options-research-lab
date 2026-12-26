@@ -1,0 +1,97 @@
+{
+  "accessible_posts": 3280,
+  "reported_profile_media_count": 3279,
+  "first": "2022-08-09",
+  "last": "2026-12-26",
+  "caption_available": 3263,
+  "media_types": {
+    "CAROUSEL_ALBUM": 344,
+    "IMAGE": 1630,
+    "VIDEO": 1306
+  },
+  "broad_ticker_trade_language": 1035,
+  "numeric_move_posts": 671,
+  "ambiguous_numeric_posts_excluded": 6,
+  "explicit_option_context": 231,
+  "price_type_unspecified": 440,
+  "reported_declines": 1,
+  "sub_dollar_start": 65,
+  "top_symbols": [
+    [
+      "SPX",
+      89
+    ],
+    [
+      "MSTR",
+      53
+    ],
+    [
+      "TSLA",
+      47
+    ],
+    [
+      "NVDA",
+      33
+    ],
+    [
+      "COIN",
+      31
+    ],
+    [
+      "AVGO",
+      29
+    ],
+    [
+      "SMCI",
+      28
+    ],
+    [
+      "NDX",
+      25
+    ],
+    [
+      "LLY",
+      25
+    ],
+    [
+      "META",
+      20
+    ],
+    [
+      "AMD",
+      19
+    ],
+    [
+      "MU",
+      18
+    ],
+    [
+      "LRCX",
+      18
+    ],
+    [
+      "MSFT",
+      16
+    ],
+    [
+      "NOW",
+      14
+    ]
+  ],
+  "tag_counts": {
+    "fast": 176,
+    "premarket": 1,
+    "opening": 1,
+    "news": 8,
+    "earnings": 1,
+    "overnight": 0,
+    "swing": 0,
+    "roll": 3
+  },
+  "limits": [
+    "Posts not unique trades: recaps can repeat the same underlying transaction.",
+    "OHLC or option price type may be unspecified; no inferred entry date or expiry.",
+    "Caption-only extraction, no video transcription or carousel image OCR except prior R1 top10.",
+    "No social claims are market training or replay labels."
+  ]
+}

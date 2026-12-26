@@ -1,0 +1,346 @@
+{
+  "study": "R2 preregistered SPY daily quote-proxy contrast; exploratory not independent",
+  "audit": {
+    "archive_sha256": "8517b069f4d41e44f950dc79a3cdab694359b0fae91664190011e39dd8e48b76",
+    "verified_files": 127,
+    "all_rows": 4294301,
+    "blank_quote_time_rows": 4294301,
+    "accepted_spy_0_21dte": 290300,
+    "rejected_spy_0_21dte": 55872,
+    "calendar": "manifest dates previously checked against XNYS; not independently rechecked here"
+  },
+  "results": {
+    "H01": {
+      "0.01": {
+        "ALL": {
+          "slots": 59,
+          "statuses": {
+            "RESOLVED": 59
+          },
+          "resolved": 59,
+          "candidate_mean_net_pct": 2.2418,
+          "baseline_mean_net_pct": 0.3388,
+          "paired_excess_pp": 1.903,
+          "candidate_win_rate": 0.3728813559322034,
+          "baseline_win_rate": 0.3898305084745763,
+          "candidate_total_losses": 2,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -30.6684,
+          "baseline_median_net_pct": -13.5253
+        },
+        "Q3": {
+          "slots": 29,
+          "statuses": {
+            "RESOLVED": 29
+          },
+          "resolved": 29,
+          "candidate_mean_net_pct": 16.1821,
+          "baseline_mean_net_pct": 10.9255,
+          "paired_excess_pp": 5.2566,
+          "candidate_win_rate": 0.4827586206896552,
+          "baseline_win_rate": 0.5172413793103449,
+          "candidate_total_losses": 0,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -5.3744,
+          "baseline_median_net_pct": 1.0742
+        },
+        "Q4": {
+          "slots": 30,
+          "statuses": {
+            "RESOLVED": 30
+          },
+          "resolved": 30,
+          "candidate_mean_net_pct": -11.2337,
+          "baseline_mean_net_pct": -9.895,
+          "paired_excess_pp": -1.3388,
+          "candidate_win_rate": 0.26666666666666666,
+          "baseline_win_rate": 0.26666666666666666,
+          "candidate_total_losses": 2,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -57.1693,
+          "baseline_median_net_pct": -25.0018
+        }
+      },
+      "0.05": {
+        "ALL": {
+          "slots": 59,
+          "statuses": {
+            "RESOLVED": 59
+          },
+          "resolved": 59,
+          "candidate_mean_net_pct": -2.01,
+          "baseline_mean_net_pct": -1.6282,
+          "paired_excess_pp": -0.3818,
+          "candidate_win_rate": 0.3728813559322034,
+          "baseline_win_rate": 0.3728813559322034,
+          "candidate_total_losses": 6,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -32.2125,
+          "baseline_median_net_pct": -15.2695
+        },
+        "Q3": {
+          "slots": 29,
+          "statuses": {
+            "RESOLVED": 29
+          },
+          "resolved": 29,
+          "candidate_mean_net_pct": 12.8049,
+          "baseline_mean_net_pct": 9.1482,
+          "paired_excess_pp": 3.6567,
+          "candidate_win_rate": 0.4827586206896552,
+          "baseline_win_rate": 0.4827586206896552,
+          "candidate_total_losses": 2,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -8.3067,
+          "baseline_median_net_pct": -0.4302
+        },
+        "Q4": {
+          "slots": 30,
+          "statuses": {
+            "RESOLVED": 30
+          },
+          "resolved": 30,
+          "candidate_mean_net_pct": -16.3311,
+          "baseline_mean_net_pct": -12.0455,
+          "paired_excess_pp": -4.2856,
+          "candidate_win_rate": 0.26666666666666666,
+          "baseline_win_rate": 0.26666666666666666,
+          "candidate_total_losses": 4,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -59.1682,
+          "baseline_median_net_pct": -25.8443
+        }
+      },
+      "0.1": {
+        "ALL": {
+          "slots": 59,
+          "statuses": {
+            "RESOLVED": 59
+          },
+          "resolved": 59,
+          "candidate_mean_net_pct": -6.038,
+          "baseline_mean_net_pct": -4.0047,
+          "paired_excess_pp": -2.0333,
+          "candidate_win_rate": 0.3728813559322034,
+          "baseline_win_rate": 0.3728813559322034,
+          "candidate_total_losses": 9,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -34.1035,
+          "baseline_median_net_pct": -17.4044
+        },
+        "Q3": {
+          "slots": 29,
+          "statuses": {
+            "RESOLVED": 29
+          },
+          "resolved": 29,
+          "candidate_mean_net_pct": 9.5636,
+          "baseline_mean_net_pct": 6.9902,
+          "paired_excess_pp": 2.5735,
+          "candidate_win_rate": 0.4827586206896552,
+          "baseline_win_rate": 0.4827586206896552,
+          "candidate_total_losses": 2,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -9.6431,
+          "baseline_median_net_pct": -2.2793
+        },
+        "Q4": {
+          "slots": 30,
+          "statuses": {
+            "RESOLVED": 30
+          },
+          "resolved": 30,
+          "candidate_mean_net_pct": -21.1196,
+          "baseline_mean_net_pct": -14.633,
+          "paired_excess_pp": -6.4866,
+          "candidate_win_rate": 0.26666666666666666,
+          "baseline_win_rate": 0.26666666666666666,
+          "candidate_total_losses": 7,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -61.5892,
+          "baseline_median_net_pct": -26.8861
+        }
+      }
+    },
+    "H03": {
+      "0.01": {
+        "ALL": {
+          "slots": 59,
+          "statuses": {
+            "RESOLVED": 51,
+            "UNRESOLVED_PAIR": 4,
+            "PASS_NO_MATCH": 4
+          },
+          "resolved": 51,
+          "candidate_mean_net_pct": 7.6972,
+          "baseline_mean_net_pct": 10.847,
+          "paired_excess_pp": -3.1498,
+          "candidate_win_rate": 0.3137254901960784,
+          "baseline_win_rate": 0.35294117647058826,
+          "candidate_total_losses": 2,
+          "baseline_total_losses": 1,
+          "candidate_median_net_pct": -48.6759,
+          "baseline_median_net_pct": -45.4681
+        },
+        "Q3": {
+          "slots": 29,
+          "statuses": {
+            "RESOLVED": 27,
+            "UNRESOLVED_PAIR": 1,
+            "PASS_NO_MATCH": 1
+          },
+          "resolved": 27,
+          "candidate_mean_net_pct": 23.8896,
+          "baseline_mean_net_pct": 26.1939,
+          "paired_excess_pp": -2.3043,
+          "candidate_win_rate": 0.37037037037037035,
+          "baseline_win_rate": 0.4444444444444444,
+          "candidate_total_losses": 1,
+          "baseline_total_losses": 1,
+          "candidate_median_net_pct": -25.9747,
+          "baseline_median_net_pct": -22.2885
+        },
+        "Q4": {
+          "slots": 30,
+          "statuses": {
+            "RESOLVED": 24,
+            "UNRESOLVED_PAIR": 3,
+            "PASS_NO_MATCH": 3
+          },
+          "resolved": 24,
+          "candidate_mean_net_pct": -10.5193,
+          "baseline_mean_net_pct": -6.4184,
+          "paired_excess_pp": -4.1009,
+          "candidate_win_rate": 0.25,
+          "baseline_win_rate": 0.25,
+          "candidate_total_losses": 1,
+          "baseline_total_losses": 0,
+          "candidate_median_net_pct": -73.6956,
+          "baseline_median_net_pct": -71.7063
+        }
+      },
+      "0.05": {
+        "ALL": {
+          "slots": 59,
+          "statuses": {
+            "RESOLVED": 51,
+            "UNRESOLVED_PAIR": 4,
+            "PASS_NO_MATCH": 4
+          },
+          "resolved": 51,
+          "candidate_mean_net_pct": -9.0239,
+          "baseline_mean_net_pct": -3.8748,
+          "paired_excess_pp": -5.1491,
+          "candidate_win_rate": 0.3137254901960784,
+          "baseline_win_rate": 0.3137254901960784,
+          "candidate_total_losses": 12,
+          "baseline_total_losses": 9,
+          "candidate_median_net_pct": -62.543,
+          "baseline_median_net_pct": -55.2515
+        },
+        "Q3": {
+          "slots": 29,
+          "statuses": {
+            "RESOLVED": 27,
+            "UNRESOLVED_PAIR": 1,
+            "PASS_NO_MATCH": 1
+          },
+          "resolved": 27,
+          "candidate_mean_net_pct": 10.5631,
+          "baseline_mean_net_pct": 14.8027,
+          "paired_excess_pp": -4.2396,
+          "candidate_win_rate": 0.37037037037037035,
+          "baseline_win_rate": 0.37037037037037035,
+          "candidate_total_losses": 3,
+          "baseline_total_losses": 3,
+          "candidate_median_net_pct": -29.4966,
+          "baseline_median_net_pct": -25.2671
+        },
+        "Q4": {
+          "slots": 30,
+          "statuses": {
+            "RESOLVED": 24,
+            "UNRESOLVED_PAIR": 3,
+            "PASS_NO_MATCH": 3
+          },
+          "resolved": 24,
+          "candidate_mean_net_pct": -31.0592,
+          "baseline_mean_net_pct": -24.8869,
+          "paired_excess_pp": -6.1723,
+          "candidate_win_rate": 0.25,
+          "baseline_win_rate": 0.25,
+          "candidate_total_losses": 9,
+          "baseline_total_losses": 6,
+          "candidate_median_net_pct": -83.4173,
+          "baseline_median_net_pct": -79.9112
+        }
+      },
+      "0.1": {
+        "ALL": {
+          "slots": 59,
+          "statuses": {
+            "RESOLVED": 51,
+            "UNRESOLVED_PAIR": 4,
+            "PASS_NO_MATCH": 4
+          },
+          "resolved": 51,
+          "candidate_mean_net_pct": -23.1872,
+          "baseline_mean_net_pct": -16.8452,
+          "paired_excess_pp": -6.342,
+          "candidate_win_rate": 0.2549019607843137,
+          "baseline_win_rate": 0.27450980392156865,
+          "candidate_total_losses": 15,
+          "baseline_total_losses": 13,
+          "candidate_median_net_pct": -70.7403,
+          "baseline_median_net_pct": -66.9911
+        },
+        "Q3": {
+          "slots": 29,
+          "statuses": {
+            "RESOLVED": 27,
+            "UNRESOLVED_PAIR": 1,
+            "PASS_NO_MATCH": 1
+          },
+          "resolved": 27,
+          "candidate_mean_net_pct": -2.7304,
+          "baseline_mean_net_pct": 3.1976,
+          "paired_excess_pp": -5.928,
+          "candidate_win_rate": 0.2962962962962963,
+          "baseline_win_rate": 0.3333333333333333,
+          "candidate_total_losses": 4,
+          "baseline_total_losses": 3,
+          "candidate_median_net_pct": -33.7034,
+          "baseline_median_net_pct": -28.8529
+        },
+        "Q4": {
+          "slots": 30,
+          "statuses": {
+            "RESOLVED": 24,
+            "UNRESOLVED_PAIR": 3,
+            "PASS_NO_MATCH": 3
+          },
+          "resolved": 24,
+          "candidate_mean_net_pct": -46.2012,
+          "baseline_mean_net_pct": -39.3934,
+          "paired_excess_pp": -6.8078,
+          "candidate_win_rate": 0.20833333333333334,
+          "baseline_win_rate": 0.20833333333333334,
+          "candidate_total_losses": 11,
+          "baseline_total_losses": 10,
+          "candidate_median_net_pct": -97.7808,
+          "baseline_median_net_pct": -94.8307
+        }
+      }
+    }
+  },
+  "execution_authorized": false,
+  "decision": "PASS",
+  "production_authorized": false,
+  "limitations": [
+    "Archive used in previous research; Q4 not independent holdout.",
+    "No quote times; prior close selection, next close entry and next close exit are proxies only.",
+    "No 0DTE, exact Sam trades, catalyst, intraday or causal replication.",
+    "Costs are assumptions; matching only moneyness/liquidity, not delta/IV.",
+    "Unresolved pairs shown; resolved estimates conditional, no promotion."
+  ]
+}
