@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install numpy scipy tzdata playwright
-      - run: python -m unittest -b test_astronaut_opend test_opend_coverage test_live_brain test_astronaut_desk test_astronaut_broker test_astronaut_remote test_astronaut_archive test_astronaut_positioning
+      - run: python -m unittest -b test_astronaut_opend test_opend_coverage test_live_brain test_astronaut_desk test_astronaut_broker test_astronaut_remote test_astronaut_archive test_astronaut_positioning test_astronaut_chain
       - run: node desk_smoke.cjs
       - run: python -m playwright install chromium --only-shell
       - run: python astronaut_browser_check.py
