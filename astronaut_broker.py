@@ -14,13 +14,16 @@ def maybe(v):
     try:return number(v)
     except (ValueError,TypeError):return None
 
-def analytics(ctx,codes,stamp):
+def analytics(ctx,codes,stamp,archive=None):
     if not codes:return {}
     ret,df=ctx.get_market_snapshot(list(dict.fromkeys(codes)))
     if ret:return {}
     stamp=stamp or datetime.now(timezone.utc)
     out={}
-    for row in df.to_dict("records"):
+    records=df.to_dict("records")
+    if archive is not None:
+        archive.put("spec",[r for r in records if r.get("code") in codes])
+    for row in records:
         try:
             c=row["code"]
             if c not in codes or row.get("suspension") or age(row["update_time"],stamp)>15:continue
